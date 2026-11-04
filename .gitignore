@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 환경 변수 및 비밀값
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+out/
+
+# 운영체제
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log
+logs/
+
+# 임시 파일
+*.tmp
+*.swp
