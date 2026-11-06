@@ -1,0 +1,61 @@
+package com.jogakbo.domain.auth.entity;
+
+import com.jogakbo.global.common.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Getter
+@Entity
+@Table(name = "email_verifications", indexes = @Index(name = "idx_email_verifications_email", columnList = "email"))
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class EmailVerification extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 254)
+    private String email;
+
+    @Column(nullable = false, length = 100)
+    private String codeHash;
+
+    @Column(nullable = false)
+    private LocalDateTime expiresAt;
+
+    private LocalDateTime verifiedAt;
+
+    private LocalDateTime consumedAt;
+
+    private EmailVerification(String email, String codeHash, LocalDateTime expiresAt) {
+        this.email = email;
+        this.codeHash = codeHash;
+        this.expiresAt = expiresAt;
+    }
+
+    public static EmailVerification create(String email, String codeHash, LocalDateTime expiresAt) {
+        return new EmailVerification(email, codeHash, expiresAt);
+    }
+
+    public void verify(LocalDateTime verifiedAt) {
+        this.verifiedAt = verifiedAt;
+    }
+
+    public void consume(LocalDateTime consumedAt) {
+        this.consumedAt = consumedAt;
+    }
+
+    public boolean isExpired(LocalDateTime now) {
+        return expiresAt.isBefore(now);
+    }
+}

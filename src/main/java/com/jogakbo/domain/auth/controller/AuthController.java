@@ -1,0 +1,56 @@
+package com.jogakbo.domain.auth.controller;
+
+import com.jogakbo.domain.auth.dto.EmailVerificationConfirmRequest;
+import com.jogakbo.domain.auth.dto.EmailVerificationConfirmResponse;
+import com.jogakbo.domain.auth.dto.EmailVerificationSendRequest;
+import com.jogakbo.domain.auth.dto.EmailVerificationSendResponse;
+import com.jogakbo.domain.auth.dto.SignUpRequest;
+import com.jogakbo.domain.auth.dto.SignUpResponse;
+import com.jogakbo.domain.auth.service.AuthService;
+import com.jogakbo.domain.auth.service.EmailVerificationService;
+import com.jogakbo.global.common.BaseResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+    private final EmailVerificationService emailVerificationService;
+
+    @PostMapping("/email-verifications")
+    public BaseResponse<EmailVerificationSendResponse> sendEmailVerification(
+            @Valid @RequestBody EmailVerificationSendRequest request
+    ) {
+        return BaseResponse.success(emailVerificationService.sendCode(request));
+    }
+
+    @PostMapping("/email-verifications/confirm")
+    public BaseResponse<EmailVerificationConfirmResponse> confirmEmailVerification(
+            @Valid @RequestBody EmailVerificationConfirmRequest request
+    ) {
+        return BaseResponse.success(emailVerificationService.confirm(request));
+    }
+
+    @PostMapping("/signup")
+    public ResponseEntity<BaseResponse<SignUpResponse>> signUp(
+            @Valid @RequestBody SignUpRequest request
+    ) {
+        SignUpResponse response = authService.signUp(request);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(BaseResponse.success(
+                        "AUTH_SIGNUP_SUCCESS",
+                        "회원가입이 완료되었습니다.",
+                        response
+                ));
+    }
+}

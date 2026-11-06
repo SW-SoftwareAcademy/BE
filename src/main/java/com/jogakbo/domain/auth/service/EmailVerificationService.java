@@ -1,0 +1,85 @@
+package com.jogakbo.domain.auth.service;
+
+import com.jogakbo.domain.auth.dto.EmailVerificationConfirmRequest;
+import com.jogakbo.domain.auth.dto.EmailVerificationConfirmResponse;
+import com.jogakbo.domain.auth.dto.EmailVerificationSendRequest;
+import com.jogakbo.domain.auth.dto.EmailVerificationSendResponse;
+import com.jogakbo.domain.auth.entity.EmailVerification;
+import com.jogakbo.domain.auth.exception.AuthErrorCode;
+import com.jogakbo.domain.auth.mail.EmailVerificationSender;
+import com.jogakbo.domain.auth.repository.EmailVerificationRepository;
+import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.global.exception.CustomException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.MailException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Locale;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class EmailVerificationService {
+
+    private static final int CODE_BOUND = 1_000_000;
+    private static final int EXPIRATION_MINUTES = 5;
+
+    private final EmailVerificationRepository emailVerificationRepository;
+    private final MemberRepository memberRepository;
+    private final EmailVerificationSender emailVerificationSender;
+    private final PasswordEncoder passwordEncoder;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    @Transactional
+    public EmailVerificationSendResponse sendCode(EmailVerificationSendRequest request) {
+        String email = normalizeEmail(request.email());
+        if (memberRepository.existsByEmail(email)) {
+            throw new CustomException(AuthErrorCode.EMAIL_ALREADY_EXISTS);
+        }
+
+        String code = String.format("%06d", secureRandom.nextInt(CODE_BOUND));
+        EmailVerification verification = EmailVerification.create(
+                email,
+                passwordEncoder.encode(code),
+                LocalDateTime.now().plusMinutes(EXPIRATION_MINUTES)
+        );
+        emailVerificationRepository.save(verification);
+
+        try {
+            emailVerificationSender.send(email, code);
+        } catch (MailException exception) {
+            log.error("이메일 인증번호 발송에 실패했습니다. email={}", email, exception);
+            throw new CustomException(AuthErrorCode.EMAIL_SEND_FAILED);
+        }
+
+        return new EmailVerificationSendResponse(EXPIRATION_MINUTES * 60);
+    }
+
+    @Transactional
+    public EmailVerificationConfirmResponse confirm(EmailVerificationConfirmRequest request) {
+        String email = normalizeEmail(request.email());
+        EmailVerification verification = emailVerificationRepository
+                .findTopByEmailOrderByCreatedAtDesc(email)
+                .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE));
+
+        LocalDateTime now = LocalDateTime.now();
+        if (verification.isExpired(now)) {
+            throw new CustomException(AuthErrorCode.EXPIRED_VERIFICATION_CODE);
+        }
+        if (!passwordEncoder.matches(request.code(), verification.getCodeHash())) {
+            throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE);
+        }
+
+        verification.verify(now);
+        return new EmailVerificationConfirmResponse(email, true);
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+}
