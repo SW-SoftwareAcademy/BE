@@ -39,8 +39,11 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(nullable = false, length = 100)
+    @Column(length = 100)
     private String password;
+
+    @Column(name = "google_subject", unique = true, length = 255)
+    private String googleSubject;
 
     @Column(nullable = false, length = 30)
     private String nickname;
@@ -66,12 +69,14 @@ public class Member extends BaseTimeEntity {
     private Member(
             String email,
             String password,
+            String googleSubject,
             String nickname,
             String countryCode,
             String preferredLanguage
     ) {
         this.email = email;
         this.password = password;
+        this.googleSubject = googleSubject;
         this.nickname = nickname;
         this.emailVerified = true;
         this.countryCode = countryCode;
@@ -80,7 +85,7 @@ public class Member extends BaseTimeEntity {
         this.status = MemberStatus.ACTIVE;
     }
 
-    public static Member create(
+    public static Member createLocal(
             String email,
             String encodedPassword,
             String nickname,
@@ -92,6 +97,20 @@ public class Member extends BaseTimeEntity {
                 .password(encodedPassword)
                 .nickname(nickname)
                 .countryCode(countryCode)
+                .preferredLanguage(preferredLanguage)
+                .build();
+    }
+
+    public static Member createGoogle(
+            String email,
+            String googleSubject,
+            String nickname,
+            String preferredLanguage
+    ) {
+        return Member.builder()
+                .email(email)
+                .googleSubject(googleSubject)
+                .nickname(nickname)
                 .preferredLanguage(preferredLanguage)
                 .build();
     }

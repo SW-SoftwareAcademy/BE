@@ -4,10 +4,13 @@ import com.jogakbo.domain.auth.dto.EmailVerificationConfirmRequest;
 import com.jogakbo.domain.auth.dto.EmailVerificationConfirmResponse;
 import com.jogakbo.domain.auth.dto.EmailVerificationSendRequest;
 import com.jogakbo.domain.auth.dto.EmailVerificationSendResponse;
+import com.jogakbo.domain.auth.dto.GoogleLoginRequest;
+import com.jogakbo.domain.auth.dto.GoogleLoginResponse;
 import com.jogakbo.domain.auth.dto.SignUpRequest;
 import com.jogakbo.domain.auth.dto.SignUpResponse;
 import com.jogakbo.domain.auth.service.AuthService;
 import com.jogakbo.domain.auth.service.EmailVerificationService;
+import com.jogakbo.domain.auth.service.GoogleAuthService;
 import com.jogakbo.global.common.BaseResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,14 @@ public class AuthController {
 
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
+    private final GoogleAuthService googleAuthService;
+
+    @PostMapping("/google")
+    public BaseResponse<GoogleLoginResponse> googleLogin(
+            @Valid @RequestBody GoogleLoginRequest request
+    ) {
+        return BaseResponse.success(googleAuthService.login(request));
+    }
 
     @PostMapping("/email-verifications")
     public BaseResponse<EmailVerificationSendResponse> sendEmailVerification(

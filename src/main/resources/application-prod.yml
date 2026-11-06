@@ -15,6 +15,10 @@ springdoc:
   swagger-ui:
     enabled: false
 
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+
 logging:
   level:
     root: INFO

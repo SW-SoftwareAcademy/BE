@@ -43,7 +43,7 @@ public class AuthService {
                 .filter(candidate -> !candidate.isExpired(LocalDateTime.now()))
                 .orElseThrow(() -> new CustomException(AuthErrorCode.EMAIL_VERIFICATION_REQUIRED));
 
-        Member member = Member.create(
+        Member member = Member.createLocal(
                 email,
                 passwordEncoder.encode(request.password()),
                 nickname,

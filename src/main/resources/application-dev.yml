@@ -17,6 +17,10 @@ springdoc:
     operations-sorter: method
     tags-sorter: alpha
 
+app:
+  jwt:
+    secret: ${JWT_SECRET:jogakbo-local-development-secret-key-change-me}
+
 logging:
   level:
     org.hibernate.SQL: DEBUG

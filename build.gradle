@@ -25,6 +25,7 @@ repositories {
 }
 
 ext {
+    set('googleApiClientVersion', '2.9.2')
     set('springdocVersion', '2.10.0')
     set('jjwtVersion', '0.13.0')
 }
@@ -36,6 +37,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation "com.google.api-client:google-api-client:${googleApiClientVersion}"
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
 
@@ -58,6 +60,6 @@ tasks.named('test') {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.compilerArgs += '-parameters'
+    options.compilerArgs += ['-parameters', '-Xlint:deprecation']
     options.encoding = 'UTF-8'
 }
