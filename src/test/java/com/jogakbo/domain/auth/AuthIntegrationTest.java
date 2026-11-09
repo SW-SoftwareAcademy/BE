@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=${AUTH_TEST_DB_URL:jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1}",
         "spring.datasource.driver-class-name=${AUTH_TEST_DB_DRIVER:org.h2.Driver}",
         "spring.datasource.username=${AUTH_TEST_DB_USERNAME:sa}", "spring.datasource.password=${AUTH_TEST_DB_PASSWORD:}",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.hibernate.ddl-auto=${AUTH_TEST_DDL_AUTO:create-drop}",
         "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
         , "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"
 })
@@ -408,6 +408,38 @@ class AuthIntegrationTest {
         org.mockito.Mockito.verify(resetMail).send(org.mockito.ArgumentMatchers.eq("user@example.com"), token.capture());
         Map<String, Object> body = Map.of("token", token.getValue(), "password", "newPassword1", "passwordConfirm", "newPassword1");
         assertThat(parallelPosts("/password-resets", body, body)).containsExactlyInAnyOrder(200, 400);
+    }
+
+    @Test
+    void suspendedAccountsAndExpiredRefreshCannotAuthenticate() throws Exception {
+        JsonNode session = login();
+        Member member = members.findByEmail("user@example.com").orElseThrow();
+        ReflectionTestUtils.setField(member, "status", com.jogakbo.domain.member.entity.MemberStatus.SUSPENDED);
+        members.save(member);
+        mvc.perform(get("/protected").header("Authorization", "Bearer " + session.path("accessToken").asText()))
+                .andExpect(status().isUnauthorized());
+        postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 403);
+        postJson("/tokens/refresh", Map.of("refreshToken", session.path("refreshToken").asText()), 403);
+        ReflectionTestUtils.setField(member, "status", com.jogakbo.domain.member.entity.MemberStatus.ACTIVE);
+        members.save(member);
+        var token = refreshTokens.findById(com.jogakbo.domain.auth.service.SecretTokens.hash(
+                session.path("refreshToken").asText())).orElseThrow();
+        ReflectionTestUtils.setField(token, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        refreshTokens.save(token);
+        postJson("/tokens/refresh", Map.of("refreshToken", session.path("refreshToken").asText()), 401);
+    }
+
+    @Test
+    void validatesRequestsAndPreservesCommonErrorEnvelope() throws Exception {
+        mvc.perform(post("/api/v1/auth/login").contentType("application/json").content("{"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400_01"))
+                .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(post("/api/v1/auth/login").contentType("application/json")
+                        .content("{\"email\":\"bad\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        postJson("/logout", Map.of("refreshToken", ""), 400);
+        postJson("/google/signup/cancel", Map.of("signupToken", ""), 400);
+        postJson("/password-reset-tokens/verify", Map.of("token", ""), 400);
     }
 
     @Test
