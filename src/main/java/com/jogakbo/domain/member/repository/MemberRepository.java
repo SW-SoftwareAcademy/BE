@@ -27,4 +27,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByEmail(String email);
 
     Optional<Member> findByGoogleSubject(String googleSubject);
+
+    @Query("select m.id from Member m where m.googleSubject = :googleSubject")
+    Optional<Long> findIdByGoogleSubject(String googleSubject);
 }

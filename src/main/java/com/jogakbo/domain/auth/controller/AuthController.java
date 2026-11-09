@@ -16,6 +16,8 @@ import com.jogakbo.domain.auth.dto.request.RefreshTokenRequest;
 import com.jogakbo.domain.auth.dto.response.SessionResponse;
 import com.jogakbo.domain.auth.service.LoginService;
 import com.jogakbo.domain.auth.service.SessionService;
+import com.jogakbo.domain.auth.dto.request.GoogleSignupRequest;
+import com.jogakbo.domain.auth.dto.request.GoogleSignupCancelRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -62,6 +64,18 @@ public class AuthController {
             @Valid @RequestBody GoogleLoginRequest request
     ) {
         return BaseResponse.success(googleAuthService.login(request));
+    }
+
+    @PostMapping("/google/signup")
+    public ResponseEntity<BaseResponse<SessionResponse>> googleSignup(@Valid @RequestBody GoogleSignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.success(
+                "AUTH_SIGNUP_SUCCESS", "회원가입이 완료되었습니다.", googleAuthService.completeSignup(request)));
+    }
+
+    @PostMapping("/google/signup/cancel")
+    public BaseResponse<Void> cancelGoogleSignup(@Valid @RequestBody GoogleSignupCancelRequest request) {
+        googleAuthService.cancelSignup(request.signupToken());
+        return BaseResponse.success(null);
     }
 
     @PostMapping("/email-verifications")

@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AuthErrorCode implements BaseErrorCode {
 
+    INVALID_SIGNUP_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_06", "가입 임시 토큰이 유효하지 않거나 만료되었습니다."),
+
     REQUIRED_TERMS_MISSING(HttpStatus.BAD_REQUEST, "AUTH400_07", "필수 약관에 모두 동의해야 합니다."),
     INVALID_EMAIL_PROOF(HttpStatus.BAD_REQUEST, "AUTH400_08", "이메일 인증을 다시 진행해 주세요."),
     ARTIST_NAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "AUTH409_04", "이미 사용 중인 활동명입니다."),

@@ -27,6 +27,7 @@ import java.time.LocalDateTime;
         },
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_members_email", columnNames = "email"),
+                @UniqueConstraint(name = "uk_members_google_subject", columnNames = "google_subject"),
                 @UniqueConstraint(name = "uk_members_type_name", columnNames = {"memberType", "nameKey"})
         }
 )
@@ -83,7 +84,7 @@ public class Member extends BaseTimeEntity {
     @Column(length = 255)
     private String password;
 
-    @Column(name = "google_subject", unique = true, length = 255)
+    @Column(name = "google_subject", length = 255)
     private String googleSubject;
 
     @Column(nullable = false, length = 30)

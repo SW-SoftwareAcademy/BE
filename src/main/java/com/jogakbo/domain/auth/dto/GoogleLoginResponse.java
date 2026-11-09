@@ -1,30 +1,16 @@
 package com.jogakbo.domain.auth.dto;
 
-import com.jogakbo.domain.member.entity.Member;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.jogakbo.domain.auth.dto.response.SessionResponse;
 
-public record GoogleLoginResponse(
-        String accessToken,
-        String tokenType,
-        long expiresInSeconds,
-        Long memberId,
-        String email,
-        String nickname,
-        boolean newMember
-) {
-    public static GoogleLoginResponse of(
-            String accessToken,
-            long expiresInSeconds,
-            Member member,
-            boolean newMember
-    ) {
-        return new GoogleLoginResponse(
-                accessToken,
-                "Bearer",
-                expiresInSeconds,
-                member.getId(),
-                member.getEmail(),
-                member.getNickname(),
-                newMember
-        );
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record GoogleLoginResponse(String status, SessionResponse session, String email,
+                                  String signupToken, Long expiresInSeconds) {
+    public static GoogleLoginResponse loggedIn(SessionResponse session) {
+        return new GoogleLoginResponse("LOGIN_SUCCESS", session, null, null, null);
+    }
+
+    public static GoogleLoginResponse signupRequired(String email, String token) {
+        return new GoogleLoginResponse("SIGNUP_REQUIRED", null, email, token, 600L);
     }
 }

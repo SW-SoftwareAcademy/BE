@@ -54,6 +54,7 @@ class AuthIntegrationTest {
     @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
     @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
+    @Autowired com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository googleTokens;
     @MockitoBean GoogleTokenVerifier google;
     @MockitoBean EmailVerificationSender mail;
 
@@ -66,6 +67,7 @@ class AuthIntegrationTest {
         terms.deleteAll();
         restrictions.deleteAll();
         verifications.deleteAll();
+        googleTokens.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
     }
 
@@ -223,6 +225,79 @@ class AuthIntegrationTest {
         Map<String, Object> first = signupBody("first@example.com", proof("first@example.com"), "SameFan");
         Map<String, Object> second = signupBody("second@example.com", proof("second@example.com"), "samefan");
         assertThat(parallelPosts("/signup", first, second)).containsExactlyInAnyOrder(201, 409);
+        assertThat(agreements.count()).isEqualTo(4);
+        assertThat(sessions.count()).isEqualTo(1);
+    }
+
+    JsonNode beginGoogle(String subject, String email) throws Exception {
+        org.mockito.Mockito.when(google.verify("google-credential")).thenReturn(
+                new com.jogakbo.domain.auth.google.GoogleTokenPayload(subject, email, true, "Google Name", null, "ko"));
+        return postJson("/google", Map.of("credential", "google-credential"), 200);
+    }
+
+    Map<String, Object> googleSignupBody(String token) {
+        Map<String, Object> body = signupBody("ignored@example.com", "ignored", "GoogleFan");
+        body.remove("verificationToken");
+        body.remove("password");
+        body.remove("passwordConfirm");
+        body.put("signupToken", token);
+        return body;
+    }
+
+    @Test
+    void googleCreatesMemberOnlyAfterSignupAndThenReturnsExistingSession() throws Exception {
+        publishTerms();
+        JsonNode begin = beginGoogle("google-subject", "Google@Example.com");
+        assertThat(begin.path("status").asText()).isEqualTo("SIGNUP_REQUIRED");
+        assertThat(begin.has("session")).isFalse();
+        assertThat(members.count()).isEqualTo(1);
+        assertThat(sessions.count()).isZero();
+        String token = begin.path("signupToken").asText();
+        mvc.perform(get("/protected").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        JsonNode complete = postJson("/google/signup", googleSignupBody(token), 201);
+        assertThat(complete.path("member").path("email").asText()).isEqualTo("google@example.com");
+        assertThat(members.findByEmail("google@example.com").orElseThrow().getPassword()).isNull();
+        assertThat(agreements.count()).isEqualTo(4);
+        postJson("/google/signup", googleSignupBody(token), 401);
+        postJson("/google/signup/cancel", Map.of("signupToken", token), 200);
+        assertThat(members.count()).isEqualTo(2);
+        JsonNode existing = beginGoogle("google-subject", "google@example.com");
+        assertThat(existing.path("status").asText()).isEqualTo("LOGIN_SUCCESS");
+        assertThat(existing.path("session").path("refreshToken").asText()).isNotBlank();
+        assertThat(existing.has("signupToken")).isFalse();
+        postJson("/login", Map.of("email", "google@example.com", "password", "password1"), 401);
+    }
+
+    @Test
+    void googleCancelExpiryAndCrossPurposeTokensCannotCompleteSignup() throws Exception {
+        publishTerms();
+        String token = beginGoogle("subject", "google@example.com").path("signupToken").asText();
+        postJson("/google/signup/cancel", Map.of("signupToken", token), 200);
+        postJson("/google/signup/cancel", Map.of("signupToken", token), 200);
+        postJson("/google/signup/cancel", Map.of("signupToken", "unknown"), 200);
+        postJson("/google/signup", googleSignupBody(token), 401);
+        String expired = beginGoogle("subject", "google@example.com").path("signupToken").asText();
+        var stored = googleTokens.findById(com.jogakbo.domain.auth.service.SecretTokens.hash(expired)).orElseThrow();
+        ReflectionTestUtils.setField(stored, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        googleTokens.save(stored);
+        postJson("/google/signup", googleSignupBody(expired), 401);
+        JsonNode session = login();
+        postJson("/google/signup", googleSignupBody(session.path("refreshToken").asText()), 401);
+        postJson("/tokens/refresh", Map.of("refreshToken", token), 401);
+        assertThat(members.count()).isEqualTo(1);
+    }
+
+    @Test
+    void googleSignupRespectsSubjectRestrictionAndCannotRaceToCreateTwoMembers() throws Exception {
+        publishTerms();
+        rejoin.restrictAfterWithdrawal("old@example.com", "restricted-subject", LocalDateTime.now());
+        String restricted = beginGoogle("restricted-subject", "different@example.com").path("signupToken").asText();
+        mvc.perform(post("/api/v1/auth/google/signup").contentType("application/json")
+                        .content(json.writeValueAsString(googleSignupBody(restricted))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_REJOIN_RESTRICTED"));
+        String token = beginGoogle("subject", "google@example.com").path("signupToken").asText();
+        Map<String, Object> body = googleSignupBody(token);
+        assertThat(parallelPosts("/google/signup", body, body)).containsExactlyInAnyOrder(201, 401);
         assertThat(agreements.count()).isEqualTo(4);
         assertThat(sessions.count()).isEqualTo(1);
     }
