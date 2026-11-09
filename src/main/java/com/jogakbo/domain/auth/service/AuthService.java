@@ -28,7 +28,8 @@ public class AuthService {
         EmailVerification verification = emailVerificationRepository.findFirstByEmailOrderByIdDesc(request.email())
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_EMAIL_PROOF));
         LocalDateTime now = LocalDateTime.now();
-        if (verification.getConsumedAt() != null || verification.getVerifiedAt() == null || verification.isExpired(now)
+        if (verification.getConsumedAt() != null || verification.getInvalidatedAt() != null
+                || verification.getVerifiedAt() == null || verification.isExpired(now)
                 || !SecretTokens.hash(request.verificationToken()).equals(verification.getProofHash())) {
             throw new CustomException(AuthErrorCode.INVALID_EMAIL_PROOF);
         }

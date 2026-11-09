@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AuthErrorCode implements BaseErrorCode {
 
+    EMAIL_VERIFICATION_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AUTH429_02", "잠시 후 인증 이메일을 다시 요청해 주세요."),
+
     INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "AUTH400_05", "재설정 링크가 유효하지 않습니다."),
     EXPIRED_RESET_TOKEN(HttpStatus.BAD_REQUEST, "AUTH400_06", "재설정 링크가 만료되었습니다."),
     EMAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH404_01", "가입되지 않은 이메일입니다."),

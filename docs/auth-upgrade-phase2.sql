@@ -16,7 +16,7 @@ BEGIN
 
     ALTER TABLE members
         MODIFY member_type ENUM('ARTIST','FAN') NOT NULL,
-        MODIFY name_key VARCHAR(30) NOT NULL,
+        MODIFY name_key VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
         ADD CONSTRAINT uk_members_type_name UNIQUE(member_type, name_key);
 
     -- This name is from the f2a545e baseline entity. Inspect SHOW INDEX on drifted DBs.

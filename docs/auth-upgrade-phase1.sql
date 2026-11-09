@@ -6,13 +6,15 @@ ALTER TABLE members
     ADD member_type ENUM('ARTIST','FAN') NULL,
     ADD artist_status ENUM('APPROVED','NOT_SUBMITTED','PENDING','REJECTED') NULL,
     ADD age_group ENUM('AGE_14_19','FIFTY_PLUS','FORTIES','THIRTIES','TWENTIES') NULL,
-    ADD name_key VARCHAR(30) NULL,
+    ADD name_key VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
     ADD login_failures INT NOT NULL DEFAULT 0,
     ADD login_locked_until DATETIME(6) NULL,
     ADD password_reset_sent_at DATETIME(6) NULL;
 
 ALTER TABLE email_verifications
     MODIFY code_hash VARCHAR(255) NOT NULL,
+    ADD failed_attempts INT NOT NULL DEFAULT 0,
+    ADD invalidated_at DATETIME(6) NULL,
     ADD proof_hash VARCHAR(64) NULL;
 
 CREATE TABLE `auth_sessions` (
@@ -77,6 +79,13 @@ CREATE TABLE `rejoin_restrictions` (
   `restricted_until` datetime(6) NOT NULL,
   `fingerprint` varchar(64) NOT NULL,
   PRIMARY KEY (`fingerprint`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `email_verification_quotas` (
+  `email` varchar(254) NOT NULL,
+  `window_started_at` datetime(6) DEFAULT NULL,
+  `sent_count` int NOT NULL DEFAULT 0,
+  PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- STOP. Review every existing member's type and NFC/lowercase comparison key.

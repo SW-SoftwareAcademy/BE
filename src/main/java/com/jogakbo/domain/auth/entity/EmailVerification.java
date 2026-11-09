@@ -36,6 +36,16 @@ public class EmailVerification extends BaseTimeEntity {
     private LocalDateTime verifiedAt;
 
     private LocalDateTime consumedAt;
+    @Column(nullable = false)
+    private int failedAttempts;
+    private LocalDateTime invalidatedAt;
+
+    public void recordFailure(LocalDateTime now) {
+        if (++failedAttempts >= 5) {
+            invalidatedAt = now;
+            proofHash = null;
+        }
+    }
     @Column(length = 64)
     private String proofHash;
 

@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "springdoc.api-docs.enabled=true",
+        "app.auth.password-reset-link-base-url=https://test.example.com/reset",
         "spring.datasource.url=${AUTH_TEST_DB_URL:jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1}",
         "spring.datasource.driver-class-name=${AUTH_TEST_DB_DRIVER:org.h2.Driver}",
         "spring.datasource.username=${AUTH_TEST_DB_USERNAME:sa}", "spring.datasource.password=${AUTH_TEST_DB_PASSWORD:}",
@@ -55,6 +56,7 @@ class AuthIntegrationTest {
     @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
     @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
+    @Autowired com.jogakbo.domain.auth.repository.EmailVerificationQuotaRepository emailQuotas;
     @Autowired com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository googleTokens;
     @Autowired com.jogakbo.domain.auth.repository.PasswordResetTokenRepository resetTokens;
     @MockitoBean com.jogakbo.domain.auth.mail.PasswordResetSender resetMail;
@@ -70,6 +72,7 @@ class AuthIntegrationTest {
         terms.deleteAll();
         restrictions.deleteAll();
         verifications.deleteAll();
+        emailQuotas.deleteAll();
         googleTokens.deleteAll();
         resetTokens.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
@@ -441,6 +444,93 @@ class AuthIntegrationTest {
         postJson("/logout", Map.of("refreshToken", ""), 400);
         postJson("/google/signup/cancel", Map.of("signupToken", ""), 400);
         postJson("/password-reset-tokens/verify", Map.of("token", ""), 400);
+    }
+
+    void allowEmailResend(String email) {
+        var latest = verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow();
+        mvcTimeCreatedAt(latest, LocalDateTime.now().minusSeconds(61));
+    }
+
+    void mvcTimeCreatedAt(com.jogakbo.domain.auth.entity.EmailVerification verification, LocalDateTime time) {
+        // createdAt is immutable in JPA; adjust the clock fixture directly in the test DB.
+        new org.springframework.jdbc.core.JdbcTemplate(dataSource).update(
+                "update email_verifications set created_at = ? where id = ?", time, verification.getId());
+    }
+
+    @Autowired javax.sql.DataSource dataSource;
+
+    String lastEmailCode(String email) {
+        org.mockito.ArgumentCaptor<String> code = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.atLeastOnce())
+                .send(org.mockito.ArgumentMatchers.eq(email), code.capture());
+        return code.getValue();
+    }
+
+    @Test
+    void emailResendCooldownAndHourlyQuotaBlockSendingBeforeSideEffects() throws Exception {
+        String email = "new@example.com";
+        for (int sent = 0; sent < 5; sent++) {
+            if (sent > 0) allowEmailResend(email);
+            postJson("/email-verifications", Map.of("email", email), 200);
+        }
+        allowEmailResend(email);
+        mvc.perform(post("/api/v1/auth/email-verifications").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("AUTH429_02"));
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.times(5))
+                .send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
+        assertThat(verifications.count()).isEqualTo(5);
+        var quota = emailQuotas.findById(email).orElseThrow();
+        // Move beyond the boundary; MySQL timestamps round to microseconds.
+        ReflectionTestUtils.setField(quota, "windowStartedAt", LocalDateTime.now().minusHours(1).minusSeconds(1));
+        emailQuotas.save(quota);
+        postJson("/email-verifications", Map.of("email", email), 200);
+        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentFirstEmailSendsOnlyOnceAndMailFailureDoesNotConsumeQuota() throws Exception {
+        String email = "new@example.com";
+        Map<String, String> body = Map.of("email", email);
+        assertThat(parallelPosts("/email-verifications", body, body)).containsExactlyInAnyOrder(200, 429);
+        assertThat(verifications.count()).isEqualTo(1);
+        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+        org.mockito.Mockito.verify(mail).send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
+        allowEmailResend(email);
+        org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("test SMTP failure"))
+                .when(mail).send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
+        postJson("/email-verifications", body, 500);
+        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+        assertThat(verifications.count()).isEqualTo(1);
+    }
+
+    @Test
+    void wrongEmailCodeAttemptsCommitAndInvalidateRecordAndPreviouslyIssuedProof() throws Exception {
+        String email = "new@example.com";
+        String token = proof(email);
+        String correct = lastEmailCode(email);
+        String wrong = correct.equals("000000") ? "000001" : "000000";
+        for (int failure = 1; failure <= 5; failure++) {
+            postJson("/email-verifications/confirm", Map.of("email", email, "code", wrong), 400);
+            assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getFailedAttempts()).isEqualTo(failure);
+        }
+        var record = verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow();
+        assertThat(record.getInvalidatedAt()).isNotNull();
+        assertThat(record.getProofHash()).isNull();
+        postJson("/email-verifications/confirm", Map.of("email", email, "code", correct), 400);
+        publishTerms();
+        postJson("/signup", signupBody(email, token, "NewFan"), 400);
+    }
+
+    @Test
+    void parallelWrongEmailCodesAreCountedWithoutLostUpdates() throws Exception {
+        String email = "new@example.com";
+        postJson("/email-verifications", Map.of("email", email), 200);
+        String wrong = lastEmailCode(email).equals("000000") ? "000001" : "000000";
+        var body = Map.of("email", email, "code", wrong);
+        assertThat(parallelPosts("/email-verifications/confirm", body, body)).containsExactly(400, 400);
+        assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getFailedAttempts()).isEqualTo(2);
     }
 
     @Test

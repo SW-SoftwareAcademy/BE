@@ -11,6 +11,8 @@ CREATE TABLE `auth_sessions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `email_verifications` (
+  `failed_attempts` int NOT NULL DEFAULT 0,
+  `invalidated_at` datetime(6) DEFAULT NULL,
   `consumed_at` datetime(6) DEFAULT NULL,
   `created_at` datetime(6) NOT NULL,
   `expires_at` datetime(6) NOT NULL,
@@ -54,7 +56,7 @@ CREATE TABLE `members` (
   `password_reset_sent_at` datetime(6) DEFAULT NULL,
   `updated_at` datetime(6) NOT NULL,
   `preferred_language` varchar(10) DEFAULT NULL,
-  `name_key` varchar(30) NOT NULL,
+  `name_key` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `nickname` varchar(30) NOT NULL,
   `email` varchar(254) NOT NULL,
   `google_subject` varchar(255) DEFAULT NULL,
@@ -106,4 +108,11 @@ CREATE TABLE `rejoin_restrictions` (
   `restricted_until` datetime(6) NOT NULL,
   `fingerprint` varchar(64) NOT NULL,
   PRIMARY KEY (`fingerprint`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `email_verification_quotas` (
+  `email` varchar(254) NOT NULL,
+  `window_started_at` datetime(6) DEFAULT NULL,
+  `sent_count` int NOT NULL DEFAULT 0,
+  PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
