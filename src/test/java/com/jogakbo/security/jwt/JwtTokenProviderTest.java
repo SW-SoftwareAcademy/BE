@@ -24,10 +24,11 @@ class JwtTokenProviderTest {
         );
         ReflectionTestUtils.setField(member, "id", 1L);
 
-        String token = tokenProvider.createAccessToken(member);
+        String token = tokenProvider.createAccessToken(member, "session-id");
         JwtTokenProvider.ParsedToken parsedToken = tokenProvider.parse(token);
 
         assertThat(parsedToken.memberId()).isEqualTo(1L);
         assertThat(parsedToken.role()).isEqualTo("USER");
+        assertThat(parsedToken.sessionId()).isEqualTo("session-id");
     }
 }

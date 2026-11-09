@@ -31,10 +31,6 @@ public class JwtTokenProvider {
         this.accessTokenExpirationSeconds = accessTokenExpirationSeconds;
     }
 
-    public String createAccessToken(Member member) {
-        return createAccessToken(member, null);
-    }
-
     public String createAccessToken(Member member, String sessionId) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plusSeconds(accessTokenExpirationSeconds);

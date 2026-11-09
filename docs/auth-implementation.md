@@ -4,6 +4,8 @@
 
 ## 구현 범위
 
+Auth API는 AuthController 하나에서 제공합니다. Swagger의 Auth 태그 아래에 각 API의 한글 제목과 간단한 설명을 표시합니다.
+
 모든 경로의 접두사는 `/api/v1/auth`다.
 
 | 기능 묶음 | Method / Path | 구현 커밋 |

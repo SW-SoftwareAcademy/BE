@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+        "springdoc.api-docs.enabled=true",
         "spring.datasource.url=${AUTH_TEST_DB_URL:jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1}",
         "spring.datasource.driver-class-name=${AUTH_TEST_DB_DRIVER:org.h2.Driver}",
         "spring.datasource.username=${AUTH_TEST_DB_USERNAME:sa}", "spring.datasource.password=${AUTH_TEST_DB_PASSWORD:}",
@@ -440,6 +441,31 @@ class AuthIntegrationTest {
         postJson("/logout", Map.of("refreshToken", ""), 400);
         postJson("/google/signup/cancel", Map.of("signupToken", ""), 400);
         postJson("/password-reset-tokens/verify", Map.of("token", ""), 400);
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithMockUser
+    void swaggerExplainsEveryAuthApiAndListsEmailAsQueryParameter() throws Exception {
+        String document = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode paths = json.readTree(document).path("paths");
+        int authApis = 0;
+        for (var entry : paths.properties()) {
+            if (!entry.getKey().startsWith("/api/v1/auth/")) continue;
+            for (JsonNode operation : entry.getValue()) {
+                assertThat(operation.path("summary").asText()).isNotBlank();
+                assertThat(operation.path("description").asText()).isNotBlank();
+                assertThat(operation.path("tags").toString()).contains("Auth");
+                authApis++;
+            }
+        }
+        assertThat(authApis).isEqualTo(17);
+        JsonNode emailQuery = paths.path("/api/v1/auth/check-email").path("get").path("parameters");
+        assertThat(emailQuery).anySatisfy(parameter -> {
+            assertThat(parameter.path("name").asText()).isEqualTo("email");
+            assertThat(parameter.path("in").asText()).isEqualTo("query");
+            assertThat(parameter.path("required").asBoolean()).isTrue();
+        });
     }
 
     @Test

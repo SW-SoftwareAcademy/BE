@@ -12,8 +12,4 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.transaction.annotation.Transactional
     Optional<EmailVerification> findFirstByEmailOrderByIdDesc(String email);
-
-    Optional<EmailVerification> findTopByEmailOrderByCreatedAtDesc(String email);
-
-    Optional<EmailVerification> findTopByEmailAndVerifiedAtIsNotNullAndConsumedAtIsNullOrderByCreatedAtDesc(String email);
 }
