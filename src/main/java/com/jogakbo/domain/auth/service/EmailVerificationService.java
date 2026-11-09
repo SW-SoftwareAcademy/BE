@@ -31,7 +31,7 @@ import java.util.Locale;
 public class EmailVerificationService {
 
     private static final int CODE_BOUND = 1_000_000;
-    private static final int EXPIRATION_MINUTES = 5;
+    private static final int EXPIRATION_MINUTES = 3;
 
     private final EmailVerificationRepository emailVerificationRepository;
     private final MemberRepository memberRepository;
@@ -51,7 +51,7 @@ public class EmailVerificationService {
         EmailVerificationQuota quota = quotaRepository.findLockedByEmail(email).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
         if (quota.isLimited(now)) {
-            throw rateLimited(now, quota.getWindowStartedAt().plusHours(1));
+            throw rateLimited(now, now.toLocalDate().plusDays(1).atStartOfDay());
         }
         emailVerificationRepository.findFirstByEmailOrderByIdDesc(email).ifPresent(latest -> {
             if (latest.getCreatedAt().plusSeconds(60).isAfter(now)) {

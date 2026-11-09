@@ -109,6 +109,7 @@ class AuthIntegrationTest {
         body.put("memberType", "FAN");
         body.put("nickname", nickname);
         body.put("ageGroup", "TWENTIES");
+        body.put("countryCode", "KR");
         body.put("agreements", agreementBody());
         return body;
     }
@@ -179,7 +180,7 @@ class AuthIntegrationTest {
         JsonNode response = postJson("/signup", body, 201);
         assertThat(response.path("member").path("role").asText()).isEqualTo("USER");
         assertThat(response.path("member").path("artistStatus").asText()).isEqualTo("NOT_SUBMITTED");
-        mvc.perform(get("/api/v1/auth/check-artist-name").param("artistName", "조각보"))
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
         Map<String, Object> duplicate = signupBody("dup@example.com", proof("dup@example.com"), "조각보");
         mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(duplicate)))
@@ -467,9 +468,9 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void emailResendCooldownAndHourlyQuotaBlockSendingBeforeSideEffects() throws Exception {
+    void emailResendCooldownAndDailyQuotaBlockSendingBeforeSideEffects() throws Exception {
         String email = "new@example.com";
-        for (int sent = 0; sent < 5; sent++) {
+        for (int sent = 0; sent < 10; sent++) {
             if (sent > 0) allowEmailResend(email);
             postJson("/email-verifications", Map.of("email", email), 200);
         }
@@ -478,12 +479,12 @@ class AuthIntegrationTest {
                         .content(json.writeValueAsString(Map.of("email", email))))
                 .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.code").value("AUTH429_02"));
-        org.mockito.Mockito.verify(mail, org.mockito.Mockito.times(5))
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.times(10))
                 .send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
-        assertThat(verifications.count()).isEqualTo(5);
+        assertThat(verifications.count()).isEqualTo(10);
         var quota = emailQuotas.findById(email).orElseThrow();
-        // Move beyond the boundary; MySQL timestamps round to microseconds.
-        ReflectionTestUtils.setField(quota, "windowStartedAt", LocalDateTime.now().minusHours(1).minusSeconds(1));
+        // A previous calendar day opens a new daily quota.
+        ReflectionTestUtils.setField(quota, "windowStartedAt", LocalDateTime.now().minusDays(1));
         emailQuotas.save(quota);
         postJson("/email-verifications", Map.of("email", email), 200);
         assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
@@ -534,8 +535,40 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void reusedPasswordDoesNotConsumeResetTokenOrRevokeSessions() throws Exception {
+        login();
+        String raw = requestReset();
+        mvc.perform(post("/api/v1/auth/password-resets").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("token", raw, "password", "password1", "passwordConfirm", "password1"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_09"));
+        postJson("/password-reset-tokens/verify", Map.of("token", raw), 200);
+        assertThat(sessions.findAll()).allMatch(s -> s.getRevokedAt() == null);
+        postJson("/password-resets", Map.of("token", raw, "password", "newPassword1", "passwordConfirm", "newPassword1"), 200);
+    }
+
+    @Test
+    void fanSignupRequiresCountryForBothEmailAndGoogle() throws Exception {
+        publishTerms();
+        String email = "new@example.com";
+        Map<String, Object> body = signupBody(email, proof(email), "NewFan");
+        body.remove("countryCode");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        assertThat(members.existsByEmail(email)).isFalse();
+        assertThat(agreements.count()).isZero();
+        body.put("countryCode", "KR");
+        postJson("/signup", body, 201);
+        String token = beginGoogle("new-subject", "google@example.com").path("signupToken").asText();
+        Map<String, Object> googleBody = googleSignupBody(token);
+        googleBody.remove("countryCode");
+        postJson("/google/signup", googleBody, 400);
+        googleBody.put("countryCode", "US");
+        postJson("/google/signup", googleBody, 201);
+    }
+
+    @Test
     @org.springframework.security.test.context.support.WithMockUser
-    void swaggerExplainsEveryAuthApiAndListsEmailAsQueryParameter() throws Exception {
+    void swaggerExplainsEveryAuthApiAndListsNameQueryParameters() throws Exception {
         String document = mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode paths = json.readTree(document).path("paths");
@@ -549,37 +582,34 @@ class AuthIntegrationTest {
                 authApis++;
             }
         }
-        assertThat(authApis).isEqualTo(17);
-        JsonNode emailQuery = paths.path("/api/v1/auth/check-email").path("get").path("parameters");
-        assertThat(emailQuery).anySatisfy(parameter -> {
-            assertThat(parameter.path("name").asText()).isEqualTo("email");
+        assertThat(authApis).isEqualTo(15);
+        assertThat(paths.has("/api/v1/auth/check-email")).isFalse();
+        assertThat(paths.has("/api/v1/auth/check-nickname")).isFalse();
+        assertThat(paths.has("/api/v1/auth/check-artist-name")).isFalse();
+        JsonNode nameQuery = paths.path("/api/v1/auth/check-name").path("get").path("parameters");
+        assertThat(nameQuery).anySatisfy(parameter -> {
+            assertThat(parameter.path("name").asText()).isEqualTo("name");
             assertThat(parameter.path("in").asText()).isEqualTo("query");
             assertThat(parameter.path("required").asBoolean()).isTrue();
         });
     }
 
     @Test
-    void availabilityNormalizesNamesAndHonorsTypeAndRejoinRestriction() throws Exception {
-        mvc.perform(get("/api/v1/auth/check-email").param("email", " USER@Example.com "))
+    void availabilityNormalizesNamesAndSeparatesSignupTypes() throws Exception {
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "FAN").param("name", " 조각보 "))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false))
-                .andExpect(jsonPath("$.data.email").value("user@example.com"));
-        mvc.perform(get("/api/v1/auth/check-nickname").param("nickname", " 조각보 "))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
-        mvc.perform(get("/api/v1/auth/check-artist-name").param("artistName", "조각보"))
+                .andExpect(jsonPath("$.data.name").value("조각보"));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(true));
-        mvc.perform(get("/api/v1/auth/check-nickname").param("nickname", "공백 불가"))
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "FAN").param("name", "공백 불가"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
-        mvc.perform(get("/api/v1/auth/check-nickname"))
+        mvc.perform(get("/api/v1/auth/check-name").param("name", "NewFan"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
-        mvc.perform(get("/api/v1/auth/check-email").param("email", "invalid"))
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "FAN"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
-        rejoin.restrictAfterWithdrawal("New@Example.com", "old-subject", LocalDateTime.now());
-        mvc.perform(get("/api/v1/auth/check-email").param("email", "new@example.com"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
-        assertThat(restrictions.findAll()).noneMatch(r -> r.getFingerprint().contains("example"));
-        rejoin.restrictAfterWithdrawal("expired@example.com", null, LocalDateTime.now().minusDays(7));
-        mvc.perform(get("/api/v1/auth/check-email").param("email", "expired@example.com"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(true));
+        postJson("/email-verifications", Map.of("email", " USER@Example.com "), 409);
+        assertThat(verifications.count()).isZero();
+        org.mockito.Mockito.verifyNoInteractions(mail);
     }
 
     @Test

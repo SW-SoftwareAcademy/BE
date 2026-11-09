@@ -21,7 +21,7 @@ public class SmtpEmailVerificationSender implements EmailVerificationSender {
         message.setFrom(from);
         message.setTo(email);
         message.setSubject("[JOGAKBO] 이메일 인증번호");
-        message.setText("JOGAKBO 이메일 인증번호는 " + code + "입니다. 5분 안에 입력해 주세요.");
+        message.setText("JOGAKBO 이메일 인증번호는 " + code + "입니다. 3분 안에 입력해 주세요.");
         mailSender.send(message);
     }
 }

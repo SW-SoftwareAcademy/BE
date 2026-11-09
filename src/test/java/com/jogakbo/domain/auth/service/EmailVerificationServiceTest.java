@@ -74,7 +74,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    @DisplayName("인증번호 발송 응답은 5분 만료 시간을 반환한다")
+    @DisplayName("인증번호 발송 응답은 3분 만료 시간을 반환한다")
     void sendCode() {
         com.jogakbo.domain.auth.entity.EmailVerificationQuota quota =
                 org.springframework.beans.BeanUtils.instantiateClass(com.jogakbo.domain.auth.entity.EmailVerificationQuota.class);
@@ -85,6 +85,6 @@ class EmailVerificationServiceTest {
                 .sendCode(new EmailVerificationSendRequest("user@example.com"))
                 .expiresInSeconds();
 
-        assertThat(expiresInSeconds).isEqualTo(300);
+        assertThat(expiresInSeconds).isEqualTo(180);
     }
 }

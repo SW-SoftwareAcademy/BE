@@ -67,6 +67,9 @@ public class PasswordResetService {
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         LocalDateTime now = LocalDateTime.now();
         PasswordResetToken token = requireValid(request.token(), now, true);
+        if (passwordEncoder.matches(request.password(), member.getPassword())) {
+            throw new CustomException(AuthErrorCode.PASSWORD_REUSED);
+        }
         member.changePassword(passwordEncoder.encode(request.password()));
         token.consume(now);
         sessionService.revokeAll(member);

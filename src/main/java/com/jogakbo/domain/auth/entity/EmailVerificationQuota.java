@@ -22,12 +22,12 @@ public class EmailVerificationQuota {
     private int sentCount;
 
     public boolean isLimited(LocalDateTime now) {
-        return windowStartedAt != null && windowStartedAt.plusHours(1).isAfter(now) && sentCount >= 5;
+        return windowStartedAt != null && windowStartedAt.toLocalDate().equals(now.toLocalDate()) && sentCount >= 10;
     }
 
     public void recordSent(LocalDateTime now) {
-        if (windowStartedAt == null || !windowStartedAt.plusHours(1).isAfter(now)) {
-            windowStartedAt = now;
+        if (windowStartedAt == null || !windowStartedAt.toLocalDate().equals(now.toLocalDate())) {
+            windowStartedAt = now.toLocalDate().atStartOfDay();
             sentCount = 0;
         }
         sentCount++;

@@ -11,7 +11,7 @@ import com.jogakbo.domain.auth.service.AuthService;
 import com.jogakbo.domain.auth.service.EmailVerificationService;
 import com.jogakbo.domain.auth.service.GoogleAuthService;
 import com.jogakbo.global.common.BaseResponse;
-import com.jogakbo.domain.auth.dto.request.EmailCheckRequest;
+import com.jogakbo.domain.auth.dto.request.NameCheckRequest;
 import com.jogakbo.domain.auth.dto.request.PasswordResetMailRequest;
 import com.jogakbo.domain.auth.dto.request.PasswordResetRequest;
 import com.jogakbo.domain.auth.dto.request.PasswordResetVerifyRequest;
@@ -26,7 +26,6 @@ import com.jogakbo.domain.auth.service.AvailabilityService;
 import com.jogakbo.domain.auth.service.PasswordResetService;
 import com.jogakbo.domain.auth.service.TermsService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springdoc.core.annotations.ParameterObject;
@@ -36,7 +35,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -105,7 +103,7 @@ public class AuthController {
         return BaseResponse.success(null);
     }
 
-    @Operation(summary = "회원가입 이메일 인증번호 발송", description = "입력한 이메일로 5분 동안 유효한 인증번호를 보냅니다.")
+    @Operation(summary = "회원가입 이메일 인증번호 발송", description = "입력한 이메일로 3분 동안 유효한 인증번호를 보냅니다.")
     @PostMapping("/email-verifications")
     public BaseResponse<EmailVerificationSendResponse> sendEmailVerification(
             @Valid @RequestBody EmailVerificationSendRequest request
@@ -135,28 +133,12 @@ public class AuthController {
                         response
                 ));
     }
-    @Operation(summary = "이메일 중복 확인", description = "회원가입에 사용할 수 있는 이메일인지 확인합니다.")
-    @GetMapping("/check-email")
-    public BaseResponse<AvailabilityService.EmailAvailability> checkEmail(
-            @Valid @ParameterObject @ModelAttribute EmailCheckRequest request
+    @Operation(summary = "가입 이름 중복 확인", description = "가입 유형에 따라 팬 닉네임 또는 작가 활동명의 형식과 사용 가능 여부를 확인합니다.")
+    @GetMapping("/check-name")
+    public BaseResponse<AvailabilityService.NameAvailability> checkName(
+            @Valid @ParameterObject @ModelAttribute NameCheckRequest request
     ) {
-        return BaseResponse.success(availabilityService.checkEmail(request.email()));
-    }
-
-    @Operation(summary = "팬 닉네임 중복 확인", description = "팬 닉네임의 형식과 사용 가능 여부를 확인합니다.")
-    @GetMapping("/check-nickname")
-    public BaseResponse<AvailabilityService.NameAvailability> checkNickname(
-            @Parameter(description = "확인할 팬 닉네임") @RequestParam String nickname
-    ) {
-        return BaseResponse.success(availabilityService.checkNickname(nickname));
-    }
-
-    @Operation(summary = "작가 활동명 중복 확인", description = "작가 활동명의 형식과 사용 가능 여부를 확인합니다.")
-    @GetMapping("/check-artist-name")
-    public BaseResponse<AvailabilityService.ArtistNameAvailability> checkArtistName(
-            @Parameter(description = "확인할 작가 활동명") @RequestParam String artistName
-    ) {
-        return BaseResponse.success(availabilityService.checkArtistName(artistName));
+        return BaseResponse.success(availabilityService.checkName(request.memberType(), request.name()));
     }
 
     @Operation(summary = "가입 약관 조회", description = "회원가입에 필요한 현재 게시 약관과 동의 항목의 버전을 조회합니다.")
