@@ -68,4 +68,3 @@ public class TermsService {
     public record TermsItem(String termsId, String version, String title, boolean required,
                             boolean canView, String content) {}
 }
-

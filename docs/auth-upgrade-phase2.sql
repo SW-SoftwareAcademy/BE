@@ -31,4 +31,3 @@ DROP PROCEDURE complete_auth_upgrade;
 -- SHOW INDEX FROM members;
 -- ALTER TABLE members RENAME INDEX <actual unique google_subject index> TO uk_members_google_subject;
 -- Do not rename/drop an index until its column list and uniqueness are confirmed.
-

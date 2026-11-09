@@ -35,4 +35,3 @@ public class MemberAgreement {
         return agreement;
     }
 }
-

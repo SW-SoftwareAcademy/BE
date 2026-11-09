@@ -17,4 +17,3 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     @Query("select t from PasswordResetToken t where t.tokenHash = :hash")
     Optional<PasswordResetToken> findLockedByHash(String hash);
 }
-

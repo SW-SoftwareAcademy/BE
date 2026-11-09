@@ -10,4 +10,3 @@ public interface PublishedTermsRepository extends JpaRepository<PublishedTerms, 
     @Query("select t from PublishedTerms t order by t.termsId")
     List<PublishedTerms> findPublishedForSignup();
 }
-

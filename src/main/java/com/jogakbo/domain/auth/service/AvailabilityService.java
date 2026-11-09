@@ -34,4 +34,3 @@ public class AvailabilityService {
     public record NameAvailability(String nickname, boolean available) {}
     public record ArtistNameAvailability(String artistName, boolean available) {}
 }
-

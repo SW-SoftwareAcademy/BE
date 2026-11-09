@@ -8,4 +8,3 @@ public record PasswordResetMailRequest(@NotBlank @Email @Size(max = 254) String 
         if (email != null) email = email.trim().toLowerCase(Locale.ROOT);
     }
 }
-

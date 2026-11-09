@@ -31,4 +31,3 @@ public class PasswordResetToken {
     public void invalidate(LocalDateTime now) { invalidatedAt = now; }
     public void consume(LocalDateTime now) { consumedAt = now; }
 }
-

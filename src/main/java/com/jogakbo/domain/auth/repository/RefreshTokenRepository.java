@@ -15,4 +15,3 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     @Query("select t from RefreshToken t where t.tokenHash = :hash")
     Optional<RefreshToken> findLockedByHash(String hash);
 }
-

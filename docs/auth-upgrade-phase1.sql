@@ -83,4 +83,3 @@ CREATE TABLE `rejoin_restrictions` (
 -- Fill member_type/name_key from the reviewed mapping without truncating nickname.
 -- No fabricated age group, artist approval, or agreement records.
 -- Then run auth-upgrade-phase2.sql.
-

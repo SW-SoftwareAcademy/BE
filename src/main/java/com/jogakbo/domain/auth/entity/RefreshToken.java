@@ -33,4 +33,3 @@ public class RefreshToken {
 
     public void consume(LocalDateTime now) { consumedAt = now; }
 }
-

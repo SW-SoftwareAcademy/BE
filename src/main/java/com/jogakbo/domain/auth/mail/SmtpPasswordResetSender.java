@@ -43,4 +43,3 @@ public class SmtpPasswordResetSender implements PasswordResetSender {
         sender.send(message);
     }
 }
-

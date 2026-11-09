@@ -30,4 +30,3 @@ public class AuthSession {
         if (revokedAt == null) revokedAt = now;
     }
 }
-

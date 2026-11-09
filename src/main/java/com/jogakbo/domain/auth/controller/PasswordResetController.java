@@ -28,4 +28,3 @@ public class PasswordResetController {
         return BaseResponse.success(service.reset(request));
     }
 }
-

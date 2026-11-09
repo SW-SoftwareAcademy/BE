@@ -32,4 +32,3 @@ public final class SignupNames {
 
     public static String key(String name) { return name.toLowerCase(Locale.ROOT); }
 }
-

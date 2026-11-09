@@ -14,4 +14,3 @@ public record GoogleSignupRequest(
         @Pattern(regexp = "^[A-Za-z]{2}$") String countryCode,
         @Pattern(regexp = "^[A-Za-z]{2,3}(-[A-Za-z]{2})?$") String preferredLanguage
 ) {}
-

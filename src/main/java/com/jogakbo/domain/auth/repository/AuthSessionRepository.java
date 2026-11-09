@@ -16,4 +16,3 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, String
     @Query("select s from AuthSession s where s.id = :id")
     Optional<AuthSession> findLockedById(String id);
 }
-

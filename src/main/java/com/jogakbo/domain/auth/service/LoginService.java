@@ -48,4 +48,3 @@ public class LoginService {
                 (Duration.between(now, member.getLoginLockedUntil()).toMillis() + 999) / 1000);
     }
 }
-

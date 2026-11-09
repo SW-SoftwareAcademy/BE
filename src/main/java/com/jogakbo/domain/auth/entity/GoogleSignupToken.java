@@ -33,4 +33,3 @@ public class GoogleSignupToken {
     public void invalidate() { if (invalidatedAt == null) invalidatedAt = LocalDateTime.now(); }
     public boolean isValid() { return invalidatedAt == null && expiresAt.isAfter(LocalDateTime.now()); }
 }
-

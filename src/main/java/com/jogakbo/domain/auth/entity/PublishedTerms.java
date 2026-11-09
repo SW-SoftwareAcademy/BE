@@ -40,4 +40,3 @@ public class PublishedTerms {
         return terms;
     }
 }
-

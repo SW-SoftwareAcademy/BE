@@ -83,4 +83,3 @@ public class PasswordResetService {
     public record VerifyResponse(boolean valid, long expiresInSeconds) {}
     public record ResetResponse(String email) {}
 }
-

@@ -12,4 +12,3 @@ public class RetryAfterException extends CustomException {
         this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
     }
 }
-

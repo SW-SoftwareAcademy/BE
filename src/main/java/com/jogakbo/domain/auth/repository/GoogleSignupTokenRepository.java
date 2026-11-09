@@ -10,4 +10,3 @@ public interface GoogleSignupTokenRepository extends JpaRepository<GoogleSignupT
     @Query("select t from GoogleSignupToken t where t.tokenHash = :hash")
     Optional<GoogleSignupToken> findLockedByHash(String hash);
 }
-
