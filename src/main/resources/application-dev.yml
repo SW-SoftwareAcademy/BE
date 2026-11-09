@@ -18,6 +18,8 @@ springdoc:
     tags-sorter: alpha
 
 app:
+  rejoin:
+    hmac-secret: ${REJOIN_HMAC_SECRET:jogakbo-local-rejoin-key-change-before-production}
   jwt:
     secret: ${JWT_SECRET:jogakbo-local-development-secret-key-change-me}
 

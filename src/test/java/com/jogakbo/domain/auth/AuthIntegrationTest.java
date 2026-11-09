@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
+        , "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
@@ -48,6 +49,10 @@ class AuthIntegrationTest {
     @Autowired AuthSessionRepository sessions;
     @Autowired RefreshTokenRepository refreshTokens;
     @Autowired PasswordEncoder passwords;
+    @Autowired com.jogakbo.domain.auth.repository.PublishedTermsRepository terms;
+    @Autowired com.jogakbo.domain.auth.repository.MemberAgreementRepository agreements;
+    @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
+    @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @MockitoBean GoogleTokenVerifier google;
     @MockitoBean EmailVerificationSender mail;
 
@@ -56,7 +61,52 @@ class AuthIntegrationTest {
         refreshTokens.deleteAll();
         sessions.deleteAll();
         members.deleteAll();
+        agreements.deleteAll();
+        terms.deleteAll();
+        restrictions.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
+    }
+
+    void publishTerms() {
+        for (String id : java.util.List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING")) {
+            terms.save(com.jogakbo.domain.auth.entity.PublishedTerms.publish(id, "test-version", "테스트용 " + id,
+                    !id.equals("MARKETING"), id.equals("SERVICE_TERMS") || id.equals("PRIVACY"), "테스트 전용 약관 본문"));
+        }
+    }
+
+    @Test
+    void availabilityNormalizesNamesAndHonorsTypeAndRejoinRestriction() throws Exception {
+        mvc.perform(get("/api/v1/auth/check-email").param("email", " USER@Example.com "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.email").value("user@example.com"));
+        mvc.perform(get("/api/v1/auth/check-nickname").param("nickname", " 조각보 "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        mvc.perform(get("/api/v1/auth/check-artist-name").param("artistName", "조각보"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(true));
+        mvc.perform(get("/api/v1/auth/check-nickname").param("nickname", "공백 불가"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get("/api/v1/auth/check-nickname"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get("/api/v1/auth/check-email").param("email", "invalid"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        rejoin.restrictAfterWithdrawal("New@Example.com", "old-subject", LocalDateTime.now());
+        mvc.perform(get("/api/v1/auth/check-email").param("email", "new@example.com"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        assertThat(restrictions.findAll()).noneMatch(r -> r.getFingerprint().contains("example"));
+        rejoin.restrictAfterWithdrawal("expired@example.com", null, LocalDateTime.now().minusDays(7));
+        mvc.perform(get("/api/v1/auth/check-email").param("email", "expired@example.com"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(true));
+    }
+
+    @Test
+    void termsRequireRealPublishedDataAndReturnFourItems() throws Exception {
+        mvc.perform(get("/api/v1/auth/terms")).andExpect(status().isInternalServerError());
+        publishTerms();
+        mvc.perform(get("/api/v1/auth/terms")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms.length()").value(4))
+                .andExpect(jsonPath("$.data.terms[0].termsId").value("SERVICE_TERMS"))
+                .andExpect(jsonPath("$.data.terms[3].required").value(false))
+                .andExpect(jsonPath("$.data.terms[3].content").isEmpty());
     }
 
     JsonNode postJson(String path, Object body, int status) throws Exception {

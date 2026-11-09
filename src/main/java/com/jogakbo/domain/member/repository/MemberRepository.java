@@ -1,6 +1,7 @@
 package com.jogakbo.domain.member.repository;
 
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +22,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByEmail(String email);
 
     boolean existsByNickname(String nickname);
+    boolean existsByMemberTypeAndNameKey(MemberType memberType, String nameKey);
 
     Optional<Member> findByEmail(String email);
 

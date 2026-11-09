@@ -9,6 +9,12 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AuthErrorCode implements BaseErrorCode {
 
+    REQUIRED_TERMS_MISSING(HttpStatus.BAD_REQUEST, "AUTH400_07", "필수 약관에 모두 동의해야 합니다."),
+    INVALID_EMAIL_PROOF(HttpStatus.BAD_REQUEST, "AUTH400_08", "이메일 인증을 다시 진행해 주세요."),
+    ARTIST_NAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "AUTH409_04", "이미 사용 중인 활동명입니다."),
+    TERMS_CHANGED(HttpStatus.CONFLICT, "AUTH409_05", "약관이 변경되었습니다. 최신 약관을 확인해 주세요."),
+    REJOIN_RESTRICTED(HttpStatus.CONFLICT, "AUTH409_REJOIN_RESTRICTED", "탈퇴 후 재가입 제한 기간입니다."),
+
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH401_03", "이메일 또는 비밀번호가 맞지 않습니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_04", "리프레시 토큰이 유효하지 않거나 만료되었습니다."),
     REUSED_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_05", "이미 사용된 리프레시 토큰입니다. 다시 로그인해 주세요."),

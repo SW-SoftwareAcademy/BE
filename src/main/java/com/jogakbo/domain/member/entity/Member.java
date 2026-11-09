@@ -27,7 +27,7 @@ import java.time.LocalDateTime;
         },
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_members_email", columnNames = "email"),
-                @UniqueConstraint(name = "uk_members_nickname", columnNames = "nickname")
+                @UniqueConstraint(name = "uk_members_type_name", columnNames = {"memberType", "nameKey"})
         }
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -40,6 +40,18 @@ public class Member extends BaseTimeEntity {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private ArtistStatus artistStatus;
+
+    @Column(nullable = false, length = 30)
+    private String nameKey;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private AgeGroup ageGroup;
+
+    public void configureSignup(MemberType type, AgeGroup ageGroup) {
+        this.memberType = type;
+        this.ageGroup = ageGroup;
+        this.artistStatus = type == MemberType.ARTIST ? ArtistStatus.NOT_SUBMITTED : null;
+    }
 
     @Column(nullable = false)
     private int loginFailures;
@@ -105,6 +117,8 @@ public class Member extends BaseTimeEntity {
         this.password = password;
         this.googleSubject = googleSubject;
         this.nickname = nickname;
+        this.nameKey = java.text.Normalizer.normalize(nickname.trim(), java.text.Normalizer.Form.NFC)
+                .toLowerCase(java.util.Locale.ROOT);
         this.emailVerified = true;
         this.countryCode = countryCode;
         this.preferredLanguage = preferredLanguage;

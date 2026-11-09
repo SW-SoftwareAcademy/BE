@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 import java.util.stream.Collectors;
 
@@ -47,6 +48,16 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException exception
     ) {
         return errorResponse(GlobalErrorCode.MALFORMED_REQUEST);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<BaseResponse<Void>> handleInvalidArgument(IllegalArgumentException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getMessage());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<BaseResponse<Void>> handleMissingParameter(MissingServletRequestParameterException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getParameterName() + ": 필수입니다.");
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
