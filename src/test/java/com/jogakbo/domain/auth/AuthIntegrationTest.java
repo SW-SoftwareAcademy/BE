@@ -27,9 +27,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spring.datasource.url=${AUTH_TEST_DB_URL:jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1}",
+        "spring.datasource.driver-class-name=${AUTH_TEST_DB_DRIVER:org.h2.Driver}",
+        "spring.datasource.username=${AUTH_TEST_DB_USERNAME:sa}", "spring.datasource.password=${AUTH_TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
         , "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"

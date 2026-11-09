@@ -51,7 +51,7 @@ public class PasswordResetService {
 
     @Transactional(readOnly = true)
     public VerifyResponse verify(String raw) {
-        PasswordResetToken token = requireValid(raw, LocalDateTime.now());
+        PasswordResetToken token = requireValid(raw, LocalDateTime.now(), false);
         return new VerifyResponse(true, Math.max(0, Duration.between(LocalDateTime.now(), token.getExpiresAt()).toSeconds()));
     }
 
@@ -63,15 +63,16 @@ public class PasswordResetService {
         Member member = memberRepository.findLockedById(memberId)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         LocalDateTime now = LocalDateTime.now();
-        PasswordResetToken token = requireValid(request.token(), now);
+        PasswordResetToken token = requireValid(request.token(), now, true);
         member.changePassword(passwordEncoder.encode(request.password()));
         token.consume(now);
         sessionService.revokeAll(member);
         return new ResetResponse(member.getEmail());
     }
 
-    private PasswordResetToken requireValid(String raw, LocalDateTime now) {
-        PasswordResetToken token = tokenRepository.findById(SecretTokens.hash(raw))
+    private PasswordResetToken requireValid(String raw, LocalDateTime now, boolean lock) {
+        String hash = SecretTokens.hash(raw);
+        PasswordResetToken token = (lock ? tokenRepository.findLockedByHash(hash) : tokenRepository.findById(hash))
                 .filter(t -> t.getConsumedAt() == null && t.getInvalidatedAt() == null)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         if (!token.getExpiresAt().isAfter(now)) throw new CustomException(AuthErrorCode.EXPIRED_RESET_TOKEN);

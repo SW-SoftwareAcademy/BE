@@ -41,8 +41,8 @@ public class SessionService {
         Member member = memberRepository.findLockedById(memberId)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_REFRESH_TOKEN));
         // All session mutations lock the member first, including password reset and login.
-        RefreshToken token = refreshTokenRepository.findById(hash).orElseThrow();
-        AuthSession session = sessionRepository.findById(token.getSessionId()).orElseThrow();
+        RefreshToken token = refreshTokenRepository.findLockedByHash(hash).orElseThrow();
+        AuthSession session = sessionRepository.findLockedById(token.getSessionId()).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
         if (token.getConsumedAt() != null) {
             session.revoke(now);
@@ -60,7 +60,7 @@ public class SessionService {
     public void logout(String rawToken) {
         refreshTokenRepository.findById(SecretTokens.hash(rawToken)).ifPresent(token -> {
             memberRepository.findLockedById(token.getMemberId()).ifPresent(member ->
-                    sessionRepository.findById(token.getSessionId())
+                    sessionRepository.findLockedById(token.getSessionId())
                             .ifPresent(session -> session.revoke(LocalDateTime.now())));
         });
     }
