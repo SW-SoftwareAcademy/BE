@@ -55,6 +55,8 @@ class AuthIntegrationTest {
     @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
     @Autowired com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository googleTokens;
+    @Autowired com.jogakbo.domain.auth.repository.PasswordResetTokenRepository resetTokens;
+    @MockitoBean com.jogakbo.domain.auth.mail.PasswordResetSender resetMail;
     @MockitoBean GoogleTokenVerifier google;
     @MockitoBean EmailVerificationSender mail;
 
@@ -68,6 +70,7 @@ class AuthIntegrationTest {
         restrictions.deleteAll();
         verifications.deleteAll();
         googleTokens.deleteAll();
+        resetTokens.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
     }
 
@@ -300,6 +303,111 @@ class AuthIntegrationTest {
         assertThat(parallelPosts("/google/signup", body, body)).containsExactlyInAnyOrder(201, 401);
         assertThat(agreements.count()).isEqualTo(4);
         assertThat(sessions.count()).isEqualTo(1);
+    }
+
+    String requestReset() throws Exception {
+        JsonNode response = postJson("/password-reset-requests", Map.of("email", " User@Example.com "), 200);
+        assertThat(response.path("expiresInSeconds").asLong()).isEqualTo(1800);
+        assertThat(response.path("resendAfterSeconds").asLong()).isEqualTo(60);
+        org.mockito.ArgumentCaptor<String> token = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(resetMail, org.mockito.Mockito.atLeastOnce())
+                .send(org.mockito.ArgumentMatchers.eq("user@example.com"), token.capture());
+        return token.getValue();
+    }
+
+    void allowResetResend() {
+        Member member = members.findByEmail("user@example.com").orElseThrow();
+        ReflectionTestUtils.setField(member, "passwordResetSentAt", LocalDateTime.now().minusSeconds(61));
+        members.save(member);
+    }
+
+    @Test
+    void passwordResetRevokesAllDevicesAndRequiresNewPasswordLogin() throws Exception {
+        JsonNode first = login();
+        JsonNode second = login();
+        String raw = requestReset();
+        assertThat(resetTokens.findById(raw)).isEmpty();
+        JsonNode verified = postJson("/password-reset-tokens/verify", Map.of("token", raw), 200);
+        assertThat(verified.path("valid").asBoolean()).isTrue();
+        postJson("/password-reset-tokens/verify", Map.of("token", raw), 200);
+        postJson("/password-resets", Map.of("token", raw, "password", "newPassword1", "passwordConfirm", "different1"), 400);
+        postJson("/password-reset-tokens/verify", Map.of("token", raw), 200);
+        JsonNode response = postJson("/password-resets",
+                Map.of("token", raw, "password", "newPassword1", "passwordConfirm", "newPassword1"), 200);
+        assertThat(response.path("email").asText()).isEqualTo("user@example.com");
+        assertThat(response.has("accessToken")).isFalse();
+        for (JsonNode device : java.util.List.of(first, second)) {
+            mvc.perform(get("/protected").header("Authorization", "Bearer " + device.path("accessToken").asText()))
+                    .andExpect(status().isUnauthorized());
+            postJson("/tokens/refresh", Map.of("refreshToken", device.path("refreshToken").asText()), 401);
+        }
+        postJson("/password-resets", Map.of("token", raw, "password", "newPassword1", "passwordConfirm", "newPassword1"), 400);
+        postJson("/password-reset-tokens/verify", Map.of("token", raw), 400);
+        postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 401);
+        postJson("/login", Map.of("email", "user@example.com", "password", "newPassword1"), 200);
+    }
+
+    @Test
+    void resetResendRateLimitAndExpiryDoNotModifySessions() throws Exception {
+        login();
+        String old = requestReset();
+        mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
+                        .content("{\"email\":\"user@example.com\"}"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("AUTH429_02"));
+        allowResetResend();
+        String current = requestReset();
+        assertThat(current).isNotEqualTo(old);
+        postJson("/password-reset-tokens/verify", Map.of("token", old), 400);
+        var stored = resetTokens.findById(com.jogakbo.domain.auth.service.SecretTokens.hash(current)).orElseThrow();
+        ReflectionTestUtils.setField(stored, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        resetTokens.save(stored);
+        mvc.perform(post("/api/v1/auth/password-reset-tokens/verify").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("token", current))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_06"));
+        postJson("/password-resets", Map.of("token", current, "password", "newPassword1", "passwordConfirm", "newPassword1"), 400);
+        assertThat(sessions.findAll()).allMatch(s -> s.getRevokedAt() == null);
+        assertThat(passwords.matches("password1", members.findByEmail("user@example.com").orElseThrow().getPassword())).isTrue();
+    }
+
+    @Test
+    void resetMailFailurePreservesOldLinkAndDoesNotStartCooldown() throws Exception {
+        String old = requestReset();
+        allowResetResend();
+        org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("test SMTP failure"))
+                .when(resetMail).send(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
+                        .content("{\"email\":\"user@example.com\"}"))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("AUTH500_03"));
+        postJson("/password-reset-tokens/verify", Map.of("token", old), 200);
+        assertThat(resetTokens.count()).isEqualTo(1);
+        assertThat(members.findByEmail("user@example.com").orElseThrow().getPasswordResetSentAt())
+                .isBefore(LocalDateTime.now().minusSeconds(60));
+    }
+
+    @Test
+    void resetDistinguishesMissingAndGoogleOnlyAccountAndRejectsOtherTokenTypes() throws Exception {
+        postJson("/password-reset-requests", Map.of("email", "absent@example.com"), 404);
+        members.save(Member.createGoogle("google@example.com", "subject", "GoogleFan", null));
+        mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
+                        .content("{\"email\":\"google@example.com\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_06"));
+        JsonNode session = login();
+        postJson("/password-reset-tokens/verify", Map.of("token", session.path("refreshToken").asText()), 400);
+        String reset = requestReset();
+        postJson("/tokens/refresh", Map.of("refreshToken", reset), 401);
+        mvc.perform(get("/protected").header("Authorization", "Bearer " + reset)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void parallelResetConsumesTokenOnceAndParallelMailRequestSendsOnce() throws Exception {
+        Map<String, Object> mailRequest = Map.of("email", "user@example.com");
+        assertThat(parallelPosts("/password-reset-requests", mailRequest, mailRequest))
+                .containsExactlyInAnyOrder(200, 429);
+        org.mockito.ArgumentCaptor<String> token = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(resetMail).send(org.mockito.ArgumentMatchers.eq("user@example.com"), token.capture());
+        Map<String, Object> body = Map.of("token", token.getValue(), "password", "newPassword1", "passwordConfirm", "newPassword1");
+        assertThat(parallelPosts("/password-resets", body, body)).containsExactlyInAnyOrder(200, 400);
     }
 
     @Test

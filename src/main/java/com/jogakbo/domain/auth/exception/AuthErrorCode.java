@@ -9,6 +9,13 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AuthErrorCode implements BaseErrorCode {
 
+    INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "AUTH400_05", "재설정 링크가 유효하지 않습니다."),
+    EXPIRED_RESET_TOKEN(HttpStatus.BAD_REQUEST, "AUTH400_06", "재설정 링크가 만료되었습니다."),
+    EMAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH404_01", "가입되지 않은 이메일입니다."),
+    GOOGLE_ONLY_ACCOUNT(HttpStatus.CONFLICT, "AUTH409_06", "Google로 가입한 계정입니다. Google로 계속해 주세요."),
+    PASSWORD_RESET_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "AUTH429_02", "잠시 후 재설정 메일을 다시 요청해 주세요."),
+    PASSWORD_RESET_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "AUTH500_03", "비밀번호 재설정 이메일 발송에 실패했습니다."),
+
     INVALID_SIGNUP_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_06", "가입 임시 토큰이 유효하지 않거나 만료되었습니다."),
 
     REQUIRED_TERMS_MISSING(HttpStatus.BAD_REQUEST, "AUTH400_07", "필수 약관에 모두 동의해야 합니다."),
