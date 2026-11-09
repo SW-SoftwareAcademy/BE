@@ -9,6 +9,12 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AuthErrorCode implements BaseErrorCode {
 
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH401_03", "이메일 또는 비밀번호가 맞지 않습니다."),
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_04", "리프레시 토큰이 유효하지 않거나 만료되었습니다."),
+    REUSED_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_05", "이미 사용된 리프레시 토큰입니다. 다시 로그인해 주세요."),
+    ACCOUNT_UNAVAILABLE(HttpStatus.FORBIDDEN, "AUTH403_01", "현재 이용할 수 없는 계정입니다."),
+    LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS, "AUTH429_01", "로그인을 잠시 멈췄습니다. 잠시 후 다시 시도해 주세요."),
+
     PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "AUTH400_01", "비밀번호와 비밀번호 확인이 일치하지 않습니다."),
     EMAIL_VERIFICATION_REQUIRED(HttpStatus.BAD_REQUEST, "AUTH400_02", "이메일 인증이 필요합니다."),
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "AUTH400_03", "인증번호가 올바르지 않습니다."),

@@ -1,6 +1,7 @@
 package com.jogakbo.global.exception;
 
 import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.domain.auth.exception.RetryAfterException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +19,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(CustomException.class)
     public ResponseEntity<BaseResponse<Void>> handleCustomException(CustomException exception) {
+        if (exception instanceof RetryAfterException retry) {
+            return ResponseEntity.status(retry.getErrorCode().getHttpStatus())
+                    .header("Retry-After", Long.toString(retry.getRetryAfterSeconds()))
+                    .body(BaseResponse.failure(retry.getErrorCode().getCode(), retry.getMessage()));
+        }
         return errorResponse(exception.getErrorCode());
     }
 

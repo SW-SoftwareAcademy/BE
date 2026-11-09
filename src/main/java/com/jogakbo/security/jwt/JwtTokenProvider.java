@@ -32,12 +32,17 @@ public class JwtTokenProvider {
     }
 
     public String createAccessToken(Member member) {
+        return createAccessToken(member, null);
+    }
+
+    public String createAccessToken(Member member, String sessionId) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plusSeconds(accessTokenExpirationSeconds);
 
         return Jwts.builder()
                 .subject(member.getId().toString())
                 .claim(ROLE_CLAIM, member.getRole().name())
+                .claim("sid", sessionId)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
                 .signWith(secretKey)
@@ -53,7 +58,8 @@ public class JwtTokenProvider {
 
         return new ParsedToken(
                 Long.valueOf(claims.getSubject()),
-                claims.get(ROLE_CLAIM, String.class)
+                claims.get(ROLE_CLAIM, String.class),
+                claims.get("sid", String.class)
         );
     }
 
@@ -61,6 +67,6 @@ public class JwtTokenProvider {
         return accessTokenExpirationSeconds;
     }
 
-    public record ParsedToken(Long memberId, String role) {
+    public record ParsedToken(Long memberId, String role, String sessionId) {
     }
 }

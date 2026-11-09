@@ -12,6 +12,11 @@ import com.jogakbo.domain.auth.service.AuthService;
 import com.jogakbo.domain.auth.service.EmailVerificationService;
 import com.jogakbo.domain.auth.service.GoogleAuthService;
 import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.domain.auth.dto.request.LoginRequest;
+import com.jogakbo.domain.auth.dto.request.RefreshTokenRequest;
+import com.jogakbo.domain.auth.dto.response.SessionResponse;
+import com.jogakbo.domain.auth.service.LoginService;
+import com.jogakbo.domain.auth.service.SessionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +34,29 @@ public class AuthController {
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
     private final GoogleAuthService googleAuthService;
+    private final LoginService loginService;
+    private final SessionService sessionService;
+
+    @PostMapping("/login")
+    public BaseResponse<SessionResponse> login(@Valid @RequestBody LoginRequest request) {
+        return BaseResponse.success(loginService.login(request, false));
+    }
+
+    @PostMapping("/admin/login")
+    public BaseResponse<SessionResponse> adminLogin(@Valid @RequestBody LoginRequest request) {
+        return BaseResponse.success(loginService.login(request, true));
+    }
+
+    @PostMapping("/tokens/refresh")
+    public BaseResponse<SessionResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return BaseResponse.success(sessionService.refresh(request.refreshToken()));
+    }
+
+    @PostMapping("/logout")
+    public BaseResponse<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        sessionService.logout(request.refreshToken());
+        return BaseResponse.success(null);
+    }
 
     @PostMapping("/google")
     public BaseResponse<GoogleLoginResponse> googleLogin(

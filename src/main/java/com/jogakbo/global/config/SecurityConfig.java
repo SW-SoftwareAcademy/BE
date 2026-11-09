@@ -59,6 +59,7 @@ public class SecurityConfig {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
                     }
 
+                    authorize.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
                     authorize.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

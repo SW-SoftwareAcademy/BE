@@ -15,6 +15,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import java.time.LocalDateTime;
 
 @Getter
 @Entity
@@ -31,6 +32,32 @@ import lombok.NoArgsConstructor;
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MemberType memberType = MemberType.FAN;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private ArtistStatus artistStatus;
+
+    @Column(nullable = false)
+    private int loginFailures;
+    private LocalDateTime loginLockedUntil;
+
+    public void recordLoginFailure(LocalDateTime now) {
+        if (++loginFailures >= 5) loginLockedUntil = now.plusMinutes(5);
+    }
+
+    public void resetLoginFailures() {
+        loginFailures = 0;
+        loginLockedUntil = null;
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+        resetLoginFailures();
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
