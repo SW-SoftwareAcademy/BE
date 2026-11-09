@@ -52,7 +52,7 @@ public class GoogleIdTokenVerifierAdapter implements GoogleTokenVerifier {
                     (String) payload.get("picture"),
                     (String) payload.get("locale")
             );
-        } catch (GeneralSecurityException | IOException exception) {
+        } catch (GeneralSecurityException | IOException | IllegalArgumentException exception) {
             throw new CustomException(AuthErrorCode.INVALID_GOOGLE_TOKEN);
         }
     }

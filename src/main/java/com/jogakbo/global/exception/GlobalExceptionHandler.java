@@ -50,8 +50,8 @@ public class GlobalExceptionHandler {
         return errorResponse(GlobalErrorCode.MALFORMED_REQUEST);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<BaseResponse<Void>> handleInvalidArgument(IllegalArgumentException exception) {
+    @ExceptionHandler(InvalidInputException.class)
+    public ResponseEntity<BaseResponse<Void>> handleInvalidInput(InvalidInputException exception) {
         return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getMessage());
     }
 

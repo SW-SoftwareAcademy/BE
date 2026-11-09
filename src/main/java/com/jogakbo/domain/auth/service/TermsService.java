@@ -1,5 +1,6 @@
 package com.jogakbo.domain.auth.service;
 
+import com.jogakbo.global.exception.InvalidInputException;
 import com.jogakbo.domain.auth.dto.request.AgreementRequest;
 import com.jogakbo.domain.auth.entity.MemberAgreement;
 import com.jogakbo.domain.auth.entity.PublishedTerms;
@@ -36,7 +37,7 @@ public class TermsService {
         if (agreements == null || agreements.size() != 4
                 || agreements.stream().anyMatch(Objects::isNull)
                 || !agreements.stream().map(AgreementRequest::termsId).collect(Collectors.toSet()).equals(IDS)) {
-            throw new IllegalArgumentException("agreements: 중복 없이 네 항목을 모두 보내야 합니다.");
+            throw new InvalidInputException("agreements: 중복 없이 네 항목을 모두 보내야 합니다.");
         }
         Map<String, AgreementRequest> byId = agreements.stream()
                 .collect(Collectors.toMap(AgreementRequest::termsId, Function.identity()));
@@ -45,7 +46,7 @@ public class TermsService {
             if (!terms.getPublishedVersion().equals(agreement.version())) {
                 throw new CustomException(AuthErrorCode.TERMS_CHANGED);
             }
-            if (agreement.agreed() == null) throw new IllegalArgumentException("agreements.agreed: 필수입니다.");
+            if (agreement.agreed() == null) throw new InvalidInputException("agreements.agreed: 필수입니다.");
             if (terms.isRequired() && !agreement.agreed()) {
                 throw new CustomException(AuthErrorCode.REQUIRED_TERMS_MISSING);
             }
