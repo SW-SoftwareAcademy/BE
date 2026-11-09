@@ -10,6 +10,7 @@ import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class PasswordResetService {
     private final MemberRepository memberRepository;
@@ -40,6 +42,7 @@ public class PasswordResetService {
         try {
             sender.send(email, raw);
         } catch (MailException exception) {
+            log.error("비밀번호 재설정 메일 전송 실패: {}", exception.getClass().getSimpleName());
             throw new CustomException(AuthErrorCode.PASSWORD_RESET_SEND_FAILED);
         }
         tokenRepository.findAllByMemberIdAndConsumedAtIsNullAndInvalidatedAtIsNull(member.getId())

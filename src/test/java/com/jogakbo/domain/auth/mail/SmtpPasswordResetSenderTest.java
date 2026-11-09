@@ -1,7 +1,5 @@
 package com.jogakbo.domain.auth.mail;
 
-import com.jogakbo.domain.auth.exception.AuthErrorCode;
-import com.jogakbo.global.exception.CustomException;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -26,9 +24,8 @@ class SmtpPasswordResetSenderTest {
         JavaMailSender mail = mock(JavaMailSender.class);
         for (String url : java.util.List.of("", "http://test.example.com/reset", "https://test.example.com/reset?token=old",
                 "https://test.example.com/reset#old", "https://user@test.example.com/reset")) {
-            assertThatThrownBy(() -> new SmtpPasswordResetSender(mail, "sender@example.com", url).send("user@example.com", "token"))
-                    .isInstanceOf(CustomException.class).extracting(e -> ((CustomException) e).getErrorCode())
-                    .isEqualTo(AuthErrorCode.PASSWORD_RESET_SEND_FAILED);
+            assertThatThrownBy(() -> new SmtpPasswordResetSender(mail, "sender@example.com", url))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
         verifyNoInteractions(mail);
     }

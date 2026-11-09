@@ -1,7 +1,5 @@
 package com.jogakbo.domain.auth.mail;
 
-import com.jogakbo.domain.auth.exception.AuthErrorCode;
-import com.jogakbo.global.exception.CustomException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -13,28 +11,27 @@ import java.net.URI;
 public class SmtpPasswordResetSender implements PasswordResetSender {
     private final JavaMailSender sender;
     private final String from;
-    private final String linkBaseUrl;
+    private final URI linkBaseUri;
 
     public SmtpPasswordResetSender(JavaMailSender sender, @Value("${app.mail.from}") String from,
                                    @Value("${app.auth.password-reset-link-base-url:}") String linkBaseUrl) {
         this.sender = sender;
         this.from = from;
-        this.linkBaseUrl = linkBaseUrl;
+        try {
+            URI base = URI.create(linkBaseUrl);
+            if (!"https".equalsIgnoreCase(base.getScheme()) || base.getHost() == null
+                    || base.getUserInfo() != null || base.getRawQuery() != null || base.getRawFragment() != null) {
+                throw new IllegalArgumentException("PASSWORD_RESET_LINK_BASE_URL은 쿼리·프래그먼트·사용자 정보가 없는 HTTPS 주소여야 합니다.");
+            }
+            this.linkBaseUri = base;
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new IllegalArgumentException("PASSWORD_RESET_LINK_BASE_URL 설정이 올바르지 않습니다.", exception);
+        }
     }
 
     @Override
     public void send(String email, String token) {
-        URI base;
-        try {
-            base = URI.create(linkBaseUrl);
-            if (!"https".equalsIgnoreCase(base.getScheme()) || base.getHost() == null
-                    || base.getUserInfo() != null || base.getRawQuery() != null || base.getRawFragment() != null) {
-                throw new IllegalArgumentException();
-            }
-        } catch (IllegalArgumentException exception) {
-            throw new CustomException(AuthErrorCode.PASSWORD_RESET_SEND_FAILED);
-        }
-        String url = UriComponentsBuilder.fromUri(base).queryParam("token", token).build().encode().toUriString();
+        String url = UriComponentsBuilder.fromUri(linkBaseUri).queryParam("token", token).build().encode().toUriString();
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);

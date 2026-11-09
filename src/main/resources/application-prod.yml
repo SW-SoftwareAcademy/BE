@@ -1,4 +1,11 @@
 spring:
+  mail:
+    properties:
+      mail:
+        smtp:
+          starttls:
+            enable: true
+            required: true
   config:
     activate:
       on-profile: prod
