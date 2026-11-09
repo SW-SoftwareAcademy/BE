@@ -10,4 +10,7 @@ public record EmailVerificationSendRequest(
         @Size(max = 254, message = "이메일은 254자 이하여야 합니다.")
         String email
 ) {
+    public EmailVerificationSendRequest {
+        if (email != null) email = email.trim().toLowerCase(java.util.Locale.ROOT);
+    }
 }

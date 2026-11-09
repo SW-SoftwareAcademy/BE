@@ -53,6 +53,7 @@ class AuthIntegrationTest {
     @Autowired com.jogakbo.domain.auth.repository.MemberAgreementRepository agreements;
     @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
     @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
+    @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
     @MockitoBean GoogleTokenVerifier google;
     @MockitoBean EmailVerificationSender mail;
 
@@ -64,6 +65,7 @@ class AuthIntegrationTest {
         agreements.deleteAll();
         terms.deleteAll();
         restrictions.deleteAll();
+        verifications.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
     }
 
@@ -72,6 +74,157 @@ class AuthIntegrationTest {
             terms.save(com.jogakbo.domain.auth.entity.PublishedTerms.publish(id, "test-version", "테스트용 " + id,
                     !id.equals("MARKETING"), id.equals("SERVICE_TERMS") || id.equals("PRIVACY"), "테스트 전용 약관 본문"));
         }
+    }
+
+    java.util.List<Map<String, Object>> agreementBody() {
+        return java.util.List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING").stream()
+                .map(id -> Map.<String, Object>of("termsId", id, "version", "test-version", "agreed", !id.equals("MARKETING")))
+                .toList();
+    }
+
+    String proof(String email) throws Exception {
+        postJson("/email-verifications", Map.of("email", email), 200);
+        org.mockito.ArgumentCaptor<String> code = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.atLeastOnce())
+                .send(org.mockito.ArgumentMatchers.eq(email), code.capture());
+        return postJson("/email-verifications/confirm",
+                Map.of("email", email, "code", code.getValue()), 200).path("verificationToken").asText();
+    }
+
+    Map<String, Object> signupBody(String email, String token, String nickname) {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("email", email);
+        body.put("verificationToken", token);
+        body.put("password", "password1");
+        body.put("passwordConfirm", "password1");
+        body.put("memberType", "FAN");
+        body.put("nickname", nickname);
+        body.put("ageGroup", "TWENTIES");
+        body.put("agreements", agreementBody());
+        return body;
+    }
+
+    @Test
+    void signupConsumesEmailBoundProofAndPersistsAgreementsAndSessionAtomically() throws Exception {
+        publishTerms();
+        String token = proof("new@example.com");
+        Map<String, Object> body = signupBody("new@example.com", token, "NewFan");
+        body.put("agreements", agreementBody().stream().map(a -> {
+            Map<String, Object> changed = new java.util.HashMap<>(a);
+            if (a.get("termsId").equals("PRIVACY")) changed.put("agreed", false);
+            return changed;
+        }).toList());
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_07"));
+        assertThat(members.existsByEmail("new@example.com")).isFalse();
+        assertThat(verifications.findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow().getConsumedAt()).isNull();
+        assertThat(agreements.count()).isZero();
+        assertThat(sessions.count()).isZero();
+        body.put("agreements", agreementBody());
+        JsonNode session = postJson("/signup", body, 201);
+        assertThat(session.path("member").path("displayName").asText()).isEqualTo("NewFan");
+        assertThat(agreements.count()).isEqualTo(4);
+        assertThat(agreements.findAll()).anyMatch(a -> a.getTermsId().equals("MARKETING") && !a.isAgreed());
+        assertThat(verifications.findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow().getConsumedAt()).isNotNull();
+        postJson("/signup", body, 400);
+        postJson("/email-verifications/confirm", Map.of("email", "new@example.com", "code", "123456"), 400);
+        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(passwords.matches("password1", members.findByEmail("new@example.com").orElseThrow().getPassword())).isTrue();
+    }
+
+    @Test
+    void signupRejectsCrossEmailExpiredAndReplacedProofAndStaleTerms() throws Exception {
+        publishTerms();
+        String token = proof("new@example.com");
+        postJson("/signup", signupBody("other@example.com", token, "NewFan"), 400);
+        org.mockito.ArgumentCaptor<String> code = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(mail).send(org.mockito.ArgumentMatchers.eq("new@example.com"), code.capture());
+        String newer = postJson("/email-verifications/confirm", Map.of("email", "new@example.com", "code", code.getValue()), 200)
+                .path("verificationToken").asText();
+        postJson("/signup", signupBody("new@example.com", token, "NewFan"), 400);
+        Map<String, Object> body = signupBody("new@example.com", newer, "NewFan");
+        body.put("agreements", agreementBody().stream().map(a -> {
+            Map<String, Object> changed = new java.util.HashMap<>(a);
+            changed.put("version", "old");
+            return changed;
+        }).toList());
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_05"));
+        com.jogakbo.domain.auth.entity.EmailVerification verification = verifications
+                .findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow();
+        ReflectionTestUtils.setField(verification, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        verifications.save(verification);
+        postJson("/signup", signupBody("new@example.com", newer, "NewFan"), 400);
+        assertThat(members.count()).isEqualTo(1);
+    }
+
+    @Test
+    void signupEnforcesConditionalFieldsAndFanArtistNameScopes() throws Exception {
+        publishTerms();
+        Map<String, Object> body = signupBody("artist@example.com", proof("artist@example.com"), "invalid");
+        body.put("memberType", "ARTIST");
+        body.put("artistName", " 조각보 ");
+        postJson("/signup", body, 400);
+        body.remove("nickname");
+        body.remove("ageGroup");
+        JsonNode response = postJson("/signup", body, 201);
+        assertThat(response.path("member").path("role").asText()).isEqualTo("USER");
+        assertThat(response.path("member").path("artistStatus").asText()).isEqualTo("NOT_SUBMITTED");
+        mvc.perform(get("/api/v1/auth/check-artist-name").param("artistName", "조각보"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        Map<String, Object> duplicate = signupBody("dup@example.com", proof("dup@example.com"), "조각보");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(duplicate)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_02"));
+        Map<String, Object> restricted = signupBody("old@example.com", proof("old@example.com"), "oldFan");
+        rejoin.restrictAfterWithdrawal("old@example.com", null, LocalDateTime.now());
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(restricted)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_REJOIN_RESTRICTED"));
+    }
+
+    @Test
+    void passwordEncoderSupportsLongUnicodeAndExistingBcryptHashes() {
+        String password = "가".repeat(60) + "a1";
+        assertThat(passwords.matches(password, passwords.encode(password))).isTrue();
+        String legacy = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("legacy1");
+        assertThat(passwords.matches("legacy1", legacy)).isTrue();
+    }
+
+    java.util.List<Integer> parallelPosts(String path, Object first, Object second) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            java.util.List<Future<Integer>> results = new java.util.ArrayList<>();
+            for (Object body : java.util.List.of(first, second)) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    return mvc.perform(post("/api/v1/auth" + path).contentType("application/json")
+                            .content(json.writeValueAsString(body))).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            return java.util.List.of(results.get(0).get(20, TimeUnit.SECONDS), results.get(1).get(20, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void parallelSignupConsumesProofOnlyOnce() throws Exception {
+        publishTerms();
+        Map<String, Object> body = signupBody("new@example.com", proof("new@example.com"), "NewFan");
+        assertThat(parallelPosts("/signup", body, body)).containsExactlyInAnyOrder(201, 400);
+        assertThat(agreements.count()).isEqualTo(4);
+        assertThat(sessions.count()).isEqualTo(1);
+    }
+
+    @Test
+    void parallelNameCollisionReturnsConflictAndRollsBackLosingSignup() throws Exception {
+        publishTerms();
+        Map<String, Object> first = signupBody("first@example.com", proof("first@example.com"), "SameFan");
+        Map<String, Object> second = signupBody("second@example.com", proof("second@example.com"), "samefan");
+        assertThat(parallelPosts("/signup", first, second)).containsExactlyInAnyOrder(201, 409);
+        assertThat(agreements.count()).isEqualTo(4);
+        assertThat(sessions.count()).isEqualTo(1);
     }
 
     @Test

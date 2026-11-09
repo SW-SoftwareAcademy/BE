@@ -27,7 +27,7 @@ public class EmailVerification extends BaseTimeEntity {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = 255)
     private String codeHash;
 
     @Column(nullable = false)
@@ -36,6 +36,10 @@ public class EmailVerification extends BaseTimeEntity {
     private LocalDateTime verifiedAt;
 
     private LocalDateTime consumedAt;
+    @Column(length = 64)
+    private String proofHash;
+
+    public void issueProof(String proofHash) { this.proofHash = proofHash; }
 
     private EmailVerification(String email, String codeHash, LocalDateTime expiresAt) {
         this.email = email;
@@ -56,6 +60,6 @@ public class EmailVerification extends BaseTimeEntity {
     }
 
     public boolean isExpired(LocalDateTime now) {
-        return expiresAt.isBefore(now);
+        return !expiresAt.isAfter(now);
     }
 }

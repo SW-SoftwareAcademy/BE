@@ -71,6 +71,8 @@ public class Member extends BaseTimeEntity {
         resetLoginFailures();
     }
 
+    public void updateCountryCode(String countryCode) { this.countryCode = countryCode; }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -78,7 +80,7 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(length = 100)
+    @Column(length = 255)
     private String password;
 
     @Column(name = "google_subject", unique = true, length = 255)

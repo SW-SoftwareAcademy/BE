@@ -53,7 +53,7 @@ public class EmailVerificationService {
         try {
             emailVerificationSender.send(email, code);
         } catch (MailException exception) {
-            log.error("이메일 인증번호 발송에 실패했습니다. email={}", email, exception);
+            log.error("이메일 인증번호 발송에 실패했습니다.");
             throw new CustomException(AuthErrorCode.EMAIL_SEND_FAILED);
         }
 
@@ -64,19 +64,25 @@ public class EmailVerificationService {
     public EmailVerificationConfirmResponse confirm(EmailVerificationConfirmRequest request) {
         String email = normalizeEmail(request.email());
         EmailVerification verification = emailVerificationRepository
-                .findTopByEmailOrderByCreatedAtDesc(email)
+                .findFirstByEmailOrderByIdDesc(email)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE));
 
         LocalDateTime now = LocalDateTime.now();
         if (verification.isExpired(now)) {
             throw new CustomException(AuthErrorCode.EXPIRED_VERIFICATION_CODE);
         }
+        if (verification.getConsumedAt() != null) {
+            throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE);
+        }
         if (!passwordEncoder.matches(request.code(), verification.getCodeHash())) {
             throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE);
         }
 
         verification.verify(now);
-        return new EmailVerificationConfirmResponse(email, true);
+        String proof = SecretTokens.generate();
+        verification.issueProof(SecretTokens.hash(proof));
+        return new EmailVerificationConfirmResponse(email, true, proof,
+                Math.max(0, java.time.Duration.between(now, verification.getExpiresAt()).toSeconds()));
     }
 
     private String normalizeEmail(String email) {

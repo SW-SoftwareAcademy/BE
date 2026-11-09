@@ -7,7 +7,6 @@ import com.jogakbo.domain.auth.dto.EmailVerificationSendResponse;
 import com.jogakbo.domain.auth.dto.GoogleLoginRequest;
 import com.jogakbo.domain.auth.dto.GoogleLoginResponse;
 import com.jogakbo.domain.auth.dto.SignUpRequest;
-import com.jogakbo.domain.auth.dto.SignUpResponse;
 import com.jogakbo.domain.auth.service.AuthService;
 import com.jogakbo.domain.auth.service.EmailVerificationService;
 import com.jogakbo.domain.auth.service.GoogleAuthService;
@@ -80,10 +79,10 @@ public class AuthController {
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<BaseResponse<SignUpResponse>> signUp(
+    public ResponseEntity<BaseResponse<SessionResponse>> signUp(
             @Valid @RequestBody SignUpRequest request
     ) {
-        SignUpResponse response = authService.signUp(request);
+        SessionResponse response = authService.signUp(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(BaseResponse.success(

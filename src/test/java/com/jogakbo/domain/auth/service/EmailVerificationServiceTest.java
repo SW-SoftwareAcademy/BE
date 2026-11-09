@@ -57,7 +57,7 @@ class EmailVerificationServiceTest {
                 "code-hash",
                 LocalDateTime.now().plusMinutes(5)
         );
-        given(emailVerificationRepository.findTopByEmailOrderByCreatedAtDesc("user@example.com"))
+        given(emailVerificationRepository.findFirstByEmailOrderByIdDesc("user@example.com"))
                 .willReturn(Optional.of(verification));
         given(passwordEncoder.matches("123456", "code-hash")).willReturn(true);
 
