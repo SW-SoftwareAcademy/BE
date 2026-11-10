@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.auth.mail.SmtpPasswordResetSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration;
@@ -9,6 +10,21 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MailConfigurationTest {
+    @Test
+    void developmentCanCreatePasswordResetSenderWithoutLinkEnvironmentVariable() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class))
+                .withUserConfiguration(SmtpPasswordResetSender.class)
+                .withPropertyValues("spring.profiles.active=dev")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(SmtpPasswordResetSender.class);
+                    assertThat(context.getEnvironment().getProperty("app.auth.password-reset-link-base-url"))
+                            .isEqualTo("https://localhost:3000/reset-password");
+                });
+    }
+
     @Test
     void productionRequiresStarttlsEvenWhenLegacyFlagsAreFalseAndHasFiniteTimeouts() {
         new ApplicationContextRunner()
