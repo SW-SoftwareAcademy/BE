@@ -24,8 +24,9 @@ import com.jogakbo.domain.auth.dto.request.GoogleSignupRequest;
 import com.jogakbo.domain.auth.dto.request.GoogleSignupCancelRequest;
 import com.jogakbo.domain.auth.service.AvailabilityService;
 import com.jogakbo.domain.auth.service.PasswordResetService;
-import com.jogakbo.domain.auth.service.TermsService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springdoc.core.annotations.ParameterObject;
@@ -40,12 +41,46 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Auth", description = "인증 및 회원가입 API")
+@Tag(name = "Auth", description = """
+        **이메일 회원가입**
+
+        약관 조회 → 닉네임 중복 확인 → 인증번호 발송 및 확인 → 회원가입 → 로그인
+
+        **비밀번호 재설정**
+
+        이메일 가입 계정으로 재설정 메일 요청 → 이메일에서 링크의 `token` 복사
+        → 링크 검증 → 새 비밀번호 설정 → 새 비밀번호로 로그인
+
+        링크 검증과 새 비밀번호 설정에 같은 토큰을 사용합니다. 기존 비밀번호와 다른 값을 입력합니다.
+
+        **Google 로그인**
+
+        `GOOGLE_CLIENT_ID`에 설정한 클라이언트의 Google ID 토큰을 받아 `credential`에 넣고 Google 로그인을 실행합니다.
+
+        - `LOGIN_SUCCESS`는 로그인 완료입니다.
+        - `SIGNUP_REQUIRED`면 응답의 `signupToken`을 복사합니다.
+          약관 조회 → 닉네임 중복 확인 → `signupToken`으로 Google 회원가입을 진행합니다.
+        """)
 @SecurityRequirements
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
+
+    private static final String TEST_EMAIL_EXAMPLE = """
+            {"email": "example@gmail.com"}
+            """;
+    private static final String REFRESH_TOKEN_EXAMPLE = """
+            {"refreshToken": ""}
+            """;
+    private static final String SIGNUP_AGREEMENTS_EXAMPLE = """
+            [
+              {"termsId": "SERVICE_TERMS", "agreed": true},
+              {"termsId": "PRIVACY", "agreed": true},
+              {"termsId": "AGE_OVER14", "agreed": true},
+              {"termsId": "MARKETING", "agreed": false}
+            ]
+            """;
 
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
@@ -53,35 +88,51 @@ public class AuthController {
     private final LoginService loginService;
     private final SessionService sessionService;
     private final AvailabilityService availabilityService;
-    private final TermsService termsService;
     private final PasswordResetService passwordResetService;
 
-    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호를 확인하고 로그인 토큰을 발급합니다.")
+    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"email": "example@gmail.com", "password": "Test1234"}
+                            """))))
     @PostMapping("/login")
     public BaseResponse<SessionResponse> login(@Valid @RequestBody LoginRequest request) {
         return BaseResponse.success(loginService.login(request, false));
     }
 
-    @Operation(summary = "관리자 로그인", description = "관리자 계정을 확인하고 로그인 토큰을 발급합니다.")
+    @Operation(summary = "관리자 로그인", description = "관리자 계정으로 로그인합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"email": "example@gmail.com", "password": "Test1234"}
+                            """))))
     @PostMapping("/admin/login")
     public BaseResponse<SessionResponse> adminLogin(@Valid @RequestBody LoginRequest request) {
         return BaseResponse.success(loginService.login(request, true));
     }
 
-    @Operation(summary = "로그인 토큰 갱신", description = "리프레시 토큰으로 새 액세스 토큰과 리프레시 토큰을 발급합니다.")
+    @Operation(summary = "로그인 토큰 갱신",
+            description = "최신 refreshToken으로 토큰을 갱신합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = REFRESH_TOKEN_EXAMPLE))))
     @PostMapping("/tokens/refresh")
     public BaseResponse<SessionResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return BaseResponse.success(sessionService.refresh(request.refreshToken()));
     }
 
-    @Operation(summary = "현재 기기 로그아웃", description = "전달한 리프레시 토큰에 해당하는 기기의 로그인 세션을 종료합니다.")
+    @Operation(summary = "현재 기기 로그아웃", description = "현재 기기의 refreshToken을 보냅니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = REFRESH_TOKEN_EXAMPLE))))
     @PostMapping("/logout")
     public BaseResponse<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
         sessionService.logout(request.refreshToken());
         return BaseResponse.success(null);
     }
 
-    @Operation(summary = "Google 로그인 및 가입 여부 확인", description = "기존 회원은 로그인하고, 신규 사용자는 가입 완료에 필요한 임시 토큰을 받습니다.")
+    @Operation(summary = "Google 로그인", description = "Google에서 받은 ID 토큰을 보냅니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"credential": ""}
+                            """))))
     @PostMapping("/google")
     public BaseResponse<GoogleLoginResponse> googleLogin(
             @Valid @RequestBody GoogleLoginRequest request
@@ -89,21 +140,40 @@ public class AuthController {
         return BaseResponse.success(googleAuthService.login(request));
     }
 
-    @Operation(summary = "Google 회원가입 완료", description = "추가 정보와 약관 동의를 저장하고 Google 회원가입을 완료합니다.")
+    @Operation(summary = "Google 회원가입 완료",
+            description = "Google 로그인에서 받은 signupToken으로 가입합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {
+                              "signupToken": "",
+                              "memberType": "FAN",
+                              "nickname": "one",
+                              "ageGroup": "TWENTIES",
+                              "countryCode": "JP",
+                              "preferredLanguage": "ko",
+                              "agreements":
+                            """ + SIGNUP_AGREEMENTS_EXAMPLE + "}"))))
     @PostMapping("/google/signup")
     public ResponseEntity<BaseResponse<SessionResponse>> googleSignup(@Valid @RequestBody GoogleSignupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.success(
                 "AUTH_SIGNUP_SUCCESS", "회원가입이 완료되었습니다.", googleAuthService.completeSignup(request)));
     }
 
-    @Operation(summary = "Google 회원가입 취소", description = "회원 생성 전 발급한 가입 임시 토큰을 폐기합니다.")
+    @Operation(summary = "Google 회원가입 취소", description = "발급받은 signupToken을 폐기합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"signupToken": ""}
+                            """))))
     @PostMapping("/google/signup/cancel")
     public BaseResponse<Void> cancelGoogleSignup(@Valid @RequestBody GoogleSignupCancelRequest request) {
         googleAuthService.cancelSignup(request.signupToken());
         return BaseResponse.success(null);
     }
 
-    @Operation(summary = "회원가입 이메일 인증번호 발송", description = "입력한 이메일로 3분 동안 유효한 인증번호를 보냅니다.")
+    @Operation(summary = "이메일 인증번호 발송",
+            description = "가입하지 않은 이메일로 6자리 인증번호를 보냅니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = TEST_EMAIL_EXAMPLE))))
     @PostMapping("/email-verifications")
     public BaseResponse<EmailVerificationSendResponse> sendEmailVerification(
             @Valid @RequestBody EmailVerificationSendRequest request
@@ -111,7 +181,12 @@ public class AuthController {
         return BaseResponse.success(emailVerificationService.sendCode(request));
     }
 
-    @Operation(summary = "회원가입 이메일 인증번호 확인", description = "인증번호를 확인하고 회원가입에 사용할 일회용 인증 증명을 발급합니다.")
+    @Operation(summary = "이메일 인증번호 확인",
+            description = "메일로 받은 인증번호를 확인하고 verificationToken을 반환합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"email": "example@gmail.com", "code": "123456"}
+                            """))))
     @PostMapping("/email-verifications/confirm")
     public BaseResponse<EmailVerificationConfirmResponse> confirmEmailVerification(
             @Valid @RequestBody EmailVerificationConfirmRequest request
@@ -119,7 +194,22 @@ public class AuthController {
         return BaseResponse.success(emailVerificationService.confirm(request));
     }
 
-    @Operation(summary = "이메일 회원가입", description = "이메일 인증 증명과 가입 정보, 약관 동의를 확인하고 회원가입 후 로그인합니다.")
+    @Operation(summary = "이메일 회원가입",
+            description = "인증번호 확인에서 받은 verificationToken으로 가입합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {
+                              "email": "example@gmail.com",
+                              "verificationToken": "",
+                              "password": "Test1234",
+                              "passwordConfirm": "Test1234",
+                              "memberType": "FAN",
+                              "nickname": "one",
+                              "ageGroup": "TWENTIES",
+                              "countryCode": "JP",
+                              "preferredLanguage": "ko",
+                              "agreements":
+                            """ + SIGNUP_AGREEMENTS_EXAMPLE + "}"))))
     @PostMapping("/signup")
     public ResponseEntity<BaseResponse<SessionResponse>> signUp(
             @Valid @RequestBody SignUpRequest request
@@ -133,7 +223,7 @@ public class AuthController {
                         response
                 ));
     }
-    @Operation(summary = "가입 이름 중복 확인", description = "가입 유형에 따라 팬 닉네임 또는 작가 활동명의 형식과 사용 가능 여부를 확인합니다.")
+    @Operation(summary = "가입 이름 중복 확인", description = "팬 닉네임 또는 작가 활동명의 사용 가능 여부를 확인합니다.")
     @GetMapping("/check-name")
     public BaseResponse<AvailabilityService.NameAvailability> checkName(
             @Valid @ParameterObject @ModelAttribute NameCheckRequest request
@@ -141,13 +231,10 @@ public class AuthController {
         return BaseResponse.success(availabilityService.checkName(request.memberType(), request.name()));
     }
 
-    @Operation(summary = "가입 약관 조회", description = "회원가입에 필요한 현재 게시 약관과 동의 항목의 버전을 조회합니다.")
-    @GetMapping("/terms")
-    public BaseResponse<TermsService.TermsResponse> terms() {
-        return BaseResponse.success(termsService.getTerms());
-    }
-
-    @Operation(summary = "비밀번호 재설정 메일 요청", description = "30분 동안 유효한 비밀번호 재설정 링크를 이메일로 보냅니다.")
+    @Operation(summary = "비밀번호 재설정 메일 요청",
+            description = "등록한 이메일로 비밀번호 재설정 링크를 보냅니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = TEST_EMAIL_EXAMPLE))))
     @PostMapping("/password-reset-requests")
     public BaseResponse<PasswordResetService.SendResponse> requestPasswordReset(
             @Valid @RequestBody PasswordResetMailRequest request
@@ -155,7 +242,11 @@ public class AuthController {
         return BaseResponse.success(passwordResetService.request(request.email()));
     }
 
-    @Operation(summary = "비밀번호 재설정 링크 검증", description = "메일로 받은 재설정 토큰이 유효한지 확인합니다.")
+    @Operation(summary = "비밀번호 재설정 링크 검증", description = "메일 링크의 token을 확인합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"token": ""}
+                            """))))
     @PostMapping("/password-reset-tokens/verify")
     public BaseResponse<PasswordResetService.VerifyResponse> verifyPasswordResetToken(
             @Valid @RequestBody PasswordResetVerifyRequest request
@@ -163,7 +254,11 @@ public class AuthController {
         return BaseResponse.success(passwordResetService.verify(request.token()));
     }
 
-    @Operation(summary = "새 비밀번호 설정", description = "비밀번호를 변경하고 모든 기기의 로그인 세션을 종료합니다.")
+    @Operation(summary = "새 비밀번호 설정", description = "메일 링크의 token과 기존과 다른 비밀번호를 입력합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"token": "", "password": "Test1234", "passwordConfirm": "Test1234"}
+                            """))))
     @PostMapping("/password-resets")
     public BaseResponse<PasswordResetService.ResetResponse> resetPassword(
             @Valid @RequestBody PasswordResetRequest request

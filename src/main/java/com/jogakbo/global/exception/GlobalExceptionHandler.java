@@ -19,13 +19,13 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(CustomException.class)
-    public ResponseEntity<BaseResponse<Void>> handleCustomException(CustomException exception) {
+    public ResponseEntity<BaseResponse<Object>> handleCustomException(CustomException exception) {
+        BaseErrorCode code = exception.getErrorCode();
+        var response = ResponseEntity.status(code.getHttpStatus());
         if (exception instanceof RetryAfterException retry) {
-            return ResponseEntity.status(retry.getErrorCode().getHttpStatus())
-                    .header("Retry-After", Long.toString(retry.getRetryAfterSeconds()))
-                    .body(BaseResponse.failure(retry.getErrorCode().getCode(), retry.getMessage()));
+            response.header("Retry-After", Long.toString(retry.getRetryAfterSeconds()));
         }
-        return errorResponse(exception.getErrorCode());
+        return response.body(BaseResponse.failure(code.getCode(), exception.getMessage(), exception.getData()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

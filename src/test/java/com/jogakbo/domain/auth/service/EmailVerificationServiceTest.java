@@ -70,6 +70,7 @@ class EmailVerificationServiceTest {
 
         assertThat(response.email()).isEqualTo("user@example.com");
         assertThat(response.verified()).isTrue();
+        assertThat(response.expiresInSeconds()).isEqualTo(1800);
         assertThat(verification.getVerifiedAt()).isNotNull();
     }
 

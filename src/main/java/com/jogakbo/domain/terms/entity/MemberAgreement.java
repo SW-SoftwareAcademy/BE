@@ -1,4 +1,4 @@
-package com.jogakbo.domain.auth.entity;
+package com.jogakbo.domain.terms.entity;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;

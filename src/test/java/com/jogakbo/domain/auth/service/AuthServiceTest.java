@@ -37,8 +37,7 @@ class AuthServiceTest {
     @Test
     void wrongExpiredOrConsumedProofCannotSignup() {
         EmailVerification verification = EmailVerification.create("user@example.com", "code", LocalDateTime.now().plusMinutes(5));
-        verification.verify(LocalDateTime.now());
-        verification.issueProof(SecretTokens.hash("correct"));
+        verification.issueProof(SecretTokens.hash("correct"), LocalDateTime.now());
         when(verifications.findFirstByEmailOrderByIdDesc("user@example.com")).thenReturn(Optional.of(verification));
         assertError(request("wrong", "password1"), AuthErrorCode.INVALID_EMAIL_PROOF);
         verification.consume(LocalDateTime.now());

@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.auth.mail.AuthMailSender;
 import com.jogakbo.domain.auth.mail.SmtpPasswordResetSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -15,7 +16,7 @@ class MailConfigurationTest {
         new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class))
-                .withUserConfiguration(SmtpPasswordResetSender.class)
+                .withUserConfiguration(AuthMailSender.class, SmtpPasswordResetSender.class)
                 .withPropertyValues("spring.profiles.active=dev")
                 .run(context -> {
                     assertThat(context).hasNotFailed();

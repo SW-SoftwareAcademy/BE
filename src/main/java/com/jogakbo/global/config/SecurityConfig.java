@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -57,6 +58,7 @@ public class SecurityConfig {
                             "/error",
                             "/api/v1/auth/**"
                     ).permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();

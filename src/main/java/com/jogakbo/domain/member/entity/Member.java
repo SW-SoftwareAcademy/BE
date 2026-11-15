@@ -61,8 +61,12 @@ public class Member extends BaseTimeEntity {
 
     public void recordPasswordResetSent(LocalDateTime now) { passwordResetSentAt = now; }
 
-    public void recordLoginFailure(LocalDateTime now) {
-        if (++loginFailures >= 5) loginLockedUntil = now.plusMinutes(5);
+    public void recordLoginFailure() {
+        loginFailures++;
+    }
+
+    public void lockLoginUntil(LocalDateTime lockedUntil) {
+        loginLockedUntil = lockedUntil;
     }
 
     public void resetLoginFailures() {

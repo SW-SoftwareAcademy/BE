@@ -1,10 +1,11 @@
 package com.jogakbo.domain.auth.service;
 
-import com.jogakbo.domain.auth.dto.request.AgreementRequest;
 import com.jogakbo.domain.auth.dto.response.SessionResponse;
 import com.jogakbo.domain.auth.exception.AuthErrorCode;
 import com.jogakbo.domain.member.entity.*;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.terms.dto.request.AgreementRequest;
+import com.jogakbo.domain.terms.service.TermsService;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
@@ -27,8 +28,8 @@ public class SignupService {
                                String nickname, String artistName, AgeGroup ageGroup, String countryCode,
                                String preferredLanguage, List<AgreementRequest> agreements) {
         String name = SignupNames.validate(type, nickname, artistName, ageGroup);
-        if (type == MemberType.FAN && (countryCode == null || countryCode.isBlank())) {
-            throw new InvalidInputException("countryCode: 팬 가입은 배송 나라를 선택해야 합니다.");
+        if (countryCode == null || countryCode.isBlank()) {
+            throw new InvalidInputException("countryCode: 현재 내 위치를 선택해야 합니다.");
         }
         if (rejoinRestrictions.isRestricted(email, subject)) throw new CustomException(AuthErrorCode.REJOIN_RESTRICTED);
         if (memberRepository.existsByEmail(email) || (subject != null && memberRepository.findByGoogleSubject(subject).isPresent())) {

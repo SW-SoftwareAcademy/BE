@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 @Slf4j
@@ -86,22 +87,28 @@ public class EmailVerificationService {
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE));
 
         LocalDateTime now = LocalDateTime.now();
-        if (verification.isExpired(now)) {
+        if (verification.getInvalidatedAt() != null) {
+            throw new CustomException(AuthErrorCode.VERIFICATION_ATTEMPTS_EXHAUSTED);
+        }
+        if (verification.isCodeExpired(now)) {
             throw new CustomException(AuthErrorCode.EXPIRED_VERIFICATION_CODE);
         }
-        if (verification.getConsumedAt() != null || verification.getInvalidatedAt() != null) {
+        if (verification.getConsumedAt() != null) {
             throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE);
         }
         if (!passwordEncoder.matches(request.code(), verification.getCodeHash())) {
             verification.recordFailure(now);
-            throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE);
+            if (verification.getInvalidatedAt() != null) {
+                throw new CustomException(AuthErrorCode.VERIFICATION_ATTEMPTS_EXHAUSTED);
+            }
+            throw new CustomException(AuthErrorCode.INVALID_VERIFICATION_CODE,
+                    Map.of("failedAttempts", verification.getFailedAttempts(),
+                           "maxAttempts", EmailVerification.MAX_ATTEMPTS));
         }
 
-        verification.verify(now);
         String proof = SecretTokens.generate();
-        verification.issueProof(SecretTokens.hash(proof));
-        return new EmailVerificationConfirmResponse(email, true, proof,
-                Math.max(0, java.time.Duration.between(now, verification.getExpiresAt()).toSeconds()));
+        verification.issueProof(SecretTokens.hash(proof), now);
+        return new EmailVerificationConfirmResponse(email, true, proof, EmailVerification.PROOF_TTL.toSeconds());
     }
 
     private String normalizeEmail(String email) {

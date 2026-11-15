@@ -14,10 +14,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class LoginService {
+    private static final int MAX_ATTEMPTS = 5;
+    private static final Duration USER_LOCK_DURATION = Duration.ofMinutes(5);
+    private static final Duration ADMIN_LOCK_DURATION = Duration.ofMinutes(10);
+
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionService sessionService;
@@ -26,21 +31,36 @@ public class LoginService {
     public SessionResponse login(LoginRequest request, boolean admin) {
         Member member = memberRepository.findLockedByEmail(request.email())
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_CREDENTIALS));
+        MemberRole requiredRole = admin ? MemberRole.ADMIN : MemberRole.USER;
+        if (member.getRole() != requiredRole) {
+            if (admin && passwordMatches(request, member)) {
+                throw new CustomException(AuthErrorCode.ADMIN_ACCESS_REQUIRED);
+            }
+            throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
         LocalDateTime now = LocalDateTime.now();
         if (member.getLoginLockedUntil() != null && member.getLoginLockedUntil().isAfter(now)) {
             throw locked(member, now);
         }
         if (member.getLoginLockedUntil() != null) member.resetLoginFailures();
-        boolean roleMatches = admin ? member.getRole() == MemberRole.ADMIN : member.getRole() == MemberRole.USER;
-        if (member.getPassword() == null || !passwordEncoder.matches(request.password(), member.getPassword())
-                || !roleMatches) {
-            member.recordLoginFailure(now);
-            if (member.getLoginLockedUntil() != null) throw locked(member, now);
-            throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS);
+        if (!passwordMatches(request, member)) {
+            member.recordLoginFailure();
+            int remainingAttempts = MAX_ATTEMPTS - member.getLoginFailures();
+            if (remainingAttempts <= 0) {
+                member.lockLoginUntil(now.plus(admin ? ADMIN_LOCK_DURATION : USER_LOCK_DURATION));
+                throw locked(member, now);
+            }
+            throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS,
+                    admin ? Map.of("remainingAttempts", remainingAttempts) : null);
         }
         SessionService.requireActive(member);
         member.resetLoginFailures();
         return sessionService.create(member);
+    }
+
+    private boolean passwordMatches(LoginRequest request, Member member) {
+        return member.getPassword() != null && passwordEncoder.matches(request.password(), member.getPassword());
     }
 
     private RetryAfterException locked(Member member, LocalDateTime now) {

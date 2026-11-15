@@ -2,6 +2,7 @@ package com.jogakbo.domain.auth.dto.request;
 
 import com.jogakbo.domain.member.entity.AgeGroup;
 import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.terms.dto.request.AgreementRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;

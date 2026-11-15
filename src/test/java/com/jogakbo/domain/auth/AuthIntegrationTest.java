@@ -2,6 +2,7 @@ package com.jogakbo.domain.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jogakbo.domain.auth.google.GoogleTokenVerifier;
 import com.jogakbo.domain.auth.mail.EmailVerificationSender;
 import com.jogakbo.domain.auth.repository.AuthSessionRepository;
@@ -9,6 +10,9 @@ import com.jogakbo.domain.auth.repository.RefreshTokenRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.terms.entity.PublishedTerms;
+import com.jogakbo.domain.terms.repository.MemberAgreementRepository;
+import com.jogakbo.domain.terms.repository.PublishedTermsRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "springdoc.api-docs.enabled=true",
+        "app.auth.artist-terms-ids=ARTIST_TEST_2,ARTIST_TEST_1,ARTIST_TEST_3,ARTIST_TEST_4",
         "app.auth.password-reset-link-base-url=https://test.example.com/reset",
         "spring.datasource.url=${AUTH_TEST_DB_URL:jdbc:h2:mem:auth;MODE=MySQL;DB_CLOSE_DELAY=-1}",
         "spring.datasource.driver-class-name=${AUTH_TEST_DB_DRIVER:org.h2.Driver}",
@@ -51,8 +56,8 @@ class AuthIntegrationTest {
     @Autowired AuthSessionRepository sessions;
     @Autowired RefreshTokenRepository refreshTokens;
     @Autowired PasswordEncoder passwords;
-    @Autowired com.jogakbo.domain.auth.repository.PublishedTermsRepository terms;
-    @Autowired com.jogakbo.domain.auth.repository.MemberAgreementRepository agreements;
+    @Autowired PublishedTermsRepository terms;
+    @Autowired MemberAgreementRepository agreements;
     @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
     @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
@@ -80,14 +85,14 @@ class AuthIntegrationTest {
 
     void publishTerms() {
         for (String id : java.util.List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING")) {
-            terms.save(com.jogakbo.domain.auth.entity.PublishedTerms.publish(id, "test-version", "테스트용 " + id,
+            terms.save(PublishedTerms.publish(id, "test-version", "테스트용 " + id,
                     !id.equals("MARKETING"), id.equals("SERVICE_TERMS") || id.equals("PRIVACY"), "테스트 전용 약관 본문"));
         }
     }
 
     java.util.List<Map<String, Object>> agreementBody() {
         return java.util.List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING").stream()
-                .map(id -> Map.<String, Object>of("termsId", id, "version", "test-version", "agreed", !id.equals("MARKETING")))
+                .map(id -> Map.<String, Object>of("termsId", id, "agreed", !id.equals("MARKETING")))
                 .toList();
     }
 
@@ -135,6 +140,7 @@ class AuthIntegrationTest {
         assertThat(session.path("member").path("displayName").asText()).isEqualTo("NewFan");
         assertThat(agreements.count()).isEqualTo(4);
         assertThat(agreements.findAll()).anyMatch(a -> a.getTermsId().equals("MARKETING") && !a.isAgreed());
+        assertThat(agreements.findAll()).allMatch(a -> a.getAcceptedVersion().equals("test-version"));
         assertThat(verifications.findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow().getConsumedAt()).isNotNull();
         postJson("/signup", body, 400);
         postJson("/email-verifications/confirm", Map.of("email", "new@example.com", "code", "123456"), 400);
@@ -143,7 +149,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void signupRejectsCrossEmailExpiredAndReplacedProofAndStaleTerms() throws Exception {
+    void signupRejectsCrossEmailExpiredAndReplacedProof() throws Exception {
         publishTerms();
         String token = proof("new@example.com");
         postJson("/signup", signupBody("other@example.com", token, "NewFan"), 400);
@@ -152,20 +158,32 @@ class AuthIntegrationTest {
         String newer = postJson("/email-verifications/confirm", Map.of("email", "new@example.com", "code", code.getValue()), 200)
                 .path("verificationToken").asText();
         postJson("/signup", signupBody("new@example.com", token, "NewFan"), 400);
-        Map<String, Object> body = signupBody("new@example.com", newer, "NewFan");
-        body.put("agreements", agreementBody().stream().map(a -> {
-            Map<String, Object> changed = new java.util.HashMap<>(a);
-            changed.put("version", "old");
-            return changed;
-        }).toList());
-        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(body)))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_05"));
         com.jogakbo.domain.auth.entity.EmailVerification verification = verifications
                 .findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow();
-        ReflectionTestUtils.setField(verification, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        ReflectionTestUtils.setField(verification, "verifiedAt", LocalDateTime.now().minusMinutes(31));
         verifications.save(verification);
         postJson("/signup", signupBody("new@example.com", newer, "NewFan"), 400);
         assertThat(members.count()).isEqualTo(1);
+    }
+
+    @Test
+    void signupProofOutlivesCodeExpiryAndMissingProofUsesAuthError() throws Exception {
+        publishTerms();
+        String email = "new@example.com";
+        String token = proof(email);
+        var record = verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow();
+        ReflectionTestUtils.setField(record, "expiresAt", LocalDateTime.now().minusSeconds(1));
+        verifications.save(record);
+        mvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("email", email, "code", lastEmailCode(email)))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_04"));
+        Map<String, Object> body = signupBody(email, token, "NewFan");
+        body.remove("verificationToken");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json")
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_08"));
+        body.put("verificationToken", token);
+        postJson("/signup", body, 201);
     }
 
     @Test
@@ -177,9 +195,15 @@ class AuthIntegrationTest {
         postJson("/signup", body, 400);
         body.remove("nickname");
         body.remove("ageGroup");
+        body.remove("countryCode");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json")
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        body.put("countryCode", "jp");
         JsonNode response = postJson("/signup", body, 201);
         assertThat(response.path("member").path("role").asText()).isEqualTo("USER");
         assertThat(response.path("member").path("artistStatus").asText()).isEqualTo("NOT_SUBMITTED");
+        assertThat(members.findByEmail("artist@example.com").orElseThrow().getCountryCode()).isEqualTo("JP");
         mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
         Map<String, Object> duplicate = signupBody("dup@example.com", proof("dup@example.com"), "조각보");
@@ -188,7 +212,7 @@ class AuthIntegrationTest {
         Map<String, Object> restricted = signupBody("old@example.com", proof("old@example.com"), "oldFan");
         rejoin.restrictAfterWithdrawal("old@example.com", null, LocalDateTime.now());
         mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(restricted)))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_REJOIN_RESTRICTED"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_07"));
     }
 
     @Test
@@ -302,12 +326,23 @@ class AuthIntegrationTest {
         String restricted = beginGoogle("restricted-subject", "different@example.com").path("signupToken").asText();
         mvc.perform(post("/api/v1/auth/google/signup").contentType("application/json")
                         .content(json.writeValueAsString(googleSignupBody(restricted))))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_REJOIN_RESTRICTED"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_07"));
         String token = beginGoogle("subject", "google@example.com").path("signupToken").asText();
         Map<String, Object> body = googleSignupBody(token);
         assertThat(parallelPosts("/google/signup", body, body)).containsExactlyInAnyOrder(201, 401);
         assertThat(agreements.count()).isEqualTo(4);
         assertThat(sessions.count()).isEqualTo(1);
+    }
+
+    @Test
+    void googleLoginDirectsExistingEmailAccountToEmailLogin() throws Exception {
+        org.mockito.Mockito.when(google.verify("google-credential")).thenReturn(
+                new com.jogakbo.domain.auth.google.GoogleTokenPayload(
+                        "different-subject", "user@example.com", true, "Google Name", null, "ko"));
+        mvc.perform(post("/api/v1/auth/google").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("credential", "google-credential"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_03"))
+                .andExpect(jsonPath("$.message").value("이미 이메일로 가입된 계정입니다. 이메일로 로그인해 주세요."));
     }
 
     String requestReset() throws Exception {
@@ -359,7 +394,7 @@ class AuthIntegrationTest {
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"user@example.com\"}"))
                 .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
-                .andExpect(jsonPath("$.code").value("AUTH429_02"));
+                .andExpect(jsonPath("$.code").value("AUTH429_03"));
         allowResetResend();
         String current = requestReset();
         assertThat(current).isNotEqualTo(old);
@@ -513,13 +548,24 @@ class AuthIntegrationTest {
         String correct = lastEmailCode(email);
         String wrong = correct.equals("000000") ? "000001" : "000000";
         for (int failure = 1; failure <= 5; failure++) {
-            postJson("/email-verifications/confirm", Map.of("email", email, "code", wrong), 400);
+            var result = mvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("email", email, "code", wrong))))
+                    .andExpect(status().isBadRequest());
+            if (failure < 5) {
+                result.andExpect(jsonPath("$.code").value("AUTH400_03"))
+                        .andExpect(jsonPath("$.data.failedAttempts").value(failure))
+                        .andExpect(jsonPath("$.data.maxAttempts").value(5));
+            } else {
+                result.andExpect(jsonPath("$.code").value("AUTH400_10"));
+            }
             assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getFailedAttempts()).isEqualTo(failure);
         }
         var record = verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow();
         assertThat(record.getInvalidatedAt()).isNotNull();
         assertThat(record.getProofHash()).isNull();
-        postJson("/email-verifications/confirm", Map.of("email", email, "code", correct), 400);
+        mvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("email", email, "code", correct))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_10"));
         publishTerms();
         postJson("/signup", signupBody(email, token, "NewFan"), 400);
     }
@@ -564,6 +610,18 @@ class AuthIntegrationTest {
         postJson("/google/signup", googleBody, 400);
         googleBody.put("countryCode", "US");
         postJson("/google/signup", googleBody, 201);
+        String artistToken = beginGoogle("artist-subject", "artist-google@example.com").path("signupToken").asText();
+        Map<String, Object> artistBody = googleSignupBody(artistToken);
+        artistBody.put("memberType", "ARTIST");
+        artistBody.put("artistName", "Google Artist");
+        artistBody.remove("nickname");
+        artistBody.remove("ageGroup");
+        artistBody.remove("countryCode");
+        mvc.perform(post("/api/v1/auth/google/signup").contentType("application/json")
+                        .content(json.writeValueAsString(artistBody)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        artistBody.put("countryCode", "US");
+        postJson("/google/signup", artistBody, 201);
     }
 
     @Test
@@ -575,14 +633,28 @@ class AuthIntegrationTest {
         int authApis = 0;
         for (var entry : paths.properties()) {
             if (!entry.getKey().startsWith("/api/v1/auth/")) continue;
-            for (JsonNode operation : entry.getValue()) {
+            for (var method : entry.getValue().properties()) {
+                JsonNode operation = method.getValue();
                 assertThat(operation.path("summary").asText()).isNotBlank();
                 assertThat(operation.path("description").asText()).isNotBlank();
                 assertThat(operation.path("tags").toString()).contains("Auth");
+                if (method.getKey().equals("post")) {
+                    JsonNode request = operation.path("requestBody").path("content").path("application/json");
+                    assertThat(request.path("example").isObject()).as("%s JSON example", entry.getKey()).isTrue();
+                    assertThat(request.path("schema").path("$ref").asText()).as("%s schema", entry.getKey()).isNotBlank();
+                }
                 authApis++;
             }
         }
-        assertThat(authApis).isEqualTo(15);
+        assertThat(authApis).isEqualTo(14);
+        assertThat(paths.has("/api/v1/auth/terms")).isFalse();
+        JsonNode termsOperation = paths.path("/api/v1/terms").path("get");
+        assertThat(termsOperation.path("tags").toString()).contains("Terms");
+        JsonNode group = termsOperation.path("parameters").get(0);
+        assertThat(group.path("name").asText()).isEqualTo("group");
+        assertThat(group.path("required").asBoolean()).isFalse();
+        assertThat(group.path("schema").has("default")).isFalse();
+        assertThat(group.path("schema").path("enum").toString()).isEqualTo("[\"SIGNUP\",\"ARTIST\"]");
         assertThat(paths.has("/api/v1/auth/check-email")).isFalse();
         assertThat(paths.has("/api/v1/auth/check-nickname")).isFalse();
         assertThat(paths.has("/api/v1/auth/check-artist-name")).isFalse();
@@ -591,7 +663,44 @@ class AuthIntegrationTest {
             assertThat(parameter.path("name").asText()).isEqualTo("name");
             assertThat(parameter.path("in").asText()).isEqualTo("query");
             assertThat(parameter.path("required").asBoolean()).isTrue();
+            assertThat(parameter.path("schema").path("example").asText()).isEqualTo("one");
         });
+        assertThat(nameQuery).anySatisfy(parameter -> {
+            assertThat(parameter.path("name").asText()).isEqualTo("memberType");
+            assertThat(parameter.path("schema").path("example").asText()).isEqualTo("FAN");
+        });
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithMockUser
+    void swaggerExamplesWorkForEmailSignupAndLogin() throws Exception {
+        publishTerms();
+        String document = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode paths = json.readTree(document).path("paths");
+        ObjectNode send = swaggerRequestExample(paths, "/email-verifications");
+        String email = send.path("email").asText();
+
+        postJson("/email-verifications", send, 200);
+        var confirm = swaggerRequestExample(paths, "/email-verifications/confirm");
+        confirm.put("code", lastEmailCode(email));
+        JsonNode proof = postJson("/email-verifications/confirm", confirm, 200);
+
+        var signup = swaggerRequestExample(paths, "/signup");
+        signup.put("verificationToken", proof.path("verificationToken").asText());
+        assertThat(signup.path("agreements")).allMatch(agreement -> !agreement.has("version"));
+        assertThat(swaggerRequestExample(paths, "/google/signup").path("agreements"))
+                .allMatch(agreement -> !agreement.has("version"));
+        postJson("/signup", signup, 201);
+        var login = swaggerRequestExample(paths, "/login");
+        JsonNode session = postJson("/login", login, 200);
+        assertThat(session.path("member").path("email").asText()).isEqualTo(email);
+        assertThat(session.path("member").path("displayName").asText()).isEqualTo("one");
+    }
+
+    private ObjectNode swaggerRequestExample(JsonNode paths, String path) {
+        return ((ObjectNode) paths.path("/api/v1/auth" + path)
+                .path("post").path("requestBody").path("content").path("application/json").path("example")).deepCopy();
     }
 
     @Test
@@ -613,14 +722,58 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void termsRequireRealPublishedDataAndReturnFourItems() throws Exception {
-        mvc.perform(get("/api/v1/auth/terms")).andExpect(status().isInternalServerError());
+    void termsReturnEmptyUntilTheSelectedGroupIsPublished() throws Exception {
+        mvc.perform(get("/api/v1/terms").param("group", "OTHER"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get("/api/v1/terms")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms.length()").value(0));
+
+        terms.save(PublishedTerms.publish("SERVICE_TERMS", "test-version",
+                "테스트용 서비스 이용약관", true, true, "테스트 전용 약관 본문"));
+        mvc.perform(get("/api/v1/terms").param("group", "SIGNUP")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms.length()").value(0));
         publishTerms();
-        mvc.perform(get("/api/v1/auth/terms")).andExpect(status().isOk())
+        mvc.perform(get("/api/v1/terms").param("group", "ARTIST")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms.length()").value(0));
+        for (String id : java.util.List.of("ARTIST_TEST_1", "ARTIST_TEST_2", "ARTIST_TEST_3", "ARTIST_TEST_4")) {
+            terms.save(PublishedTerms.publish(id, "test-version", "테스트용 " + id,
+                    true, true, "테스트 전용 작가 약관 본문"));
+        }
+        mvc.perform(get("/api/v1/terms").param("group", "ARTIST")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms.length()").value(4))
+                .andExpect(jsonPath("$.data.terms[0].termsId").value("ARTIST_TEST_2"));
+        mvc.perform(get("/api/v1/terms")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.terms.length()").value(4))
                 .andExpect(jsonPath("$.data.terms[0].termsId").value("SERVICE_TERMS"))
+                .andExpect(jsonPath("$.data.terms[0].version").doesNotExist())
                 .andExpect(jsonPath("$.data.terms[3].required").value(false))
                 .andExpect(jsonPath("$.data.terms[3].content").isEmpty());
+        mvc.perform(get("/api/v1/terms").param("group", "")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms[0].termsId").value("SERVICE_TERMS"));
+        postJson("/signup", signupBody("terms@example.com", proof("terms@example.com"), "TermsFan"), 201);
+    }
+
+    @Test
+    void signupWaitsForPublishedTermsWithoutConsumingEmailProof() throws Exception {
+        String email = "unpublished@example.com";
+        Map<String, Object> body = signupBody(email, proof(email), "TermsFan");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json")
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AUTH503_01"));
+        assertThat(members.existsByEmail(email)).isFalse();
+        assertThat(agreements.count()).isZero();
+        assertThat(sessions.count()).isZero();
+        assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getConsumedAt()).isNull();
+
+        publishTerms();
+        // Older clients may still send previously documented version fields.
+        body.put("agreements", agreementBody().stream().map(agreement -> {
+            Map<String, Object> legacy = new java.util.HashMap<>(agreement);
+            legacy.put("version", "old");
+            return legacy;
+        }).toList());
+        postJson("/signup", body, 201);
     }
 
     JsonNode postJson(String path, Object body, int status) throws Exception {
@@ -678,7 +831,13 @@ class AuthIntegrationTest {
 
     @Test
     void adminLoginChecksRoleAndNormalLoginCannotIssueAdminSession() throws Exception {
-        postJson("/admin/login", Map.of("email", "user@example.com", "password", "password1"), 401);
+        mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("email", "user@example.com", "password", "password1"))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403_02"));
+        for (int count = 0; count < 5; count++) {
+            postJson("/admin/login", Map.of("email", "user@example.com", "password", "wrong"), 401);
+        }
+        assertThat(members.findByEmail("user@example.com").orElseThrow().getLoginFailures()).isZero();
         Member admin = Member.createLocal("admin@example.com", passwords.encode("password1"), "관리자", null, null);
         ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
         members.save(admin);
@@ -689,6 +848,25 @@ class AuthIntegrationTest {
         JsonNode user = login();
         mvc.perform(get("/api/v1/admin/example").header("Authorization", "Bearer " + user.path("accessToken").asText()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminLoginReturnsRemainingAttemptsAndLocksForTenMinutes() throws Exception {
+        Member admin = Member.createLocal("admin@example.com", passwords.encode("password1"), "관리자", null, null);
+        ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
+        members.save(admin);
+        mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("email", "unknown@example.com", "password", "wrong"))))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.data").isEmpty());
+        Map<String, String> wrong = Map.of("email", "admin@example.com", "password", "wrong");
+        for (int remaining = 4; remaining > 0; remaining--) {
+            assertThat(postJson("/admin/login", wrong, 401).path("remainingAttempts").asInt()).isEqualTo(remaining);
+        }
+        mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                        .content(json.writeValueAsString(wrong)))
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "600"))
+                .andExpect(jsonPath("$.code").value("AUTH429_01"));
+        postJson("/admin/login", Map.of("email", "admin@example.com", "password", "password1"), 429);
     }
 
     @Test
