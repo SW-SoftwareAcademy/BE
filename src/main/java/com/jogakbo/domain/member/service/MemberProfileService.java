@@ -3,36 +3,39 @@ package com.jogakbo.domain.member.service;
 import com.jogakbo.domain.auth.service.SignupNames;
 import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
+import com.jogakbo.domain.member.dto.response.MemberMeResponse.DefaultAddress;
 import com.jogakbo.domain.member.dto.response.MemberProfileResponse;
 import com.jogakbo.domain.member.entity.Member;
-import com.jogakbo.domain.member.entity.MemberRole;
-import com.jogakbo.domain.member.entity.MemberStatus;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.exception.MemberErrorCode;
+import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.global.exception.CustomException;
-import com.jogakbo.global.exception.GlobalErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class MemberProfileService {
+    private final MemberAccess memberAccess;
     private final MemberRepository members;
+    private final MemberAddressRepository addresses;
 
     @Transactional(readOnly = true)
     public MemberMeResponse getMe(Long memberId) {
-        return MemberMeResponse.from(requireFan(members.findById(memberId)));
+        Member member = memberAccess.findFan(memberId);
+        DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
+                .map(DefaultAddress::from).orElse(null);
+        return MemberMeResponse.from(member, defaultAddress);
     }
 
     @Transactional
     public MemberProfileResponse updateProfile(Long memberId, MemberProfileUpdateRequest request) {
-        Member member = requireFan(members.findLockedById(memberId));
+        Member member = memberAccess.lockFan(memberId);
         request.validateFields();
         if (request.getNickname() != null) {
             updateNickname(member, request.getNickname());
@@ -61,12 +64,4 @@ public class MemberProfileService {
         member.updateNickname(normalized);
     }
 
-    private Member requireFan(Optional<Member> result) {
-        Member member = result.orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
-        if (member.getRole() != MemberRole.USER || member.getMemberType() != MemberType.FAN
-                || member.getStatus() != MemberStatus.ACTIVE) {
-            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
-        }
-        return member;
-    }
 }
