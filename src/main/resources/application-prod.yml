@@ -1,4 +1,11 @@
 spring:
+  mail:
+    properties:
+      mail:
+        smtp:
+          starttls:
+            enable: true
+            required: true
   config:
     activate:
       on-profile: prod
@@ -14,6 +21,12 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+app:
+  rejoin:
+    hmac-secret: ${REJOIN_HMAC_SECRET}
+  jwt:
+    secret: ${JWT_SECRET}
 
 logging:
   level:

@@ -8,7 +8,9 @@ reviews:
   high_level_summary: true
   auto_review:
     enabled: true
-    drafts: false
+    drafts: true
+    base_branches:
+      - "^develop$"
 
 chat:
   auto_reply: true

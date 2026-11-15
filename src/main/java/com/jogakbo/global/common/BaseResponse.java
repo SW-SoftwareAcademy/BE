@@ -28,6 +28,10 @@ public record BaseResponse<T>(
     }
 
     public static <T> BaseResponse<T> failure(String code, String message) {
-        return new BaseResponse<>(false, code, message, null);
+        return failure(code, message, null);
+    }
+
+    public static <T> BaseResponse<T> failure(String code, String message, T data) {
+        return new BaseResponse<>(false, code, message, data);
     }
 }
