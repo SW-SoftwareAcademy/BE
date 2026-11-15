@@ -10,4 +10,6 @@ public interface MemberAddressRepository extends JpaRepository<MemberAddress, Lo
     List<MemberAddress> findAllByMemberIdOrderByDefaultAddressDescIdAsc(Long memberId);
 
     Optional<MemberAddress> findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(Long memberId);
+
+    Optional<MemberAddress> findByIdAndMemberId(Long addressId, Long memberId);
 }

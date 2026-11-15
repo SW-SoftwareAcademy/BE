@@ -14,9 +14,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.nullValue;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:member_address;MODE=MySQL;DB_CLOSE_DELAY=-1",
@@ -105,6 +107,56 @@ class MemberAddressIntegrationTest {
                 .andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(get(ADDRESSES).header("Authorization", authorization))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.addresses").isEmpty());
+    }
+
+    @Test
+    void editsProvidedFieldsAndPromotesAnOwnedAddress() throws Exception {
+        Member fan = saveFan("editaddr");
+        MemberAddress original = saveAddress(fan, "집", "서울시", true);
+        MemberAddress target = addresses.saveAndFlush(MemberAddress.create(fan.getId(), "회사", "one", "+82 10-1234-5678",
+                "KR", "서울시 종로구", "3층", false));
+        String authorization = bearer(fan);
+
+        mvc.perform(patch(ADDRESSES + "/" + target.getId()).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"새 회사","addressDetail":null,"isDefault":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("새 회사"))
+                .andExpect(jsonPath("$.data.recipientName").value("one"))
+                .andExpect(jsonPath("$.data.addressDetail").value(nullValue()))
+                .andExpect(jsonPath("$.data.isDefault").value(true));
+        mvc.perform(get(ADDRESSES).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.addresses[0].addressId").value(target.getId()))
+                .andExpect(jsonPath("$.data.addresses[1].addressId").value(original.getId()))
+                .andExpect(jsonPath("$.data.addresses[1].isDefault").value(false));
+    }
+
+    @Test
+    void refusesAnotherMembersAddressAndKeepsAtLeastOneDefault() throws Exception {
+        Member owner = saveFan("addruser");
+        MemberAddress primary = saveAddress(owner, "집", "서울시", true);
+        String authorization = bearer(owner);
+        String stranger = bearer(saveFan("stranger"));
+
+        mvc.perform(patch(ADDRESSES + "/" + primary.getId()).header("Authorization", stranger)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name":"변경"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEMBER404_01"));
+        mvc.perform(patch(ADDRESSES + "/" + primary.getId()).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"isDefault":false}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(patch(ADDRESSES + "/abc").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
     }
 
     private String addressBody(String name, String country, boolean primary) {

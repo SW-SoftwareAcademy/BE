@@ -1,10 +1,13 @@
 package com.jogakbo.domain.member.service;
 
 import com.jogakbo.domain.member.dto.request.MemberAddressCreateRequest;
+import com.jogakbo.domain.member.dto.request.MemberAddressUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberAddressResponse;
 import com.jogakbo.domain.member.dto.response.MemberAddressesResponse;
 import com.jogakbo.domain.member.entity.MemberAddress;
+import com.jogakbo.domain.member.exception.MemberErrorCode;
 import com.jogakbo.domain.member.repository.MemberAddressRepository;
+import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,6 +44,35 @@ public class MemberAddressService {
         MemberAddress address = MemberAddress.create(memberId, request.name().strip(), request.recipientName().strip(),
                 request.phoneNumber().strip(), country, request.address().strip(), cleanDetail(request.addressDetail()), primary);
         return MemberAddressResponse.from(addresses.save(address));
+    }
+
+    @Transactional
+    public MemberAddressResponse edit(Long memberId, Long addressId, MemberAddressUpdateRequest request) {
+        memberAccess.lockFan(memberId);
+        MemberAddress address = addresses.findByIdAndMemberId(addressId, memberId)
+                .orElseThrow(() -> new CustomException(MemberErrorCode.ADDRESS_NOT_FOUND));
+        if (Boolean.FALSE.equals(request.getIsDefault()) && address.isDefaultAddress()) {
+            throw new InvalidInputException("isDefault: 다른 배송지를 기본 배송지로 설정해 주세요.");
+        }
+        String country = request.getCountryCode() == null ? address.getCountryCode() : normalizeCountry(request.getCountryCode());
+        address.update(
+                updatedText(request.getName(), address.getName()),
+                updatedText(request.getRecipientName(), address.getRecipientName()),
+                updatedText(request.getPhoneNumber(), address.getPhoneNumber()),
+                country,
+                updatedText(request.getAddress(), address.getAddress()),
+                request.hasAddressDetail() ? cleanDetail(request.getAddressDetail()) : address.getAddressDetail()
+        );
+        if (Boolean.TRUE.equals(request.getIsDefault()) && !address.isDefaultAddress()) {
+            addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
+                    .ifPresent(previous -> previous.changeDefault(false));
+            address.changeDefault(true);
+        }
+        return MemberAddressResponse.from(address);
+    }
+
+    private static String updatedText(String provided, String current) {
+        return provided == null ? current : provided.strip();
     }
 
     private static String normalizeCountry(String country) {

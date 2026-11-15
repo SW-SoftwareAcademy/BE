@@ -50,6 +50,16 @@ public class MemberAddress extends BaseTimeEntity {
         this.defaultAddress = defaultAddress;
     }
 
+    public void update(String name, String recipientName, String phoneNumber, String countryCode,
+                       String address, String addressDetail) {
+        this.name = name;
+        this.recipientName = recipientName;
+        this.phoneNumber = phoneNumber;
+        this.countryCode = countryCode;
+        this.address = address;
+        this.addressDetail = addressDetail;
+    }
+
     public static MemberAddress create(Long memberId, String name, String recipientName, String phoneNumber,
                                        String countryCode, String address, String addressDetail, boolean defaultAddress) {
         MemberAddress record = new MemberAddress();
