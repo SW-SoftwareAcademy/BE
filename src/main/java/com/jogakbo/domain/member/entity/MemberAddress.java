@@ -46,6 +46,10 @@ public class MemberAddress extends BaseTimeEntity {
     @Column(name = "is_default", nullable = false)
     private boolean defaultAddress;
 
+    public void changeDefault(boolean defaultAddress) {
+        this.defaultAddress = defaultAddress;
+    }
+
     public static MemberAddress create(Long memberId, String name, String recipientName, String phoneNumber,
                                        String countryCode, String address, String addressDetail, boolean defaultAddress) {
         MemberAddress record = new MemberAddress();

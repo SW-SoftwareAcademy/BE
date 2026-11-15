@@ -9,10 +9,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +70,50 @@ class MemberAddressIntegrationTest {
         mvc.perform(get(ADDRESSES))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH401"));
+    }
+
+    @Test
+    void savesTheFirstAddressAsDefaultAndMovesTheDefaultOnlyWhenRequested() throws Exception {
+        String authorization = bearer(saveFan("newaddress"));
+
+        mvc.perform(post(ADDRESSES).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(addressBody("집", "kr", false)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.countryCode").value("KR"))
+                .andExpect(jsonPath("$.data.isDefault").value(true));
+        mvc.perform(post(ADDRESSES).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(addressBody("회사", "JP", false)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.isDefault").value(false));
+        mvc.perform(post(ADDRESSES).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(addressBody("가족", "US", true)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.isDefault").value(true));
+        mvc.perform(get(ADDRESSES).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.addresses[0].name").value("가족"))
+                .andExpect(jsonPath("$.data.addresses[1].name").value("집"))
+                .andExpect(jsonPath("$.data.addresses[1].isDefault").value(false));
+    }
+
+    @Test
+    void rejectsAnUnsupportedShippingCountry() throws Exception {
+        String authorization = bearer(saveFan("badcountry"));
+        mvc.perform(post(ADDRESSES).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(addressBody("집", "CN", false)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get(ADDRESSES).header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.addresses").isEmpty());
+    }
+
+    private String addressBody(String name, String country, boolean primary) {
+        return """
+                {
+                  "name":"%s","recipientName":"one","phoneNumber":"+82 10-1234-5678",
+                  "countryCode":"%s","address":"테스트 주소","isDefault":%s
+                }
+                """.formatted(name, country, primary);
     }
 
     private Member saveFan(String nickname) {
