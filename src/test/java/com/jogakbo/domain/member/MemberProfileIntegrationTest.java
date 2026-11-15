@@ -10,11 +10,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -65,6 +67,56 @@ class MemberProfileIntegrationTest {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403"));
         mvc.perform(get(MY_PROFILE).header("Authorization", bearer(admin)))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403"));
+    }
+
+    @Test
+    void updatesFanNicknameAndAgeGroupAndUsesTheSameNameCheckAsSignup() throws Exception {
+        Member fan = saveMember("edit@example.com", "before", MemberType.FAN, MemberRole.USER);
+        String authorization = bearer(fan);
+
+        mvc.perform(patch(MY_PROFILE).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nickname":"  NewName  ","ageGroup":"THIRTIES"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nickname").value("NewName"))
+                .andExpect(jsonPath("$.data.ageGroup").value("THIRTIES"));
+        mvc.perform(patch(MY_PROFILE).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nickname":"newname"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ageGroup").value("THIRTIES"));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "FAN").param("name", "NEWNAME"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nickname").value("newname"))
+                .andExpect(jsonPath("$.data.ageGroup").value("THIRTIES"));
+    }
+
+    @Test
+    void rejectsDuplicateNamesAndChangesToEmail() throws Exception {
+        Member fan = saveMember("keep@example.com", "keep", MemberType.FAN, MemberRole.USER);
+        saveMember("taken@example.com", "taken", MemberType.FAN, MemberRole.USER);
+        String authorization = bearer(fan);
+
+        mvc.perform(patch(MY_PROFILE).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nickname":"TAKEN","ageGroup":"THIRTIES"}
+                                """))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMBER409_01"));
+        mvc.perform(patch(MY_PROFILE).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"blocked@example.com","nickname":"somebody"}
+                                """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"))
+                .andExpect(jsonPath("$.message").value("email: 수정할 수 없는 항목입니다."));
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value("keep@example.com"))
+                .andExpect(jsonPath("$.data.nickname").value("keep"))
+                .andExpect(jsonPath("$.data.ageGroup").value("TWENTIES"));
     }
 
     private Member saveMember(String email, String nickname, MemberType type, MemberRole role) {

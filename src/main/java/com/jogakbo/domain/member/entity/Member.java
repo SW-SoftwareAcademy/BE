@@ -81,6 +81,16 @@ public class Member extends BaseTimeEntity {
 
     public void updateCountryCode(String countryCode) { this.countryCode = countryCode; }
 
+    public void updateNickname(String nickname) {
+        this.nickname = nickname;
+        this.nameKey = java.text.Normalizer.normalize(nickname.trim(), java.text.Normalizer.Form.NFC)
+                .toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public void updateAgeGroup(AgeGroup ageGroup) {
+        this.ageGroup = ageGroup;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -126,9 +136,7 @@ public class Member extends BaseTimeEntity {
         this.email = email;
         this.password = password;
         this.googleSubject = googleSubject;
-        this.nickname = nickname;
-        this.nameKey = java.text.Normalizer.normalize(nickname.trim(), java.text.Normalizer.Form.NFC)
-                .toLowerCase(java.util.Locale.ROOT);
+        updateNickname(nickname);
         this.emailVerified = true;
         this.countryCode = countryCode;
         this.preferredLanguage = preferredLanguage;

@@ -1,6 +1,8 @@
 package com.jogakbo.domain.member.controller;
 
+import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
+import com.jogakbo.domain.member.dto.response.MemberProfileResponse;
 import com.jogakbo.domain.member.service.MemberProfileService;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,6 +10,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,5 +26,12 @@ public class MemberController {
     @GetMapping
     public BaseResponse<MemberMeResponse> getMe(@AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(memberProfileService.getMe(memberId));
+    }
+
+    @Operation(summary = "프로필 수정", description = "현재 로그인한 팬의 닉네임과 연령대를 수정합니다.")
+    @PatchMapping
+    public BaseResponse<MemberProfileResponse> updateProfile(@AuthenticationPrincipal Long memberId,
+                                                             @RequestBody MemberProfileUpdateRequest request) {
+        return BaseResponse.success(memberProfileService.updateProfile(memberId, request));
     }
 }
