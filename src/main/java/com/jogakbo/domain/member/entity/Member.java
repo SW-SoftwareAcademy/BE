@@ -15,6 +15,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 
 @Getter
@@ -115,6 +116,22 @@ public class Member extends BaseTimeEntity {
 
     @Column(length = 10)
     private String preferredLanguage;
+
+    @Column(length = 3, nullable = false)
+    @ColumnDefault("'KRW'")
+    private String displayCurrency = "KRW";
+
+    public String getPreferredLanguage() {
+        return preferredLanguage == null ? "ko" : preferredLanguage;
+    }
+
+    public void updatePreferredLanguage(String preferredLanguage) {
+        this.preferredLanguage = preferredLanguage;
+    }
+
+    public void updateDisplayCurrency(String displayCurrency) {
+        this.displayCurrency = displayCurrency;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

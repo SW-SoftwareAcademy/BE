@@ -10,12 +10,13 @@ import java.time.LocalDateTime;
 
 public record MemberMeResponse(Long memberId, String email, MemberType memberType, String nickname,
                                String profileImageUrl, AgeGroup ageGroup, String countryCode,
-                               String preferredLanguage, LocalDateTime joinedAt, ArtistStatus artistStatus,
+                               String preferredLanguage, String displayCurrency, LocalDateTime joinedAt, ArtistStatus artistStatus,
                                DefaultAddress defaultAddress) {
     public static MemberMeResponse from(Member member, DefaultAddress defaultAddress) {
         return new MemberMeResponse(member.getId(), member.getEmail(), member.getMemberType(),
                 member.getNickname(), null, member.getAgeGroup(), member.getCountryCode(),
-                member.getPreferredLanguage(), member.getCreatedAt(), member.getArtistStatus(), defaultAddress);
+                member.getPreferredLanguage(), member.getDisplayCurrency(), member.getCreatedAt(),
+                member.getArtistStatus(), defaultAddress);
     }
 
     public record DefaultAddress(Long addressId, String summary) {

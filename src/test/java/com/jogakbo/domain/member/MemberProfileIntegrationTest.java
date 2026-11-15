@@ -119,6 +119,56 @@ class MemberProfileIntegrationTest {
                 .andExpect(jsonPath("$.data.ageGroup").value("TWENTIES"));
     }
 
+    @Test
+    void changesLanguageAndDisplayCurrencyAndReadsThemBack() throws Exception {
+        Member fan = saveMember("locale@example.com", "localefan", MemberType.FAN, MemberRole.USER);
+        String authorization = bearer(fan);
+
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayCurrency").value("KRW"));
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"preferredLanguage":"ja"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("KRW"));
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"countryCode":"JP","displayCurrency":"JPY"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ja"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("JPY"));
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ja"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("JPY"));
+    }
+
+    @Test
+    void rejectsAnUnsupportedLanguageAndDoesNotSaveAPartialCountryChange() throws Exception {
+        Member fan = saveMember("locale-guard@example.com", "guardfan", MemberType.FAN, MemberRole.USER);
+        String authorization = bearer(fan);
+
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"preferredLanguage":"xx"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"countryCode":"KR","displayCurrency":"USD"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MEMBER503_01"));
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("KRW"));
+    }
+
     private Member saveMember(String email, String nickname, MemberType type, MemberRole role) {
         Member member = Member.createLocal(email, "unused-password-hash", nickname, "JP", "ko");
         member.configureSignup(type, type == MemberType.FAN ? AgeGroup.TWENTIES : null);
