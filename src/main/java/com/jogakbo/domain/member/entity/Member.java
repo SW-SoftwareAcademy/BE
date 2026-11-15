@@ -15,6 +15,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 
 @Getter
@@ -81,6 +82,16 @@ public class Member extends BaseTimeEntity {
 
     public void updateCountryCode(String countryCode) { this.countryCode = countryCode; }
 
+    public void updateNickname(String nickname) {
+        this.nickname = nickname;
+        this.nameKey = java.text.Normalizer.normalize(nickname.trim(), java.text.Normalizer.Form.NFC)
+                .toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public void updateAgeGroup(AgeGroup ageGroup) {
+        this.ageGroup = ageGroup;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -97,6 +108,12 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 30)
     private String nickname;
 
+    private Long profileImageFileId;
+
+    public void updateProfileImage(Long fileId) {
+        profileImageFileId = fileId;
+    }
+
     @Column(nullable = false)
     private boolean emailVerified;
 
@@ -105,6 +122,22 @@ public class Member extends BaseTimeEntity {
 
     @Column(length = 10)
     private String preferredLanguage;
+
+    @Column(length = 3, nullable = false)
+    @ColumnDefault("'KRW'")
+    private String displayCurrency = "KRW";
+
+    public String getPreferredLanguage() {
+        return preferredLanguage == null ? "ko" : preferredLanguage;
+    }
+
+    public void updatePreferredLanguage(String preferredLanguage) {
+        this.preferredLanguage = preferredLanguage;
+    }
+
+    public void updateDisplayCurrency(String displayCurrency) {
+        this.displayCurrency = displayCurrency;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -126,9 +159,7 @@ public class Member extends BaseTimeEntity {
         this.email = email;
         this.password = password;
         this.googleSubject = googleSubject;
-        this.nickname = nickname;
-        this.nameKey = java.text.Normalizer.normalize(nickname.trim(), java.text.Normalizer.Form.NFC)
-                .toLowerCase(java.util.Locale.ROOT);
+        updateNickname(nickname);
         this.emailVerified = true;
         this.countryCode = countryCode;
         this.preferredLanguage = preferredLanguage;
