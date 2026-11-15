@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
@@ -35,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+        "springdoc.api-docs.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:profile_files;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
@@ -62,6 +64,19 @@ class FileIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired MemberRepository members;
     @Autowired SessionService sessions;
+
+    @Test
+    void documentsTheProfileImagePurposeAsAnUploadOption() throws Exception {
+        String document = mvc.perform(get("/v3/api-docs").header("Authorization", bearer("fileswagger")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode parameters = json.readTree(document).path("paths").path(FILES).path("post").path("parameters");
+        JsonNode purposeSchema = StreamSupport.stream(parameters.spliterator(), false)
+                .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
+                .findFirst().orElseThrow().path("schema");
+        assertThat(purposeSchema.path("enum").toString()).isEqualTo("[\"PROFILE_IMAGE\"]");
+        assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
+    }
 
     @Test
     void savesAnImageWithAServerGeneratedNameAndServesItFromTheReturnedUrl() throws Exception {

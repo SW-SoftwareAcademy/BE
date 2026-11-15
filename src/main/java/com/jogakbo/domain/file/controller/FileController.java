@@ -6,6 +6,7 @@ import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.exception.InvalidInputException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,9 @@ public class FileController {
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
                                                    @RequestPart("file") MultipartFile file,
-                                                   @Parameter(example = "PROFILE_IMAGE") @RequestParam String purpose,
+                                                   @Parameter(schema = @Schema(allowableValues = "PROFILE_IMAGE",
+                                                           defaultValue = "PROFILE_IMAGE"))
+                                                   @RequestParam String purpose,
                                                    MultipartHttpServletRequest request) {
         if (request.getMultiFileMap().size() != 1 || request.getFiles("file").size() != 1) {
             throw new InvalidInputException("file: 파일을 하나만 첨부해 주세요.");
@@ -46,10 +49,13 @@ public class FileController {
         return BaseResponse.success(profileFiles.upload(memberId, purpose, file));
     }
 
-    @Operation(summary = "프로필 이미지 조회")
+    @Operation(summary = "프로필 이미지 파일 조회",
+            description = "앱이 업로드 응답의 url 또는 회원 정보의 profileImageUrl로 사진을 표시할 때 사용합니다. JPG 또는 PNG 파일을 반환합니다.")
     @SecurityRequirements
     @GetMapping("/{storageKey}")
-    public ResponseEntity<Resource> read(@PathVariable String storageKey) {
+    public ResponseEntity<Resource> read(
+            @Parameter(description = "업로드 응답 url에서 마지막 / 뒤의 파일명입니다. .jpg 또는 .png 확장자까지 입력합니다.")
+            @PathVariable String storageKey) {
         ProfileFileService.ImageContent image = profileFiles.read(storageKey);
         return ResponseEntity.ok().contentType(image.contentType()).contentLength(image.size())
                 .cacheControl(CacheControl.noStore()).body(image.resource());
