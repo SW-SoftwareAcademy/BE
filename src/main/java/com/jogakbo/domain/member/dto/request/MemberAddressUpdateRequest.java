@@ -8,7 +8,7 @@ import lombok.Getter;
 
 @Getter
 public class MemberAddressUpdateRequest {
-    private static final String NON_BLANK = "(?s).*\\S.*";
+    private static final String NON_BLANK = "(?s).*\\P{javaWhitespace}.*";
 
     @Pattern(regexp = NON_BLANK) @Size(max = 30) @Schema(example = "회사")
     private String name;

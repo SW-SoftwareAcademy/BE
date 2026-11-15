@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,6 +119,32 @@ class FileIntegrationTest {
     }
 
     @Test
+    void rejectsPngWithoutImageDataOrWithCorruptCompressedData() throws Exception {
+        String token = bearer("brokenpng");
+        byte[] png = png();
+        byte[] headerOnly = Arrays.copyOf(png, 33); // PNG signature and IHDR chunk, without IDAT.
+        upload(token, new MockMultipartFile("file", "header.png", "image/png", headerOnly))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("FILE400_01"));
+
+        // The generated RGB PNG has an IDAT chunk immediately after IHDR.
+        png[41] = 0;
+        png[42] = 0;
+        upload(token, new MockMultipartFile("file", "corrupt.png", "image/png", png))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("FILE400_01"));
+    }
+
+    @Test
+    void enforcesThePngWidthAndHeightLimit() throws Exception {
+        String token = bearer("pngsize");
+        upload(token, new MockMultipartFile("file", "wide.png", "image/png", png(4096, 1)))
+                .andExpect(status().isCreated());
+        upload(token, new MockMultipartFile("file", "too-wide.png", "image/png", png(4097, 1)))
+                .andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("FILE413_01"));
+        upload(token, new MockMultipartFile("file", "too-tall.png", "image/png", png(1, 4097)))
+                .andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("FILE413_01"));
+    }
+
+    @Test
     void setsAndClearsAProfilePhotoAndKeepsItWhenTheFieldIsOmitted() throws Exception {
         String token = bearer("photofan");
         JsonNode data = uploaded(token, new MockMultipartFile("file", "photo.png", "image/png", png()));
@@ -173,7 +200,11 @@ class FileIntegrationTest {
     }
 
     private byte[] png() throws Exception {
-        BufferedImage picture = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        return png(2, 2);
+    }
+
+    private byte[] png(int width, int height) throws Exception {
+        BufferedImage picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         var bytes = new ByteArrayOutputStream();
         ImageIO.write(picture, "png", bytes);
         return bytes.toByteArray();

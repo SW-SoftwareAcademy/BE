@@ -41,6 +41,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 public class ProfileFileService {
     private static final String PROFILE_IMAGE = "PROFILE_IMAGE";
     private static final long MAX_BYTES = 10L * 1024 * 1024;
+    private static final int MAX_PNG_DIMENSION = 4096;
 
     private final MemberAccess memberAccess;
     private final StoredFileRepository files;
@@ -144,8 +145,11 @@ public class ProfileFileService {
                     default -> throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
                 };
                 reader.setInput(image, true, true);
-                reader.getWidth(0);
-                reader.getHeight(0);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (MediaType.IMAGE_PNG.equals(type)) {
+                    validatePng(reader, width, height);
+                }
                 return type;
             } finally {
                 reader.dispose();
@@ -153,6 +157,17 @@ public class ProfileFileService {
         } catch (IOException exception) {
             throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
         }
+    }
+
+    private static void validatePng(ImageReader reader, int width, int height) throws IOException {
+        if (width > MAX_PNG_DIMENSION || height > MAX_PNG_DIMENSION) {
+            throw new CustomException(FileErrorCode.FILE_TOO_LARGE);
+        }
+
+        // The JDK PNG reader decodes every scanline, but only one row is needed in its output raster.
+        var readParam = reader.getDefaultReadParam();
+        readParam.setSourceSubsampling(1, height, 0, 0);
+        reader.read(0, readParam);
     }
 
     private static String originalName(MultipartFile file, String suffix) {

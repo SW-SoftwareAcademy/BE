@@ -159,6 +159,25 @@ class MemberAddressIntegrationTest {
                 .andExpect(jsonPath("$.code").value("GLOBAL400"));
     }
 
+    @Test
+    void rejectsFullWidthSpacesInRequiredAddressFields() throws Exception {
+        Member fan = saveFan("blankaddr");
+        MemberAddress target = saveAddress(fan, "집", "서울시", true);
+        String authorization = bearer(fan);
+        String path = ADDRESSES + "/" + target.getId();
+
+        for (String field : new String[]{"name", "recipientName", "phoneNumber", "address"}) {
+            mvc.perform(patch(path).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"%s\":\"\u3000\"}".formatted(field)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        }
+        mvc.perform(patch(path).header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\u3000회사\u3000\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("회사"))
+                .andExpect(jsonPath("$.data.recipientName").value("받는 분"));
+    }
+
     private String addressBody(String name, String country, boolean primary) {
         return """
                 {

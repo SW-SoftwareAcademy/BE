@@ -34,7 +34,8 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 public class FileController {
     private final ProfileFileService profileFiles;
 
-    @Operation(summary = "프로필 사진 업로드", description = "JPG·PNG 파일 한 개를 10MB까지 올립니다.")
+    @Operation(summary = "프로필 사진 업로드",
+            description = "JPG·PNG 파일 한 개를 10MB까지 올립니다. PNG는 가로·세로 각각 4096px 이하여야 합니다.")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
