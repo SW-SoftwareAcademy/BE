@@ -14,10 +14,10 @@ import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
-class MemberAccess {
+public class MemberAccess {
     private final MemberRepository members;
 
-    Member findFan(Long memberId) {
+    public Member findFan(Long memberId) {
         return requireFan(members.findById(memberId));
     }
 
