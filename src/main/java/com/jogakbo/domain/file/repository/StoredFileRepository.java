@@ -7,4 +7,6 @@ import java.util.Optional;
 
 public interface StoredFileRepository extends JpaRepository<StoredFile, Long> {
     Optional<StoredFile> findByStorageKeyAndPurpose(String storageKey, String purpose);
+
+    Optional<StoredFile> findByIdAndUploaderIdAndPurpose(Long id, Long uploaderId, String purpose);
 }

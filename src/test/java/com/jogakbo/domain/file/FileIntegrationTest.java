@@ -26,8 +26,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class FileIntegrationTest {
     private static final String FILES = "/api/v1/files";
+    private static final String MY_PROFILE = "/api/v1/members/me";
 
     @TempDir
     static Path uploads;
@@ -97,6 +100,45 @@ class FileIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("FILE400_01"));
         upload(token, new MockMultipartFile("file", "large.png", "image/png", new byte[10 * 1024 * 1024 + 1]))
                 .andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("FILE413_01"));
+    }
+
+    @Test
+    void setsAndClearsAProfilePhotoAndKeepsItWhenTheFieldIsOmitted() throws Exception {
+        String token = bearer("photofan");
+        JsonNode data = uploaded(token, new MockMultipartFile("file", "photo.png", "image/png", png()));
+        long fileId = data.path("fileId").asLong();
+        String url = data.path("url").asText();
+        mvc.perform(patch(MY_PROFILE).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileImageFileId\":" + fileId + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.profileImageUrl").value(url));
+        mvc.perform(patch(MY_PROFILE).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nickname":"changed"}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.profileImageUrl").value(url));
+        mvc.perform(get(MY_PROFILE).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.profileImageUrl").value(url));
+        mvc.perform(patch(MY_PROFILE).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"profileImageFileId":null}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.profileImageUrl").value(nullValue()));
+        mvc.perform(get(MY_PROFILE).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.profileImageUrl").value(nullValue()));
+    }
+
+    @Test
+    void rejectsAnotherMembersImageAndRollsBackOtherChanges() throws Exception {
+        String uploader = bearer("picowner");
+        String other = bearer("picother");
+        long fileId = uploaded(uploader, new MockMultipartFile("file", "photo.png", "image/png", png()))
+                .path("fileId").asLong();
+        mvc.perform(patch(MY_PROFILE).header("Authorization", other).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileImageFileId\":" + fileId + ",\"nickname\":\"blocked\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FILE404_01"));
+        mvc.perform(get(MY_PROFILE).header("Authorization", other))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.nickname").value("picother"))
+                .andExpect(jsonPath("$.data.profileImageUrl").value(nullValue()));
     }
 
     private JsonNode uploaded(String token, MockMultipartFile file) throws Exception {

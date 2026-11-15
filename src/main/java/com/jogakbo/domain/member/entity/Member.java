@@ -108,6 +108,12 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 30)
     private String nickname;
 
+    private Long profileImageFileId;
+
+    public void updateProfileImage(Long fileId) {
+        profileImageFileId = fileId;
+    }
+
     @Column(nullable = false)
     private boolean emailVerified;
 

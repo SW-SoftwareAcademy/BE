@@ -1,6 +1,7 @@
 package com.jogakbo.domain.member.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.member.entity.AgeGroup;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -16,7 +17,22 @@ public class MemberProfileUpdateRequest {
     @Schema(example = "TWENTIES")
     private AgeGroup ageGroup;
 
+    @Getter
+    @Schema(example = "1", description = "업로드한 프로필 사진 ID. null을 보내면 프로필 사진을 해제합니다.")
+    private Long profileImageFileId;
+
+    private boolean profileImageFileIdPresent;
     private String unsupportedField;
+
+    @JsonSetter
+    public void setProfileImageFileId(Long profileImageFileId) {
+        this.profileImageFileId = profileImageFileId;
+        profileImageFileIdPresent = true;
+    }
+
+    public boolean hasProfileImageFileId() {
+        return profileImageFileIdPresent;
+    }
 
     @JsonAnySetter
     void captureUnsupportedField(String name, JsonNode value) {

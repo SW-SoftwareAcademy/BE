@@ -33,7 +33,7 @@ public class MemberController {
         return BaseResponse.success(memberProfileService.getMe(memberId));
     }
 
-    @Operation(summary = "프로필 수정", description = "현재 로그인한 팬의 닉네임과 연령대를 수정합니다.")
+    @Operation(summary = "프로필 수정", description = "닉네임과 연령대를 수정하거나 업로드한 사진 ID를 연결합니다.")
     @PatchMapping
     public BaseResponse<MemberProfileResponse> updateProfile(@AuthenticationPrincipal Long memberId,
                                                              @RequestBody MemberProfileUpdateRequest request) {

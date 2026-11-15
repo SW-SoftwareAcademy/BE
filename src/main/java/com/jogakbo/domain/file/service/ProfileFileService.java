@@ -30,6 +30,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.UUID;
 
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
@@ -85,6 +86,13 @@ public class ProfileFileService {
         }
         return new ImageContent(new FileSystemResource(path), MediaType.parseMediaType(file.getContentType()),
                 file.getSizeBytes());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> findOwnedImageUrl(Long memberId, Long fileId) {
+        return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, PROFILE_IMAGE)
+                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .map(file -> publicUrl(file.getStorageKey()));
     }
 
     private void writeFile(MultipartFile file, Path path) {

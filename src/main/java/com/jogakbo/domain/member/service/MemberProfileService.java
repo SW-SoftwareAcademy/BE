@@ -1,6 +1,8 @@
 package com.jogakbo.domain.member.service;
 
 import com.jogakbo.domain.auth.service.SignupNames;
+import com.jogakbo.domain.file.exception.FileErrorCode;
+import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse.DefaultAddress;
@@ -24,13 +26,14 @@ public class MemberProfileService {
     private final MemberAccess memberAccess;
     private final MemberRepository members;
     private final MemberAddressRepository addresses;
+    private final ProfileFileService profileFiles;
 
     @Transactional(readOnly = true)
     public MemberMeResponse getMe(Long memberId) {
         Member member = memberAccess.findFan(memberId);
         DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
                 .map(DefaultAddress::from).orElse(null);
-        return MemberMeResponse.from(member, defaultAddress);
+        return MemberMeResponse.from(member, currentPhotoUrl(member), defaultAddress);
     }
 
     @Transactional
@@ -43,6 +46,8 @@ public class MemberProfileService {
         if (request.getAgeGroup() != null) {
             member.updateAgeGroup(request.getAgeGroup());
         }
+        String profileImageUrl = request.hasProfileImageFileId()
+                ? updatePhoto(member, request.getProfileImageFileId()) : currentPhotoUrl(member);
         try {
             members.flush();
         } catch (DataIntegrityViolationException exception) {
@@ -52,7 +57,19 @@ public class MemberProfileService {
             }
             throw exception;
         }
-        return MemberProfileResponse.from(member);
+        return MemberProfileResponse.from(member, profileImageUrl);
+    }
+
+    private String updatePhoto(Member member, Long fileId) {
+        String imageUrl = fileId == null ? null : profileFiles.findOwnedImageUrl(member.getId(), fileId)
+                .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
+        member.updateProfileImage(fileId);
+        return imageUrl;
+    }
+
+    private String currentPhotoUrl(Member member) {
+        Long fileId = member.getProfileImageFileId();
+        return fileId == null ? null : profileFiles.findOwnedImageUrl(member.getId(), fileId).orElse(null);
     }
 
     private void updateNickname(Member member, String nickname) {

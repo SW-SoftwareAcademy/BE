@@ -12,9 +12,9 @@ public record MemberMeResponse(Long memberId, String email, MemberType memberTyp
                                String profileImageUrl, AgeGroup ageGroup, String countryCode,
                                String preferredLanguage, String displayCurrency, LocalDateTime joinedAt, ArtistStatus artistStatus,
                                DefaultAddress defaultAddress) {
-    public static MemberMeResponse from(Member member, DefaultAddress defaultAddress) {
+    public static MemberMeResponse from(Member member, String profileImageUrl, DefaultAddress defaultAddress) {
         return new MemberMeResponse(member.getId(), member.getEmail(), member.getMemberType(),
-                member.getNickname(), null, member.getAgeGroup(), member.getCountryCode(),
+                member.getNickname(), profileImageUrl, member.getAgeGroup(), member.getCountryCode(),
                 member.getPreferredLanguage(), member.getDisplayCurrency(), member.getCreatedAt(),
                 member.getArtistStatus(), defaultAddress);
     }
