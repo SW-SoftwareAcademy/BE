@@ -1,6 +1,7 @@
 package com.jogakbo.domain.artist.dto.request;
 
 import com.jogakbo.domain.artist.exception.ArtistErrorCode;
+import com.jogakbo.global.common.PageQuery;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import org.springframework.data.domain.PageRequest;
@@ -15,7 +16,7 @@ public record ArtistSearchRequest(String keyword, List<Genre> genres, Sort sort,
         List<ActivityStatus> selectedActivities = parseValues("activityStatuses", activityStatuses, ActivityStatus.class);
         List<GoodsType> selectedGoodsTypes = parseValues("goodsTypes", goodsTypes, GoodsType.class);
         Sort selectedSort = parseValue("sort", sort, Sort.class);
-        PageRequest pageable = ArtistPageRequest.parse(page, size);
+        PageRequest pageable = PageQuery.parse(page, size);
         if (!selectedActivities.isEmpty() || !selectedGoodsTypes.isEmpty() || selectedSort == Sort.ACTIVE_PROJECTS) {
             throw new CustomException(ArtistErrorCode.SEARCH_OPTION_UNAVAILABLE);
         }
