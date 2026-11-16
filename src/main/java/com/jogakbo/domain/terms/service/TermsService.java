@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -21,7 +22,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TermsService {
-    private static final List<String> SIGNUP_IDS = List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING");
+    private static final String MARKETING = "MARKETING";
+    private static final List<String> SIGNUP_IDS = List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", MARKETING);
     private final PublishedTermsRepository termsRepository;
     private final MemberAgreementRepository agreementRepository;
 
@@ -65,9 +67,15 @@ public class TermsService {
                 t.getPublishedVersion(), byId.get(t.getTermsId()).agreed())).toList());
     }
 
+    @Transactional(readOnly = true)
+    public Optional<LocalDateTime> findSignupMarketingAgreedAt(Long memberId) {
+        return agreementRepository.findByMemberIdAndTermsIdAndAgreedTrue(memberId, MARKETING)
+                .map(MemberAgreement::getRecordedAt);
+    }
+
     private List<PublishedTerms> publishedSignupTerms(List<PublishedTerms> terms) {
         List<PublishedTerms> ordered = publishedGroup(terms, SIGNUP_IDS);
-        if (ordered.stream().anyMatch(t -> t.isRequired() != !t.getTermsId().equals("MARKETING"))) {
+        if (ordered.stream().anyMatch(t -> t.isRequired() != !t.getTermsId().equals(MARKETING))) {
             return List.of();
         }
         return ordered;
