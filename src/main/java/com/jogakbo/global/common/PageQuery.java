@@ -7,8 +7,12 @@ public final class PageQuery {
     private PageQuery() {}
 
     public static PageRequest parse(String page, String size) {
+        return parse(page, size, 100);
+    }
+
+    public static PageRequest parse(String page, String size, int maximumSize) {
         int pageNumber = parseNumber("page", page, 0, Integer.MAX_VALUE);
-        int pageSize = parseNumber("size", size, 1, 100);
+        int pageSize = parseNumber("size", size, 1, maximumSize);
         if ((long) pageNumber * pageSize > Integer.MAX_VALUE) {
             throw new InvalidInputException("page: 조회할 수 있는 범위를 벗어났습니다.");
         }
