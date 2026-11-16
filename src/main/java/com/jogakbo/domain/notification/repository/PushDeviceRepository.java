@@ -1,0 +1,19 @@
+package com.jogakbo.domain.notification.repository;
+
+import com.jogakbo.domain.notification.entity.PushDevice;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+
+public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select d from PushDevice d
+            where d.deviceId = :deviceId or d.tokenKey = :tokenKey
+            order by d.id
+            """)
+    List<PushDevice> lockByDeviceIdOrTokenKey(byte[] deviceId, byte[] tokenKey);
+}
