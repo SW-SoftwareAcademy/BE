@@ -75,6 +75,30 @@ class ProjectQueryIntegrationTest {
     }
 
     @Test
+    void returnsTwentyItemsByDefaultAndIdentifiesTheLastPage() throws Exception {
+        long artist = saveArtist();
+        long oldest = saveProject(artist, "scroll-0", "RECRUITING", 12, END);
+        for (int index = 1; index <= 20; index++) {
+            saveProject(artist, "scroll-" + index, "RECRUITING", 12, END);
+        }
+
+        mvc.perform(get(PROJECTS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(20))
+                .andExpect(jsonPath("$.data.pageInfo.page").value(0))
+                .andExpect(jsonPath("$.data.pageInfo.size").value(20))
+                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
+
+        mvc.perform(get(PROJECTS).param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].projectId").value(oldest))
+                .andExpect(jsonPath("$.data.pageInfo.page").value(1))
+                .andExpect(jsonPath("$.data.pageInfo.size").value(20))
+                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
+    }
+
+    @Test
     void filtersByExplicitCountryOrTheSignedInFansLocation() throws Exception {
         long artist = saveArtist();
         long japan = saveProject(artist, "japan", "RECRUITING", 12, END);

@@ -41,6 +41,8 @@ public class ProjectController {
 
     @Operation(summary = "공동제작 목록 조회", description = """
             공개 공동제작을 모집 마감순으로 조회합니다.
+            size를 생략하면 페이지당 20개를 반환합니다. 무한 스크롤은 page=0부터 조회합니다.
+            응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
             비로그인 상태로 나라를 생략하면 전체 나라를 조회합니다. 지원 국가 확정 전에는 JP, US, PH를 받습니다.
             결제 인원 집계는 결제 도메인 연동 후 제공됩니다.
