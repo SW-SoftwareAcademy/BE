@@ -21,7 +21,7 @@ public class MemberAccess {
         return requireFan(members.findById(memberId));
     }
 
-    Member lockFan(Long memberId) {
+    public Member lockFan(Long memberId) {
         return requireFan(members.findLockedById(memberId));
     }
 

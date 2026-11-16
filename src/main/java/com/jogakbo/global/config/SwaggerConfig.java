@@ -36,7 +36,7 @@ public class SwaggerConfig {
 
     @Bean
     public OpenApiCustomizer artistReadSecurity() {
-        return api -> List.of("/api/v1/artists", "/api/v1/artists/{artistId}").forEach(path -> {
+        return api -> List.of("/api/v1/artists", "/api/v1/artists/{artistId}", "/api/v1/artists/arrival-alerts").forEach(path -> {
             var item = api.getPaths().get(path);
             if (item != null) {
                 item.getGet().setSecurity(List.of(
