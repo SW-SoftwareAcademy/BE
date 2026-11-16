@@ -29,7 +29,8 @@ class NotificationPushDelivery {
     private final SessionService sessions;
     private final ObjectProvider<PushSender> senderProvider;
     private final TaskExecutor executor;
-    private final TransactionTemplate transaction;
+    private final TransactionTemplate readTransaction;
+    private final TransactionTemplate writeTransaction;
 
     NotificationPushDelivery(PushDeviceRepository devices, NotificationSettingsService settings,
                              ArtistFollowRepository follows, SessionService sessions,
@@ -41,9 +42,11 @@ class NotificationPushDelivery {
         this.sessions = sessions;
         this.senderProvider = senderProvider;
         this.executor = executor;
-        transaction = new TransactionTemplate(manager);
-        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        writeTransaction = new TransactionTemplate(manager);
+        writeTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        writeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        readTransaction = new TransactionTemplate(manager, writeTransaction);
+        readTransaction.setReadOnly(true);
     }
 
     @TransactionalEventListener
@@ -62,14 +65,14 @@ class NotificationPushDelivery {
     private void sendToDevices(PushSender sender, PushRequested event) {
         List<Long> deviceIds;
         try {
-            deviceIds = transaction.execute(status -> devices.findRegisteredDeviceIds(event.memberId()));
+            deviceIds = readTransaction.execute(status -> devices.findRegisteredDeviceIds(event.memberId()));
         } catch (RuntimeException exception) {
             log.warn("푸시 발송 대상 조회 실패, 알림 ID {}", event.notificationId());
             return;
         }
         for (Long deviceId : deviceIds) {
             try {
-                transaction.executeWithoutResult(status -> sendToDevice(sender, event, deviceId));
+                sendToDevice(sender, event, deviceId);
             } catch (RuntimeException exception) {
                 log.warn("푸시 발송 처리 실패, 알림 ID {}, 기기 행 ID {}", event.notificationId(), deviceId);
             }
@@ -77,19 +80,21 @@ class NotificationPushDelivery {
     }
 
     private void sendToDevice(PushSender sender, PushRequested event, Long deviceId) {
-        // Match the current owner again under a row lock before using its token.
-        devices.lockRegisteredDevice(deviceId, event.memberId()).ifPresent(device -> {
-            if (!sessions.isActive(device.getSessionId(), event.memberId(), MemberRole.USER.name())
-                    || !allowsPush(event)) {
-                return;
-            }
-            switch (sender.send(device.getPushToken(), event.message())) {
-                case SENT -> { }
-                case UNREGISTERED -> devices.delete(device);
-                case FAILED -> log.warn("FCM이 발송을 완료하지 못했습니다. 알림 ID {}, 기기 행 ID {}",
-                        event.notificationId(), deviceId);
-            }
-        });
+        var registration = readTransaction.execute(status -> devices.findRegisteredDevice(deviceId, event.memberId())
+                .filter(device -> sessions.isActive(device.getSessionId(), event.memberId(), MemberRole.USER.name())
+                        && allowsPush(event)));
+        if (registration.isEmpty()) {
+            return;
+        }
+        var device = registration.get();
+        switch (sender.send(device.getPushToken(), event.message())) {
+            case SENT -> { }
+            case UNREGISTERED -> writeTransaction.executeWithoutResult(status ->
+                    devices.deleteIfRegistrationMatches(deviceId, event.memberId(), device.getSessionId(),
+                            device.getTokenKey()));
+            case FAILED -> log.warn("FCM이 발송을 완료하지 못했습니다. 알림 ID {}, 기기 행 ID {}",
+                    event.notificationId(), deviceId);
+        }
     }
 
     private boolean allowsPush(PushRequested event) {

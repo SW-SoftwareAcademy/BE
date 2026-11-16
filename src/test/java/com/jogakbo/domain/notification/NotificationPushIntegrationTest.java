@@ -16,6 +16,8 @@ import com.jogakbo.domain.notification.service.NotificationPublisher.Text;
 import com.jogakbo.domain.notification.service.PushSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -28,11 +30,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.jogakbo.domain.notification.entity.Notification.TargetType.PROJECT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,9 +80,9 @@ class NotificationPushIntegrationTest {
     @MockitoBean(name = "notificationPushExecutor") TaskExecutor executor;
 
     @BeforeEach
-    void runQueuedPushesInline() {
+    void runQueuedPushesOnAWorker() {
         doAnswer(invocation -> {
-            invocation.<Runnable>getArgument(0).run();
+            CompletableFuture.runAsync(invocation.getArgument(0, Runnable.class)).join();
             return null;
         }).when(executor).execute(any(Runnable.class));
     }
@@ -112,6 +117,44 @@ class NotificationPushIntegrationTest {
         assertThat(tokenCount("valid")).isEqualTo(1);
         assertThat(tokenCount("retry")).isEqualTo(1);
         assertThat(tokenCount("other")).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "registration with a changed {0} is kept")
+    @ValueSource(strings = {"token", "session"})
+    void preservesARegistrationChangedWhileSending(String changedField) throws Exception {
+        Member fan = saveFan("ko");
+        String access = bearer(fan);
+        boolean rotatesToken = "token".equals(changedField);
+        String newAccess = rotatesToken ? access : bearer(fan);
+        String device = "device-changing-" + changedField;
+        String token = "push-changing-" + changedField;
+        String newToken = rotatesToken ? "push-rotated-token" : token;
+        register(access, device, token);
+        Long registeredId = jdbc.queryForObject("SELECT id FROM push_devices WHERE push_token = ?", Long.class, token);
+        String originalSession = jdbc.queryForObject(
+                "SELECT session_id FROM push_devices WHERE id = ?", String.class, registeredId);
+        AtomicReference<Boolean> transactionAtSend = new AtomicReference<>();
+        when(sender.send(eq(token), any())).thenAnswer(invocation -> {
+            boolean active = TransactionSynchronizationManager.isActualTransactionActive();
+            transactionAtSend.set(active);
+            if (!active) {
+                register(newAccess, device, newToken);
+            }
+            return PushSender.Result.UNREGISTERED;
+        });
+
+        publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
+
+        assertThat(transactionAtSend).hasValue(false);
+        assertThat(jdbc.queryForObject("SELECT push_token FROM push_devices WHERE id = ?", String.class, registeredId))
+                .isEqualTo(newToken);
+        String currentSession = jdbc.queryForObject(
+                "SELECT session_id FROM push_devices WHERE id = ?", String.class, registeredId);
+        if (rotatesToken) {
+            assertThat(currentSession).isEqualTo(originalSession);
+        } else {
+            assertThat(currentSession).isNotEqualTo(originalSession);
+        }
     }
 
     @Test
@@ -176,10 +219,14 @@ class NotificationPushIntegrationTest {
     }
 
     private void register(String access, String name) throws Exception {
+        register(access, "device-" + name, "push-" + name);
+    }
+
+    private void register(String access, String device, String token) throws Exception {
         mvc.perform(put(INBOX + "/devices").header("Authorization", access).contentType("application/json")
                         .content("""
-                                {"deviceId":"device-%s","platform":"ANDROID","pushToken":"push-%s"}
-                                """.formatted(name, name)))
+                                {"deviceId":"%s","platform":"ANDROID","pushToken":"%s"}
+                                """.formatted(device, token)))
                 .andExpect(status().isOk());
     }
 

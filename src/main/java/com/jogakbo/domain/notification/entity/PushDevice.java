@@ -70,14 +70,6 @@ public class PushDevice extends BaseTimeEntity {
         this.tokenKey = tokenKey;
     }
 
-    public String getPushToken() {
-        return pushToken;
-    }
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
     public boolean matchesDevice(byte[] deviceId) {
         return Arrays.equals(this.deviceId, deviceId);
     }

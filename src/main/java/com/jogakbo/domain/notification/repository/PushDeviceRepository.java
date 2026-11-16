@@ -26,7 +26,24 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
     @Query("select d.id from PushDevice d where d.member.id = :memberId and d.sessionId is not null")
     List<Long> findRegisteredDeviceIds(Long memberId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from PushDevice d where d.id = :deviceId and d.member.id = :memberId and d.sessionId is not null")
-    Optional<PushDevice> lockRegisteredDevice(Long deviceId, Long memberId);
+    @Query("""
+            select d.sessionId as sessionId, d.pushToken as pushToken, d.tokenKey as tokenKey
+            from PushDevice d where d.id = :deviceId and d.member.id = :memberId and d.sessionId is not null
+            """)
+    Optional<DeliveryRegistration> findRegisteredDevice(Long deviceId, Long memberId);
+
+    @Modifying
+    @Query("""
+            delete from PushDevice d where d.id = :deviceId and d.member.id = :memberId
+            and d.sessionId = :sessionId and d.tokenKey = :tokenKey
+            """)
+    void deleteIfRegistrationMatches(Long deviceId, Long memberId, String sessionId, byte[] tokenKey);
+
+    interface DeliveryRegistration {
+        String getSessionId();
+
+        String getPushToken();
+
+        byte[] getTokenKey();
+    }
 }
