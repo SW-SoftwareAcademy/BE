@@ -23,8 +23,7 @@ public record ArtistProfileResponse(
         Artist.Channels channels
 ) {
     public static ArtistProfileResponse from(Artist artist, Optional<ArtistFollow> follow) {
-        FollowNotification notification = follow.map(value ->
-                new FollowNotification(value.isNotifyNewProject(), value.isNotifyProductionUpdate())).orElse(null);
+        FollowNotification notification = follow.map(FollowNotification::from).orElse(null);
         return new ArtistProfileResponse(artist.getId(), artist.getArtistName(), artist.getRomanizedName(),
                 artist.isVerified(), artist.getCoverImageUrl(), artist.getProfileImageUrl(),
                 artist.getFollowerCount(), follow.isPresent(), notification,
@@ -32,6 +31,4 @@ public record ArtistProfileResponse(
                 Objects.requireNonNullElse(artist.getCharacters(), List.of()),
                 Objects.requireNonNullElseGet(artist.getChannels(), () -> new Artist.Channels(null, null)));
     }
-
-    public record FollowNotification(boolean newProject, boolean productionUpdate) {}
 }

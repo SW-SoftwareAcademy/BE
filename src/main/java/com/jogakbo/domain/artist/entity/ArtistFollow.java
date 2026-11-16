@@ -44,4 +44,13 @@ public class ArtistFollow {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    public static ArtistFollow create(Long memberId, Long artistId) {
+        ArtistFollow follow = new ArtistFollow();
+        follow.memberId = memberId;
+        follow.artistId = artistId;
+        follow.notifyNewProject = true;
+        follow.notifyProductionUpdate = true;
+        return follow;
+    }
 }

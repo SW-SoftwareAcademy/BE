@@ -1,8 +1,11 @@
 package com.jogakbo.domain.artist.controller;
 
 import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
+import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistListItem;
 import com.jogakbo.domain.artist.dto.response.ArtistProfileResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
+import com.jogakbo.domain.artist.service.ArtistFollowService;
 import com.jogakbo.domain.artist.service.ArtistQueryService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageResponse;
@@ -14,8 +17,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/artists")
 public class ArtistController {
     private final ArtistQueryService artists;
+    private final ArtistFollowService follows;
 
     @Operation(summary = "작가 목록 조회", description = """
             활동명이나 로마자 표기로 검색할 수 있습니다. 로그인하면 내 팔로우 여부가 표시됩니다.
@@ -68,6 +74,39 @@ public class ArtistController {
             @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(artists.getProfile(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가 팔로우", description = """
+            로그인한 팬이 작가를 팔로우합니다. 처음에는 두 알림 설정을 모두 켭니다.
+            같은 요청을 다시 보내면 현재 팔로워 수와 기존 알림 설정을 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "팔로우 상태와 알림 설정 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @PutMapping("/{artistId}/follow")
+    public BaseResponse<ArtistFollowResponse> follow(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId) {
+        return BaseResponse.success(follows.follow(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가 언팔로우", description = """
+            팔로우 관계와 작가별 알림 설정을 삭제합니다. 팔로우 관계가 없어도 성공합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "언팔로우 상태 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @DeleteMapping("/{artistId}/follow")
+    public BaseResponse<ArtistUnfollowResponse> unfollow(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId) {
+        return BaseResponse.success(follows.unfollow(memberId, parseArtistId(artistId)));
     }
 
     private long parseArtistId(String artistId) {

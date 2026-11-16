@@ -11,4 +11,8 @@ public interface ArtistFollowRepository extends Repository<ArtistFollow, Long> {
     List<ArtistFollow> findAllByMemberIdAndArtistIdIn(Long memberId, Collection<Long> artistIds);
 
     Optional<ArtistFollow> findByMemberIdAndArtistId(Long memberId, Long artistId);
+
+    ArtistFollow save(ArtistFollow follow);
+
+    void delete(ArtistFollow follow);
 }

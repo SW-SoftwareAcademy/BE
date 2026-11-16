@@ -72,6 +72,14 @@ public class Artist extends BaseTimeEntity {
     @ColumnDefault("0")
     private int followerCount;
 
+    public void incrementFollowerCount() {
+        followerCount++;
+    }
+
+    public void decrementFollowerCount() {
+        followerCount = Math.max(0, followerCount - 1);
+    }
+
     public record CharacterProfile(String name, String description) {}
 
     public record Channels(Channel discord, Channel kakaoOpenChat) {}
