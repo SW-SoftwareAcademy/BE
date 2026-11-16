@@ -5,9 +5,12 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+
+import java.util.List;
 
 @Configuration
 @Profile("dev")
@@ -29,5 +32,17 @@ public class SwaggerConfig {
                         .version("v1"))
                 .addSecurityItem(new SecurityRequirement().addList(SECURITY_SCHEME_NAME))
                 .components(new Components().addSecuritySchemes(SECURITY_SCHEME_NAME, securityScheme));
+    }
+
+    @Bean
+    public OpenApiCustomizer artistReadSecurity() {
+        return api -> List.of("/api/v1/artists", "/api/v1/artists/{artistId}", "/api/v1/artists/arrival-alerts").forEach(path -> {
+            var item = api.getPaths().get(path);
+            if (item != null) {
+                item.getGet().setSecurity(List.of(
+                        new SecurityRequirement(),
+                        new SecurityRequirement().addList(SECURITY_SCHEME_NAME)));
+            }
+        });
     }
 }

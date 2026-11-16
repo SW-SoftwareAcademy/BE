@@ -1,0 +1,25 @@
+package com.jogakbo.domain.artist.dto.response;
+
+import com.jogakbo.domain.artist.entity.Artist;
+
+import java.util.List;
+import java.util.Objects;
+
+public record ArtistListItem(
+        Long artistId,
+        String name,
+        String romanizedName,
+        boolean verified,
+        String introduction,
+        String profileImageUrl,
+        int followerCount,
+        int activeProjectCount,
+        List<String> previewImageUrls,
+        boolean following
+) {
+    public static ArtistListItem from(Artist artist, boolean following) {
+        return new ArtistListItem(artist.getId(), artist.getArtistName(), artist.getRomanizedName(),
+                artist.isVerified(), Objects.requireNonNullElse(artist.getIntroduction(), ""),
+                artist.getProfileImageUrl(), artist.getFollowerCount(), 0, List.of(), following);
+    }
+}

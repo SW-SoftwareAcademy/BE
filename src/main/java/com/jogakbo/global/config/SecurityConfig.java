@@ -60,6 +60,8 @@ public class SecurityConfig {
                     ).permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists",
+                            "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/arrival-alerts").permitAll();
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
