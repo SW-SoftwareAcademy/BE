@@ -27,6 +27,8 @@ public interface ProjectRepository extends Repository<Project, Long> {
     @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);
 
+    boolean existsByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Project p where p.id = :id and p.status in :statuses")
     Optional<Project> findLockedByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);

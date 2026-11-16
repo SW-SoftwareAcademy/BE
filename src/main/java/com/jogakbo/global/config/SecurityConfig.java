@@ -64,7 +64,8 @@ public class SecurityConfig {
                             "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/arrival-alerts").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/projects",
                             "/api/v1/projects/{projectId:[0-9]+}",
-                            "/api/v1/projects/{projectId:[0-9]+}/inquiries").permitAll();
+                            "/api/v1/projects/{projectId:[0-9]+}/inquiries",
+                            "/api/v1/projects/{projectId:[0-9]+}/updates").permitAll();
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
