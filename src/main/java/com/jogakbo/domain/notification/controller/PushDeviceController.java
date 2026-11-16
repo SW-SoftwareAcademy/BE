@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.annotation.CurrentSecurityContext;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,8 +34,9 @@ public class PushDeviceController {
     @PutMapping
     public BaseResponse<Void> register(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(hidden = true) @CurrentSecurityContext(expression = "authentication.details") String sessionId,
             @Valid @RequestBody PushDeviceRequest request) {
-        devices.register(memberId, request);
+        devices.register(memberId, sessionId, request);
         return BaseResponse.success(null);
     }
 }

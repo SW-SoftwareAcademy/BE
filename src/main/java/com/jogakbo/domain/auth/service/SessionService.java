@@ -3,6 +3,7 @@ package com.jogakbo.domain.auth.service;
 import com.jogakbo.domain.auth.dto.response.SessionResponse;
 import com.jogakbo.domain.auth.entity.AuthSession;
 import com.jogakbo.domain.auth.entity.RefreshToken;
+import com.jogakbo.domain.auth.event.AuthSessionRevoked;
 import com.jogakbo.domain.auth.exception.AuthErrorCode;
 import com.jogakbo.domain.auth.repository.AuthSessionRepository;
 import com.jogakbo.domain.auth.repository.RefreshTokenRepository;
@@ -12,6 +13,7 @@ import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.security.jwt.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -24,6 +26,7 @@ public class SessionService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final MemberRepository memberRepository;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public SessionResponse create(Member member) {
@@ -45,7 +48,7 @@ public class SessionService {
         AuthSession session = sessionRepository.findLockedById(token.getSessionId()).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
         if (token.getConsumedAt() != null) {
-            session.revoke(now);
+            revoke(session, now);
             throw new CustomException(AuthErrorCode.REUSED_REFRESH_TOKEN);
         }
         if (session.getRevokedAt() != null || !token.getExpiresAt().isAfter(now)) {
@@ -61,14 +64,19 @@ public class SessionService {
         refreshTokenRepository.findById(SecretTokens.hash(rawToken)).ifPresent(token -> {
             memberRepository.findLockedById(token.getMemberId()).ifPresent(member ->
                     sessionRepository.findLockedById(token.getSessionId())
-                            .ifPresent(session -> session.revoke(LocalDateTime.now())));
+                            .ifPresent(session -> revoke(session, LocalDateTime.now())));
         });
     }
 
     @Transactional
     public void revokeAll(Member member) {
         sessionRepository.findAllByMemberIdAndRevokedAtIsNull(member.getId())
-                .forEach(session -> session.revoke(LocalDateTime.now()));
+                .forEach(session -> revoke(session, LocalDateTime.now()));
+    }
+
+    private void revoke(AuthSession session, LocalDateTime now) {
+        session.revoke(now);
+        events.publishEvent(new AuthSessionRevoked(session.getId()));
     }
 
     @Transactional(readOnly = true)

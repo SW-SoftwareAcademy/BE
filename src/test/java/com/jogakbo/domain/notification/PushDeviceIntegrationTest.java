@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -125,6 +126,36 @@ class PushDeviceIntegrationTest {
         assertThat(count()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT member_id FROM push_devices", Long.class))
                 .isIn(first.getId(), second.getId());
+    }
+
+    @Test
+    void logoutClearsOnlyTheSessionThatStillOwnsTheRegisteredDevice() throws Exception {
+        Member fan = saveMember(MemberType.FAN);
+        var original = sessions.create(fan);
+        var replacement = sessions.create(fan);
+        var secondDevice = sessions.create(fan);
+        mvc.perform(request("Bearer " + original.accessToken(), "shared-device", "IOS", "test-shared-token"))
+                .andExpect(status().isOk());
+        mvc.perform(request("Bearer " + replacement.accessToken(), "shared-device", "IOS", "test-shared-token"))
+                .andExpect(status().isOk());
+        mvc.perform(request("Bearer " + secondDevice.accessToken(), "second-device", "WEB", "test-second-token"))
+                .andExpect(status().isOk());
+
+        logout(original.refreshToken());
+        assertThat(count()).isEqualTo(2);
+        logout(replacement.refreshToken());
+        assertThat(count()).isEqualTo(1);
+        assertThat(ownerOf("second-device")).isEqualTo(fan.getId());
+        mvc.perform(request("Bearer " + replacement.accessToken(), "shared-device", "IOS", "test-shared-token"))
+                .andExpect(status().isUnauthorized());
+        logout(secondDevice.refreshToken());
+        assertThat(count()).isZero();
+    }
+
+    private void logout(String refreshToken) throws Exception {
+        mvc.perform(post("/api/v1/auth/logout").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("refreshToken", refreshToken))))
+                .andExpect(status().isOk());
     }
 
     @Test
