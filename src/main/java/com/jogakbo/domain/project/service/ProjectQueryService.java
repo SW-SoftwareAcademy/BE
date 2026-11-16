@@ -15,6 +15,7 @@ import com.jogakbo.domain.project.entity.ProjectLike;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
+import com.jogakbo.domain.project.repository.ProjectInquiryRepository;
 import com.jogakbo.domain.project.repository.ProjectLikeRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.global.common.PageResponse;
@@ -40,6 +41,7 @@ public class ProjectQueryService {
     private final MemberRepository members;
     private final ArtistFollowRepository artistFollows;
     private final ProjectLikeRepository likes;
+    private final ProjectInquiryRepository inquiries;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         String countryCode = request.countryCode();
@@ -103,7 +105,7 @@ public class ProjectQueryService {
         return new ProjectDetailResponse(projectId, project.getTitle(), project.getStatus(), artistSummary,
                 project.getImageUrls(), project.getUnitPrice(), project.getPriceTiers(), recruitment, schedule, shipping,
                 goodsInfo, project.getMaxQuantityPerPerson(), project.getKStory(), project.getLikeCount(),
-                liked, null, payment, null, null, failure);
+                liked, inquiries.countByProjectId(projectId), payment, null, null, failure);
     }
 
     private Optional<Member> fan(Long memberId) {

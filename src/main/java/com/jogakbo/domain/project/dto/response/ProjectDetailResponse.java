@@ -24,8 +24,7 @@ public record ProjectDetailResponse(
         String kStory,
         Integer likeCount,
         Boolean liked,
-        @Schema(description = "공동제작 문의 연동 전에는 null을 반환합니다.")
-        Integer inquiryCount,
+        Long inquiryCount,
         PaymentProgress paymentProgress,
         @Schema(description = "대기 탑승 연동 전에는 null을 반환합니다.")
         Integer waitingCount,
