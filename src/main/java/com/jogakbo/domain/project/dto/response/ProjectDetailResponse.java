@@ -23,7 +23,6 @@ public record ProjectDetailResponse(
         Integer maxQuantityPerPerson,
         String kStory,
         Integer likeCount,
-        @Schema(description = "좋아요 연동 전에는 false를 반환합니다.")
         Boolean liked,
         @Schema(description = "공동제작 문의 연동 전에는 null을 반환합니다.")
         Integer inquiryCount,

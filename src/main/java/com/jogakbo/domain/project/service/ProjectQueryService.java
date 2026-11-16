@@ -11,9 +11,11 @@ import com.jogakbo.domain.project.dto.response.ProjectDetailResponse;
 import com.jogakbo.domain.project.dto.response.ProjectListItem;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
+import com.jogakbo.domain.project.entity.ProjectLike;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
+import com.jogakbo.domain.project.repository.ProjectLikeRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
@@ -37,6 +39,7 @@ public class ProjectQueryService {
     private final ProjectCountryRepository projectCountries;
     private final MemberRepository members;
     private final ArtistFollowRepository artistFollows;
+    private final ProjectLikeRepository likes;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         String countryCode = request.countryCode();
@@ -95,10 +98,12 @@ public class ProjectQueryService {
                 && artistFollows.findByMemberIdAndArtistId(viewer.get().getId(), artist.getId()).isPresent();
         var artistSummary = new ProjectDetailResponse.ArtistSummary(artist.getId(), artist.getArtistName(),
                 artist.isVerified(), artist.getProfileImageUrl(), following);
+        boolean liked = viewer.isPresent() && likes.existsByMemberIdAndTargetTypeAndTargetId(
+                viewer.get().getId(), ProjectLike.TARGET_TYPE, projectId);
         return new ProjectDetailResponse(projectId, project.getTitle(), project.getStatus(), artistSummary,
                 project.getImageUrls(), project.getUnitPrice(), project.getPriceTiers(), recruitment, schedule, shipping,
                 goodsInfo, project.getMaxQuantityPerPerson(), project.getKStory(), project.getLikeCount(),
-                false, null, payment, null, null, failure);
+                liked, null, payment, null, null, failure);
     }
 
     private Optional<Member> fan(Long memberId) {

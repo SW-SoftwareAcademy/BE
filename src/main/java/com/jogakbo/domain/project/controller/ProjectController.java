@@ -2,7 +2,9 @@ package com.jogakbo.domain.project.controller;
 
 import com.jogakbo.domain.project.dto.request.ProjectListRequest;
 import com.jogakbo.domain.project.dto.response.ProjectDetailResponse;
+import com.jogakbo.domain.project.dto.response.ProjectLikeResponse;
 import com.jogakbo.domain.project.dto.response.ProjectListItem;
+import com.jogakbo.domain.project.service.ProjectLikeService;
 import com.jogakbo.domain.project.service.ProjectQueryService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageResponse;
@@ -14,8 +16,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/projects")
 public class ProjectController {
     private final ProjectQueryService projects;
+    private final ProjectLikeService likes;
 
     @Operation(summary = "공동제작 목록 조회", description = """
             공개 공동제작을 모집 마감순으로 조회합니다.
@@ -51,8 +56,8 @@ public class ProjectController {
 
     @Operation(summary = "공동제작 상세 조회", description = """
             모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
-            로그인하면 내 나라 배송 가능 여부와 작가 팔로우 여부가 표시됩니다.
-            내 탑승, 좋아요, 문의, 결제·환불 집계는 관련 도메인 연동 후 제공됩니다.
+            로그인하면 내 나라 배송 가능 여부와 본인의 작가 팔로우·공동제작 좋아요 여부가 표시됩니다.
+            내 탑승, 문의, 결제·환불 집계는 관련 도메인 연동 후 제공됩니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")
@@ -63,6 +68,30 @@ public class ProjectController {
             @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
             @PathVariable String projectId) {
         return BaseResponse.success(projects.detail(memberId, parseId(projectId)));
+    }
+
+    @Operation(summary = "공동제작 좋아요", description = "로그인한 팬의 좋아요를 저장합니다. 이미 저장되어 있으면 현재 상태를 반환합니다.")
+    @ApiResponse(responseCode = "200", description = "좋아요 상태 반환")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "404", description = "공동제작을 찾을 수 없음")
+    @PutMapping("/{projectId}/like")
+    public BaseResponse<ProjectLikeResponse> like(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @PathVariable String projectId) {
+        return BaseResponse.success(likes.changeLike(memberId, parseId(projectId), true));
+    }
+
+    @Operation(summary = "공동제작 좋아요 취소", description = "본인의 좋아요를 취소합니다. 좋아요가 없는 경우에도 성공합니다.")
+    @ApiResponse(responseCode = "200", description = "좋아요 상태 반환")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "404", description = "공동제작을 찾을 수 없음")
+    @DeleteMapping("/{projectId}/like")
+    public BaseResponse<ProjectLikeResponse> unlike(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @PathVariable String projectId) {
+        return BaseResponse.success(likes.changeLike(memberId, parseId(projectId), false));
     }
 
     private long parseId(String projectId) {

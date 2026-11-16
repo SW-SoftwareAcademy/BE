@@ -212,6 +212,7 @@ class ProjectQueryIntegrationTest {
 
     @BeforeEach
     void clearProjects() {
+        jdbc.update("DELETE FROM likes WHERE target_type = 'PROJECT'");
         jdbc.update("DELETE FROM project_countries");
         jdbc.update("DELETE FROM projects");
     }

@@ -87,6 +87,16 @@ public class Project extends BaseTimeEntity {
     @Column(length = 30)
     private String failureReason;
 
+    public void incrementLikeCount() {
+        likeCount++;
+    }
+
+    public void decrementLikeCount() {
+        if (likeCount > 0) {
+            likeCount--;
+        }
+    }
+
     public List<String> getImageUrls() {
         return Objects.requireNonNullElse(imageUrls, List.of());
     }
