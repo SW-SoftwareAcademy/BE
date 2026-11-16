@@ -38,6 +38,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation "com.google.api-client:google-api-client:${googleApiClientVersion}"
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.54.0'
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
 
