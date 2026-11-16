@@ -1,0 +1,79 @@
+package com.jogakbo.domain.project.controller;
+
+import com.jogakbo.domain.project.dto.request.ProjectListRequest;
+import com.jogakbo.domain.project.dto.response.ProjectDetailResponse;
+import com.jogakbo.domain.project.dto.response.ProjectListItem;
+import com.jogakbo.domain.project.service.ProjectQueryService;
+import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.global.common.PageResponse;
+import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "Project", description = "공동제작")
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/projects")
+public class ProjectController {
+    private final ProjectQueryService projects;
+
+    @Operation(summary = "공동제작 목록 조회", description = """
+            공개 공동제작을 모집 마감순으로 조회합니다.
+            명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
+            비로그인 상태로 나라를 생략하면 전체 나라를 조회합니다. 지원 국가 확정 전에는 JP, US, PH를 받습니다.
+            결제 인원 집계는 결제 도메인 연동 후 제공됩니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 검색 조건")
+    @GetMapping
+    public BaseResponse<PageResponse<ProjectListItem>> list(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(allowableValues = {"RECRUITING", "PAYMENT", "PRODUCTION", "SHIPPED"}))
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "DEADLINE") String sort,
+            @Parameter(example = "JP") @RequestParam(required = false) String countryCode,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(projects.list(memberId, ProjectListRequest.parse(status, sort, countryCode, page, size)));
+    }
+
+    @Operation(summary = "공동제작 상세 조회", description = """
+            모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
+            로그인하면 내 나라 배송 가능 여부와 작가 팔로우 여부가 표시됩니다.
+            내 탑승, 좋아요, 문의, 결제·환불 집계는 관련 도메인 연동 후 제공됩니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")
+    @ApiResponse(responseCode = "404", description = "공동제작을 찾을 수 없음")
+    @GetMapping("/{projectId}")
+    public BaseResponse<ProjectDetailResponse> detail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @PathVariable String projectId) {
+        return BaseResponse.success(projects.detail(memberId, parseId(projectId)));
+    }
+
+    private long parseId(String projectId) {
+        try {
+            long id = Long.parseLong(projectId);
+            if (id > 0) {
+                return id;
+            }
+        } catch (NumberFormatException ignored) {
+            // 양의 정수가 아닌 경로 값은 같은 응답으로 처리합니다.
+        }
+        throw new InvalidInputException("projectId: 양의 정수를 입력해 주세요.");
+    }
+}

@@ -1,10 +1,10 @@
-package com.jogakbo.domain.artist.dto.request;
+package com.jogakbo.global.common;
 
 import com.jogakbo.global.exception.InvalidInputException;
 import org.springframework.data.domain.PageRequest;
 
-public final class ArtistPageRequest {
-    private ArtistPageRequest() {}
+public final class PageQuery {
+    private PageQuery() {}
 
     public static PageRequest parse(String page, String size) {
         int pageNumber = parseNumber("page", page, 0, Integer.MAX_VALUE);
