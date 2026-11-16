@@ -16,7 +16,10 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Check;
+import org.hibernate.annotations.DialectOverride;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
@@ -28,8 +31,15 @@ import java.util.Objects;
 @Getter
 @Entity
 @Table(name = "projects")
+@Check(name = "ck_projects_price_tiers_nonempty", constraints =
+        Project.PRICE_TIERS_OPTIONAL + " OR (price_tiers IS JSON ARRAY AND price_tiers <> JSON '[]')")
+@DialectOverride.Check(dialect = MySQLDialect.class, override = @Check(name = "ck_projects_price_tiers_nonempty",
+        constraints = Project.PRICE_TIERS_OPTIONAL + " OR (JSON_TYPE(price_tiers) = 'ARRAY' AND JSON_LENGTH(price_tiers) > 0)"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Project extends BaseTimeEntity {
+    static final String PRICE_TIERS_OPTIONAL =
+            "status NOT IN ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

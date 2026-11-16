@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -22,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +75,27 @@ class ProjectQueryIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].achievementRate").value(137))
                 .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500))
                 .andExpect(jsonPath("$.data.content[0].fundedAmount").value(430500));
+    }
+
+    @Test
+    void rejectsEmptyPriceTiersForProjectsThatExposePricing() throws Exception {
+        long artist = saveArtist();
+        long project = saveProject(artist, "price tiers", "RECRUITING", 12, END);
+        String updatePriceTiers = "UPDATE projects SET price_tiers = %s WHERE id = ?".formatted(jsonParameter());
+
+        for (String invalidTiers : List.of("[]", "null")) {
+            assertThatExceptionOfType(DataAccessException.class)
+                    .isThrownBy(() -> jdbc.update(updatePriceTiers, invalidTiers, project))
+                    .satisfies(error -> assertThat(error.getMostSpecificCause().getMessage())
+                            .containsIgnoringCase("ck_projects_price_tiers_nonempty"));
+        }
+
+        mvc.perform(get(PROJECTS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500));
+        mvc.perform(get(PROJECTS + "/{id}", project))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recruitment.goalAmount").value(900000));
     }
 
     @Test
