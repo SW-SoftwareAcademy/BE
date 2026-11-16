@@ -1,6 +1,8 @@
 package com.jogakbo.domain.artist.controller;
 
+import com.jogakbo.domain.artist.dto.request.ArtistFollowNotificationRequest;
 import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
+import com.jogakbo.domain.artist.dto.response.ArtistFollowNotificationResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistListItem;
 import com.jogakbo.domain.artist.dto.response.ArtistProfileResponse;
@@ -19,8 +21,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -107,6 +111,23 @@ public class ArtistController {
             @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(follows.unfollow(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가별 알림 설정", description = "팔로우한 작가의 두 알림 중 요청으로 받은 값만 저장합니다.")
+    @ApiResponse(responseCode = "200", description = "저장된 알림 설정 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 값")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "팔로우 관계가 없음")
+    @PatchMapping("/{artistId}/follow/notifications")
+    public BaseResponse<ArtistFollowNotificationResponse> updateFollowNotifications(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId,
+            @RequestBody ArtistFollowNotificationRequest request) {
+        return BaseResponse.success(follows.updateNotifications(memberId, parseArtistId(artistId),
+                request.newProjectValue(), request.productionUpdateValue()));
     }
 
     private long parseArtistId(String artistId) {

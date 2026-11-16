@@ -45,6 +45,15 @@ public class ArtistFollow {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public void updateNotifications(Boolean newProject, Boolean productionUpdate) {
+        if (newProject != null) {
+            notifyNewProject = newProject;
+        }
+        if (productionUpdate != null) {
+            notifyProductionUpdate = productionUpdate;
+        }
+    }
+
     public static ArtistFollow create(Long memberId, Long artistId) {
         ArtistFollow follow = new ArtistFollow();
         follow.memberId = memberId;

@@ -1,5 +1,6 @@
 package com.jogakbo.domain.artist.service;
 
+import com.jogakbo.domain.artist.dto.response.ArtistFollowNotificationResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
 import com.jogakbo.domain.artist.dto.response.FollowNotification;
@@ -48,6 +49,17 @@ public class ArtistFollowService {
             artist.decrementFollowerCount();
         });
         return new ArtistUnfollowResponse(artistId, false, artist.getFollowerCount());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ArtistFollowNotificationResponse updateNotifications(Long memberId, long artistId,
+                                                                Boolean newProject, Boolean productionUpdate) {
+        memberAccess.findFan(memberId);
+        lockArtist(artistId);
+        ArtistFollow follow = follows.findByMemberIdAndArtistId(memberId, artistId)
+                .orElseThrow(() -> new CustomException(ArtistErrorCode.FOLLOW_REQUIRED));
+        follow.updateNotifications(newProject, productionUpdate);
+        return ArtistFollowNotificationResponse.from(follow);
     }
 
     @Transactional(readOnly = true)

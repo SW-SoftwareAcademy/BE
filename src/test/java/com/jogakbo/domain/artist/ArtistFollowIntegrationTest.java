@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ArtistFollowIntegrationTest {
     private static final String FOLLOW = "/api/v1/artists/{artistId}/follow";
+    private static final String NOTIFICATIONS = FOLLOW + "/notifications";
     private static final String FOLLOWINGS = "/api/v1/members/me/followings";
     private static final LocalDateTime REGISTERED_AT = LocalDateTime.of(2026, 10, 10, 12, 0);
 
@@ -230,14 +232,98 @@ class ArtistFollowIntegrationTest {
     }
 
     @Test
-    void documentsAllThreeOperationsForSwagger() throws Exception {
+    void documentsFollowAndNotificationOperationsForSwagger() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.security[0]['Bearer Authentication']").isArray())
                 .andExpect(jsonPath("$.paths['" + FOLLOW + "'].put.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['" + FOLLOW + "'].put.requestBody").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.paths['" + FOLLOW + "'].delete.responses['200']").exists())
-                .andExpect(jsonPath("$.paths['" + FOLLOWINGS + "'].get.responses['200']").exists());
+                .andExpect(jsonPath("$.paths['" + FOLLOWINGS + "'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['" + NOTIFICATIONS + "'].patch.responses['409']").exists())
+                .andExpect(jsonPath("$.components.schemas.ArtistFollowNotificationRequest.properties.newProject.type")
+                        .value("boolean"));
+    }
+
+    @Test
+    void updatesOnlySuppliedNotificationsAndReflectsThemInTheFollowingsList() throws Exception {
+        long artist = saveArtist("알림 설정", ArtistStatus.APPROVED, 0);
+        String fan = bearer(saveMember(MemberType.FAN, null));
+        mvc.perform(put(FOLLOW, artist).header("Authorization", fan)).andExpect(status().isOk());
+
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", fan).contentType("application/json")
+                        .content("{\"newProject\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.artistId").value(artist))
+                .andExpect(jsonPath("$.data.newProject").value(false))
+                .andExpect(jsonPath("$.data.productionUpdate").value(true));
+        mvc.perform(put(FOLLOW, artist).header("Authorization", fan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followNotification.newProject").value(false))
+                .andExpect(jsonPath("$.data.followNotification.productionUpdate").value(true));
+
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", fan).contentType("application/json")
+                        .content("{\"productionUpdate\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.newProject").value(false))
+                .andExpect(jsonPath("$.data.productionUpdate").value(false));
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", fan).contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.newProject").value(false))
+                .andExpect(jsonPath("$.data.productionUpdate").value(false));
+        mvc.perform(get(FOLLOWINGS).header("Authorization", fan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].notificationEnabled").value(false));
+        assertThat(cachedCount(artist)).isEqualTo(1);
+    }
+
+    @Test
+    void appliesConcurrentPartialUpdatesWithoutLosingEitherValue() throws Exception {
+        long artist = saveArtist("동시 알림 설정", ArtistStatus.APPROVED, 0);
+        String fan = bearer(saveMember(MemberType.FAN, null));
+        mvc.perform(put(FOLLOW, artist).header("Authorization", fan)).andExpect(status().isOk());
+
+        runConcurrently(List.of(
+                patch(NOTIFICATIONS, artist).header("Authorization", fan).contentType("application/json")
+                        .content("{\"newProject\":false}"),
+                patch(NOTIFICATIONS, artist).header("Authorization", fan).contentType("application/json")
+                        .content("{\"productionUpdate\":false}")));
+        mvc.perform(put(FOLLOW, artist).header("Authorization", fan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followNotification.newProject").value(false))
+                .andExpect(jsonPath("$.data.followNotification.productionUpdate").value(false));
+    }
+
+    @Test
+    void rejectsInvalidNotificationValuesAndChangesOnlyTheFansOwnFollow() throws Exception {
+        long artist = saveArtist("설정 권한", ArtistStatus.APPROVED, 0);
+        long hiddenArtist = saveArtist("알림 비공개", ArtistStatus.PENDING, 0);
+        String follower = bearer(saveMember(MemberType.FAN, null));
+        String otherFan = bearer(saveMember(MemberType.FAN, null));
+        String artistAccount = bearer(saveMember(MemberType.ARTIST, ArtistStatus.APPROVED));
+        String body = "{\"newProject\":false,\"productionUpdate\":false}";
+        mvc.perform(put(FOLLOW, artist).header("Authorization", follower)).andExpect(status().isOk());
+
+        mvc.perform(patch(NOTIFICATIONS, artist).contentType("application/json").content(body))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", artistAccount)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403"));
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", otherFan)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_01"));
+        mvc.perform(patch(NOTIFICATIONS, hiddenArtist).header("Authorization", follower)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ARTIST404_01"));
+        mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", follower)
+                        .contentType("application/json").content("{\"newProject\":\"false\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+
+        mvc.perform(put(FOLLOW, artist).header("Authorization", follower))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followNotification.newProject").value(true))
+                .andExpect(jsonPath("$.data.followNotification.productionUpdate").value(true));
     }
 
     private void runConcurrently(List<MockHttpServletRequestBuilder> requests) throws Exception {
