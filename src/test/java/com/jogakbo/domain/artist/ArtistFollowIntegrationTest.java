@@ -44,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ArtistFollowIntegrationTest {
     private static final String FOLLOW = "/api/v1/artists/{artistId}/follow";
+    private static final String FOLLOWINGS = "/api/v1/members/me/followings";
     private static final LocalDateTime REGISTERED_AT = LocalDateTime.of(2026, 10, 10, 12, 0);
 
     @Autowired MockMvc mvc;
@@ -142,12 +143,75 @@ class ArtistFollowIntegrationTest {
     }
 
     @Test
+    void pagesOnlyTheSignedInFansPublicFollowingsWithStableOrderAndNotificationState() throws Exception {
+        Member fan = saveMember(MemberType.FAN, null);
+        Member otherFan = saveMember(MemberType.FAN, null);
+        String token = bearer(fan);
+        long older = saveArtist("하나", ArtistStatus.APPROVED, 1);
+        long newer = saveArtist("두나", ArtistStatus.APPROVED, 1);
+        long hidden = saveArtist("심사 대기", ArtistStatus.PENDING, 1);
+        long other = saveArtist("다른 팬 작가", ArtistStatus.APPROVED, 1);
+        saveFollow(fan.getId(), older, false, false);
+        saveFollow(fan.getId(), newer, false, true);
+        saveFollow(fan.getId(), hidden, true, true);
+        saveFollow(otherFan.getId(), other, true, false);
+        jdbc.update("UPDATE artists SET is_verified = true, profile_image_url = ? WHERE id = ?",
+                "https://example.com/profile.png", newer);
+
+        mvc.perform(get(FOLLOWINGS).param("size", "1").param("memberId", otherFan.getId().toString())
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].artistId").value(newer))
+                .andExpect(jsonPath("$.data.content[0].name").value("두나"))
+                .andExpect(jsonPath("$.data.content[0].verified").value(true))
+                .andExpect(jsonPath("$.data.content[0].profileImageUrl").value("https://example.com/profile.png"))
+                .andExpect(jsonPath("$.data.content[0].notificationEnabled").value(true))
+                .andExpect(jsonPath("$.data.content[0].hasNewPost").value(false))
+                .andExpect(jsonPath("$.data.content[0].activeProjectCount").value(0))
+                .andExpect(jsonPath("$.data.pageInfo.page").value(0))
+                .andExpect(jsonPath("$.data.pageInfo.size").value(1))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
+                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
+
+        mvc.perform(get(FOLLOWINGS).param("page", "1").param("size", "1").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].artistId").value(older))
+                .andExpect(jsonPath("$.data.content[0].notificationEnabled").value(false));
+
+        mvc.perform(get(FOLLOWINGS).header("Authorization", bearer(otherFan)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].artistId").value(other))
+                .andExpect(jsonPath("$.data.content[0].notificationEnabled").value(true))
+                .andExpect(jsonPath("$.data.pageInfo.size").value(20))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1));
+    }
+
+    @Test
+    void returnsAnEmptyPageAndRejectsInvalidPagination() throws Exception {
+        String token = bearer(saveMember(MemberType.FAN, null));
+        mvc.perform(get(FOLLOWINGS).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(0));
+
+        for (String page : List.of("-1", "not-a-number", "2147483647")) {
+            mvc.perform(get(FOLLOWINGS).param("page", page).header("Authorization", token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("GLOBAL400"));
+        }
+        mvc.perform(get(FOLLOWINGS).param("size", "101").header("Authorization", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+    }
+
+    @Test
     void requiresAFanAndRejectsUnknownOrPrivateArtists() throws Exception {
         long hidden = saveArtist("미승인", ArtistStatus.PENDING, 0);
         String fan = bearer(saveMember(MemberType.FAN, null));
         String artistAccount = bearer(saveMember(MemberType.ARTIST, ArtistStatus.APPROVED));
         long missing = Long.MAX_VALUE;
-        for (var request : List.of(put(FOLLOW, hidden), delete(FOLLOW, hidden))) {
+        for (var request : List.of(put(FOLLOW, hidden), delete(FOLLOW, hidden), get(FOLLOWINGS))) {
             mvc.perform(request).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("AUTH401"));
             mvc.perform(request.header("Authorization", artistAccount)).andExpect(status().isForbidden())
@@ -166,13 +230,14 @@ class ArtistFollowIntegrationTest {
     }
 
     @Test
-    void documentsFollowAndUnfollowForSwagger() throws Exception {
+    void documentsAllThreeOperationsForSwagger() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.security[0]['Bearer Authentication']").isArray())
                 .andExpect(jsonPath("$.paths['" + FOLLOW + "'].put.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['" + FOLLOW + "'].put.requestBody").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.paths['" + FOLLOW + "'].delete.responses['200']").exists());
+                .andExpect(jsonPath("$.paths['" + FOLLOW + "'].delete.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['" + FOLLOWINGS + "'].get.responses['200']").exists());
     }
 
     private void runConcurrently(List<MockHttpServletRequestBuilder> requests) throws Exception {
@@ -206,6 +271,13 @@ class ArtistFollowIntegrationTest {
 
     private int cachedCount(long artist) {
         return jdbc.queryForObject("SELECT follower_count FROM artists WHERE id = ?", Integer.class, artist);
+    }
+
+    private void saveFollow(long member, long artist, boolean newProject, boolean productionUpdate) {
+        jdbc.update("""
+                INSERT INTO artist_follows (member_id, artist_id, notify_new_project, notify_production_update, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """, member, artist, newProject, productionUpdate, REGISTERED_AT);
     }
 
     private long saveArtist(String name, ArtistStatus status, int followers) {

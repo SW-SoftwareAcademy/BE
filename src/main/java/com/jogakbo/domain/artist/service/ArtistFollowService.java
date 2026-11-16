@@ -3,14 +3,17 @@ package com.jogakbo.domain.artist.service;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
 import com.jogakbo.domain.artist.dto.response.FollowNotification;
+import com.jogakbo.domain.artist.dto.response.FollowedArtistResponse;
 import com.jogakbo.domain.artist.entity.Artist;
 import com.jogakbo.domain.artist.entity.ArtistFollow;
 import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
+import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +48,12 @@ public class ArtistFollowService {
             artist.decrementFollowerCount();
         });
         return new ArtistUnfollowResponse(artistId, false, artist.getFollowerCount());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<FollowedArtistResponse> listFollowings(Long memberId, Pageable pageable) {
+        memberAccess.findFan(memberId);
+        return PageResponse.from(follows.findPublicFollowings(memberId, pageable));
     }
 
     private Artist lockArtist(long artistId) {
