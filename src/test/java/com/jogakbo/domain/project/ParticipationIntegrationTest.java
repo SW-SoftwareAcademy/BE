@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -37,6 +38,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
     private static final String RECEIPT = TICKET + "/receipt";
 
     @Autowired ObjectMapper mapper;
+    @Autowired ParticipationRepository participations;
 
     @Test
     void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
@@ -114,8 +116,8 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.data.waitingNumber").isEmpty()).andExpect(jsonPath("$.data.boardingNumber").value(2));
         mvc.perform(get(TICKET, secondWaiting).header("Authorization", secondToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("WAITING"));
-        LocalDateTime promoted = jdbc.queryForObject("SELECT seat_assigned_at FROM participations WHERE id = ?",
-                LocalDateTime.class, waiting);
+        LocalDateTime promoted = participations.findByIdAndMemberId(waiting, first.getId())
+                .orElseThrow().getPromotedAt();
         var banner = mvc.perform(get(TICKETS + "/me").header("Authorization", firstToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(waiting))
                 .andExpect(jsonPath("$.data.pendingPayment.count").value(1)).andReturn();
