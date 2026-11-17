@@ -4,6 +4,7 @@ import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.TicketCancellation;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketList;
+import com.jogakbo.domain.participation.dto.response.TicketPaymentDetails;
 import com.jogakbo.domain.participation.service.TicketLifecycleService;
 import com.jogakbo.domain.participation.service.TicketQueryService;
 import com.jogakbo.global.common.BaseResponse;
@@ -53,5 +54,13 @@ public class TicketController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
             @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
         return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
+    }
+
+    @Operation(summary = "결제 정보 조회", description = "본인 뱃표에 저장된 결제 금액과 상태를 조회합니다.")
+    @GetMapping("/{participationId}/payment")
+    public BaseResponse<TicketPaymentDetails> payment(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(queries.payment(memberId, positiveId("participationId", participationId)));
     }
 }

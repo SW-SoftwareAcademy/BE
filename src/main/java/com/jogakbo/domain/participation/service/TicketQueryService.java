@@ -7,12 +7,16 @@ import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketDetails.Step;
 import com.jogakbo.domain.participation.dto.response.TicketList;
+import com.jogakbo.domain.participation.dto.response.TicketPaymentDetails;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.entity.PaymentMethodType;
 import com.jogakbo.domain.participation.exception.ParticipationErrorCode;
+import com.jogakbo.domain.participation.repository.ParticipationCardRepository;
 import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
 import com.jogakbo.domain.participation.repository.ParticipationRepository;
+import com.jogakbo.domain.participation.repository.ParticipationWalletRepository;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
@@ -22,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -43,6 +48,8 @@ public class TicketQueryService {
     private final MemberAccess members;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
+    private final ParticipationCardRepository cards;
+    private final ParticipationWalletRepository wallets;
     private final ProjectCountryRepository countries;
     private final MemberAddressRepository addresses;
 
@@ -78,6 +85,39 @@ public class TicketQueryService {
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
                 timeline(ticket, payment, country), progress, destination(ticket), amounts(ticket, payment), paid,
                 delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount));
+    }
+
+    public TicketPaymentDetails payment(Long memberId, long id) {
+        Participation ticket = ownedTicket(memberId, id);
+        if (ticket.getStatus() == ParticipationStatus.CANCELLED || ticket.getStatus() == ParticipationStatus.BOARDING
+                || ticket.getStatus() == ParticipationStatus.WAITING) {
+            throw new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND);
+        }
+        ParticipationPayment payment = payments.findByParticipationId(id)
+                .orElseThrow(() -> new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND));
+        Project project = ticket.getProject();
+        var summary = new TicketPaymentDetails.ProjectSummary(
+                project.getId(), project.getTitle(), project.getArtist().getArtistName());
+        var amounts = new TicketPaymentDetails.Amounts(payment.getUnitPrice(), payment.getItemAmount(),
+                payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
+                payment.getDutiesAndTaxes(), payment.getTotalAmount(), null, decimal(payment.getTotalAmountUsdc()),
+                ticket.getEstimatedAmount());
+        boolean cardPayment = payment.getPaymentMethodType() == PaymentMethodType.CARD;
+        var card = !cardPayment || payment.getCardId() == null ? null :
+                cards.findByIdAndMemberId(payment.getCardId(), memberId)
+                        .map(row -> new TicketPaymentDetails.Card(row.getId(), row.getBrand(), row.getLast4())).orElse(null);
+        var balance = cardPayment ? null : wallets.findByMemberId(memberId)
+                .map(wallet -> decimal(wallet.getBalanceUsdc())).orElse(null);
+        var method = new TicketPaymentDetails.Method(payment.getPaymentMethodType(), card, balance);
+        var failure = payment.getLastFailureCode() == null ? null : new TicketPaymentDetails.Failure(
+                payment.getLastFailedAt(), payment.getLastFailureCode(), payment.getLastFailureMessage(), payment.getNextRetryAt());
+        var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED
+                && payment.getPgPaymentId() != null && "KRW".equals(payment.getCurrency())
+                ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(), project.getTitle(),
+                        payment.getTotalAmount(), payment.getCurrency()) : null;
+        return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
+                ticket.getQuantity(), payment.getId(), payment.getStatus(), payment.getPaymentDeadline(),
+                amounts, method, destination(ticket), failure, pg, payment.getPaidAt());
     }
 
     private Participation ownedTicket(Long memberId, long id) {
@@ -220,6 +260,10 @@ public class TicketQueryService {
 
     private static String thumbnail(Project project) {
         return project.getImageUrls().isEmpty() ? null : project.getImageUrls().getFirst();
+    }
+
+    private static String decimal(BigDecimal value) {
+        return value == null ? null : value.toPlainString();
     }
 
     private record Progress(long paid, long total) {}
