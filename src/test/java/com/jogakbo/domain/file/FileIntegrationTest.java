@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SessionService;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,8 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.auth.password-reset-link-base-url=https://test.example.com/reset",
-        "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters",
-        "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"
+        "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
@@ -75,7 +75,7 @@ class FileIntegrationTest {
         JsonNode purposeSchema = StreamSupport.stream(parameters.spliterator(), false)
                 .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
                 .findFirst().orElseThrow().path("schema");
-        assertThat(purposeSchema.path("enum").toString()).isEqualTo("[\"PROFILE_IMAGE\"]");
+        assertThat(purposeSchema.path("enum").toString()).isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"PROJECT_IMAGE\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
     }
 
@@ -181,6 +181,24 @@ class FileIntegrationTest {
         mvc.perform(get(MY_PROFILE).header("Authorization", other))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.nickname").value("picother"))
                 .andExpect(jsonPath("$.data.profileImageUrl").value(nullValue()));
+    }
+
+    @Test
+    void allowsArtistsToUploadImagesForTheirProfileAndProjects() throws Exception {
+        Member artist = Member.createLocal("imageartist@example.com", "unused", "imageartist", "KR", "ko");
+        artist.configureSignup(MemberType.ARTIST, null);
+        String access = "Bearer " + sessions.create(members.saveAndFlush(artist)).accessToken();
+        String fanAccess = bearer("artistuploadfan");
+        MockMultipartFile picture = new MockMultipartFile("file", "photo.png", "image/png", png());
+        for (String purpose : new String[]{"ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE"}) {
+            String response = mvc.perform(multipart(FILES).file(picture).param("purpose", purpose)
+                            .header("Authorization", access))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            String url = json.readTree(response).path("data").path("url").asText();
+            mvc.perform(get(URI.create(url).getPath())).andExpect(status().isOk());
+            mvc.perform(multipart(FILES).file(picture).param("purpose", purpose).header("Authorization", fanAccess))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     private JsonNode uploaded(String token, MockMultipartFile file) throws Exception {

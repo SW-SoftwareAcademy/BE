@@ -20,7 +20,6 @@ import java.util.Locale;
 public class SignupService {
     private final MemberRepository memberRepository;
     private final TermsService termsService;
-    private final RejoinRestrictionService rejoinRestrictions;
     private final SessionService sessionService;
 
     @Transactional
@@ -31,7 +30,6 @@ public class SignupService {
         if (countryCode == null || countryCode.isBlank()) {
             throw new InvalidInputException("countryCode: 현재 내 위치를 선택해야 합니다.");
         }
-        if (rejoinRestrictions.isRestricted(email, subject)) throw new CustomException(AuthErrorCode.REJOIN_RESTRICTED);
         if (memberRepository.existsByEmail(email) || (subject != null && memberRepository.findByGoogleSubject(subject).isPresent())) {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_EXISTS);
         }

@@ -6,7 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
+
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Entity
-@Table(name = "email_verifications", indexes = @Index(name = "idx_email_verifications_email", columnList = "email"))
+@Table(name = "email_verifications")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EmailVerification extends BaseTimeEntity {
 
@@ -28,7 +28,7 @@ public class EmailVerification extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 254)
+    @Column(nullable = false, length = 254, unique = true)
     private String email;
 
     @Column(nullable = false, length = 255)
@@ -36,6 +36,31 @@ public class EmailVerification extends BaseTimeEntity {
 
     @Column(nullable = false)
     private LocalDateTime expiresAt;
+
+    private LocalDateTime lastSentAt;
+    private LocalDateTime windowStartedAt;
+    @Column(nullable = false)
+    private int sentCount;
+
+    public boolean isDailyLimitReached(LocalDateTime now) {
+        return windowStartedAt != null && windowStartedAt.toLocalDate().equals(now.toLocalDate()) && sentCount >= 10;
+    }
+
+    public void issueCode(String codeHash, LocalDateTime now, LocalDateTime expiresAt) {
+        this.codeHash = codeHash;
+        this.expiresAt = expiresAt;
+        this.lastSentAt = now;
+        if (windowStartedAt == null || !windowStartedAt.toLocalDate().equals(now.toLocalDate())) {
+            windowStartedAt = now.toLocalDate().atStartOfDay();
+            sentCount = 0;
+        }
+        sentCount++;
+        verifiedAt = null;
+        consumedAt = null;
+        invalidatedAt = null;
+        failedAttempts = 0;
+        proofHash = null;
+    }
 
     private LocalDateTime verifiedAt;
 

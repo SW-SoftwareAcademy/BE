@@ -23,8 +23,6 @@ springdoc:
     enabled: false
 
 app:
-  rejoin:
-    hmac-secret: ${REJOIN_HMAC_SECRET}
   jwt:
     secret: ${JWT_SECRET}
 

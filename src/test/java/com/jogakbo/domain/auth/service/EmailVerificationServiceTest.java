@@ -36,8 +36,6 @@ class EmailVerificationServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
-    @Mock
-    private com.jogakbo.domain.auth.repository.EmailVerificationQuotaRepository quotaRepository;
 
     private EmailVerificationService emailVerificationService;
 
@@ -47,8 +45,7 @@ class EmailVerificationServiceTest {
                 emailVerificationRepository,
                 memberRepository,
                 emailVerificationSender,
-                passwordEncoder,
-                quotaRepository
+                passwordEncoder
         );
     }
 
@@ -77,9 +74,9 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("인증번호 발송 응답은 3분 만료 시간을 반환한다")
     void sendCode() {
-        com.jogakbo.domain.auth.entity.EmailVerificationQuota quota =
-                org.springframework.beans.BeanUtils.instantiateClass(com.jogakbo.domain.auth.entity.EmailVerificationQuota.class);
-        given(quotaRepository.findLockedByEmail("user@example.com")).willReturn(Optional.of(quota));
+        var verification = EmailVerification.create("user@example.com", "", LocalDateTime.now());
+        given(emailVerificationRepository.findFirstByEmailOrderByIdDesc("user@example.com"))
+                .willReturn(Optional.of(verification));
         given(passwordEncoder.encode(anyString())).willReturn("code-hash");
 
         int expiresInSeconds = emailVerificationService

@@ -3,6 +3,8 @@ package com.jogakbo.domain.member.entity;
 import com.jogakbo.global.common.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import com.jogakbo.domain.notification.entity.NotificationSettings;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -108,10 +110,21 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 30)
     private String nickname;
 
-    private Long profileImageFileId;
+    @Column(length = 64)
+    private String profileImageKey;
 
-    public void updateProfileImage(Long fileId) {
-        profileImageFileId = fileId;
+    @Column(length = 36)
+    private String activeSessionId;
+
+    @Embedded
+    private NotificationSettings notificationSettings = new NotificationSettings();
+
+    public void updateProfileImage(String storageKey) {
+        profileImageKey = storageKey;
+    }
+
+    public void updateActiveSession(String sessionId) {
+        activeSessionId = sessionId;
     }
 
     @Column(nullable = false)

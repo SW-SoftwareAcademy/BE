@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jogakbo.domain.auth.google.GoogleTokenVerifier;
 import com.jogakbo.domain.auth.mail.EmailVerificationSender;
-import com.jogakbo.domain.auth.repository.AuthSessionRepository;
 import com.jogakbo.domain.auth.repository.RefreshTokenRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
@@ -39,7 +38,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=${AUTH_TEST_DB_USERNAME:sa}", "spring.datasource.password=${AUTH_TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=${AUTH_TEST_DDL_AUTO:create-drop}",
         "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
-        , "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
@@ -53,15 +51,11 @@ class AuthIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired MemberRepository members;
-    @Autowired AuthSessionRepository sessions;
     @Autowired RefreshTokenRepository refreshTokens;
     @Autowired PasswordEncoder passwords;
     @Autowired PublishedTermsRepository terms;
     @Autowired MemberAgreementRepository agreements;
-    @Autowired com.jogakbo.domain.auth.repository.RejoinRestrictionRepository restrictions;
-    @Autowired com.jogakbo.domain.auth.service.RejoinRestrictionService rejoin;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
-    @Autowired com.jogakbo.domain.auth.repository.EmailVerificationQuotaRepository emailQuotas;
     @Autowired com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository googleTokens;
     @Autowired com.jogakbo.domain.auth.repository.PasswordResetTokenRepository resetTokens;
     @MockitoBean com.jogakbo.domain.auth.mail.PasswordResetSender resetMail;
@@ -71,13 +65,10 @@ class AuthIntegrationTest {
     @BeforeEach
     void prepare() {
         refreshTokens.deleteAll();
-        sessions.deleteAll();
         members.deleteAll();
         agreements.deleteAll();
         terms.deleteAll();
-        restrictions.deleteAll();
         verifications.deleteAll();
-        emailQuotas.deleteAll();
         googleTokens.deleteAll();
         resetTokens.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
@@ -85,7 +76,7 @@ class AuthIntegrationTest {
 
     void publishTerms() {
         for (String id : java.util.List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING")) {
-            terms.save(PublishedTerms.publish(id, "test-version", "테스트용 " + id,
+            terms.save(PublishedTerms.publish(id, "테스트용 " + id,
                     !id.equals("MARKETING"), id.equals("SERVICE_TERMS") || id.equals("PRIVACY"), "테스트 전용 약관 본문"));
         }
     }
@@ -134,17 +125,16 @@ class AuthIntegrationTest {
         assertThat(members.existsByEmail("new@example.com")).isFalse();
         assertThat(verifications.findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow().getConsumedAt()).isNull();
         assertThat(agreements.count()).isZero();
-        assertThat(sessions.count()).isZero();
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isZero();
         body.put("agreements", agreementBody());
         JsonNode session = postJson("/signup", body, 201);
         assertThat(session.path("member").path("displayName").asText()).isEqualTo("NewFan");
         assertThat(agreements.count()).isEqualTo(4);
         assertThat(agreements.findAll()).anyMatch(a -> a.getTermsId().equals("MARKETING") && !a.isAgreed());
-        assertThat(agreements.findAll()).allMatch(a -> a.getAcceptedVersion().equals("test-version"));
         assertThat(verifications.findFirstByEmailOrderByIdDesc("new@example.com").orElseThrow().getConsumedAt()).isNotNull();
         postJson("/signup", body, 400);
         postJson("/email-verifications/confirm", Map.of("email", "new@example.com", "code", "123456"), 400);
-        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isEqualTo(1);
         assertThat(passwords.matches("password1", members.findByEmail("new@example.com").orElseThrow().getPassword())).isTrue();
     }
 
@@ -209,10 +199,6 @@ class AuthIntegrationTest {
         Map<String, Object> duplicate = signupBody("dup@example.com", proof("dup@example.com"), "조각보");
         mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(duplicate)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_02"));
-        Map<String, Object> restricted = signupBody("old@example.com", proof("old@example.com"), "oldFan");
-        rejoin.restrictAfterWithdrawal("old@example.com", null, LocalDateTime.now());
-        mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(restricted)))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_07"));
     }
 
     @Test
@@ -248,7 +234,7 @@ class AuthIntegrationTest {
         Map<String, Object> body = signupBody("new@example.com", proof("new@example.com"), "NewFan");
         assertThat(parallelPosts("/signup", body, body)).containsExactlyInAnyOrder(201, 400);
         assertThat(agreements.count()).isEqualTo(4);
-        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isEqualTo(1);
     }
 
     @Test
@@ -258,7 +244,7 @@ class AuthIntegrationTest {
         Map<String, Object> second = signupBody("second@example.com", proof("second@example.com"), "samefan");
         assertThat(parallelPosts("/signup", first, second)).containsExactlyInAnyOrder(201, 409);
         assertThat(agreements.count()).isEqualTo(4);
-        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isEqualTo(1);
     }
 
     JsonNode beginGoogle(String subject, String email) throws Exception {
@@ -283,7 +269,7 @@ class AuthIntegrationTest {
         assertThat(begin.path("status").asText()).isEqualTo("SIGNUP_REQUIRED");
         assertThat(begin.has("session")).isFalse();
         assertThat(members.count()).isEqualTo(1);
-        assertThat(sessions.count()).isZero();
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isZero();
         String token = begin.path("signupToken").asText();
         mvc.perform(get("/protected").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
         JsonNode complete = postJson("/google/signup", googleSignupBody(token), 201);
@@ -320,18 +306,13 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void googleSignupRespectsSubjectRestrictionAndCannotRaceToCreateTwoMembers() throws Exception {
+    void googleSignupCannotRaceToCreateTwoMembers() throws Exception {
         publishTerms();
-        rejoin.restrictAfterWithdrawal("old@example.com", "restricted-subject", LocalDateTime.now());
-        String restricted = beginGoogle("restricted-subject", "different@example.com").path("signupToken").asText();
-        mvc.perform(post("/api/v1/auth/google/signup").contentType("application/json")
-                        .content(json.writeValueAsString(googleSignupBody(restricted))))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_07"));
         String token = beginGoogle("subject", "google@example.com").path("signupToken").asText();
         Map<String, Object> body = googleSignupBody(token);
         assertThat(parallelPosts("/google/signup", body, body)).containsExactlyInAnyOrder(201, 401);
         assertThat(agreements.count()).isEqualTo(4);
-        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isEqualTo(1);
     }
 
     @Test
@@ -406,7 +387,7 @@ class AuthIntegrationTest {
                         .content(json.writeValueAsString(Map.of("token", current))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_06"));
         postJson("/password-resets", Map.of("token", current, "password", "newPassword1", "passwordConfirm", "newPassword1"), 400);
-        assertThat(sessions.findAll()).allMatch(s -> s.getRevokedAt() == null);
+        assertThat(members.findAll()).allMatch(member -> member.getActiveSessionId() != null);
         assertThat(passwords.matches("password1", members.findByEmail("user@example.com").orElseThrow().getPassword())).isTrue();
     }
 
@@ -490,7 +471,7 @@ class AuthIntegrationTest {
     void mvcTimeCreatedAt(com.jogakbo.domain.auth.entity.EmailVerification verification, LocalDateTime time) {
         // createdAt is immutable in JPA; adjust the clock fixture directly in the test DB.
         new org.springframework.jdbc.core.JdbcTemplate(dataSource).update(
-                "update email_verifications set created_at = ? where id = ?", time, verification.getId());
+                "update email_verifications set last_sent_at = ? where id = ?", time, verification.getId());
     }
 
     @Autowired javax.sql.DataSource dataSource;
@@ -516,13 +497,13 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.code").value("AUTH429_02"));
         org.mockito.Mockito.verify(mail, org.mockito.Mockito.times(10))
                 .send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
-        assertThat(verifications.count()).isEqualTo(10);
-        var quota = emailQuotas.findById(email).orElseThrow();
+        assertThat(verifications.count()).isEqualTo(1);
+        var quota = verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow();
         // A previous calendar day opens a new daily quota.
         ReflectionTestUtils.setField(quota, "windowStartedAt", LocalDateTime.now().minusDays(1));
-        emailQuotas.save(quota);
+        verifications.save(quota);
         postJson("/email-verifications", Map.of("email", email), 200);
-        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+        assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getSentCount()).isEqualTo(1);
     }
 
     @Test
@@ -531,13 +512,13 @@ class AuthIntegrationTest {
         Map<String, String> body = Map.of("email", email);
         assertThat(parallelPosts("/email-verifications", body, body)).containsExactlyInAnyOrder(200, 429);
         assertThat(verifications.count()).isEqualTo(1);
-        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+        assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getSentCount()).isEqualTo(1);
         org.mockito.Mockito.verify(mail).send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
         allowEmailResend(email);
         org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("test SMTP failure"))
                 .when(mail).send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
         postJson("/email-verifications", body, 500);
-        assertThat(emailQuotas.findById(email).orElseThrow().getSentCount()).isEqualTo(1);
+        assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getSentCount()).isEqualTo(1);
         assertThat(verifications.count()).isEqualTo(1);
     }
 
@@ -588,7 +569,7 @@ class AuthIntegrationTest {
                         .content(json.writeValueAsString(Map.of("token", raw, "password", "password1", "passwordConfirm", "password1"))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_09"));
         postJson("/password-reset-tokens/verify", Map.of("token", raw), 200);
-        assertThat(sessions.findAll()).allMatch(s -> s.getRevokedAt() == null);
+        assertThat(members.findAll()).allMatch(member -> member.getActiveSessionId() != null);
         postJson("/password-resets", Map.of("token", raw, "password", "newPassword1", "passwordConfirm", "newPassword1"), 200);
     }
 
@@ -728,7 +709,7 @@ class AuthIntegrationTest {
         mvc.perform(get("/api/v1/terms")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.terms.length()").value(0));
 
-        terms.save(PublishedTerms.publish("SERVICE_TERMS", "test-version",
+        terms.save(PublishedTerms.publish("SERVICE_TERMS",
                 "테스트용 서비스 이용약관", true, true, "테스트 전용 약관 본문"));
         mvc.perform(get("/api/v1/terms").param("group", "SIGNUP")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.terms.length()").value(0));
@@ -736,7 +717,7 @@ class AuthIntegrationTest {
         mvc.perform(get("/api/v1/terms").param("group", "ARTIST")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.terms.length()").value(0));
         for (String id : java.util.List.of("ARTIST_TEST_1", "ARTIST_TEST_2", "ARTIST_TEST_3", "ARTIST_TEST_4")) {
-            terms.save(PublishedTerms.publish(id, "test-version", "테스트용 " + id,
+            terms.save(PublishedTerms.publish(id, "테스트용 " + id,
                     true, true, "테스트 전용 작가 약관 본문"));
         }
         mvc.perform(get("/api/v1/terms").param("group", "ARTIST")).andExpect(status().isOk())
@@ -763,7 +744,7 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.code").value("AUTH503_01"));
         assertThat(members.existsByEmail(email)).isFalse();
         assertThat(agreements.count()).isZero();
-        assertThat(sessions.count()).isZero();
+        assertThat(members.findAll().stream().filter(member -> member.getActiveSessionId() != null).count()).isZero();
         assertThat(verifications.findFirstByEmailOrderByIdDesc(email).orElseThrow().getConsumedAt()).isNull();
 
         publishTerms();
@@ -788,9 +769,8 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void rotationReplayRevokesOnlyThatDeviceAndLogoutIsIdempotent() throws Exception {
+    void refreshReplayRevokesItsSessionAndLogoutIsIdempotent() throws Exception {
         JsonNode first = login();
-        JsonNode otherDevice = login();
         String refresh = first.path("refreshToken").asText();
         JsonNode rotated = postJson("/tokens/refresh", Map.of("refreshToken", refresh), 200);
         assertThat(rotated.path("refreshToken").asText()).isNotEqualTo(refresh);
@@ -803,6 +783,8 @@ class AuthIntegrationTest {
         mvc.perform(get("/protected").header("Authorization", "Bearer " + rotated.path("accessToken").asText()))
                 .andExpect(status().isUnauthorized());
         postJson("/tokens/refresh", Map.of("refreshToken", rotated.path("refreshToken").asText()), 401);
+        JsonNode otherDevice = login();
+        postJson("/tokens/refresh", Map.of("refreshToken", refresh), 401);
         mvc.perform(get("/protected").header("Authorization", "Bearer " + otherDevice.path("accessToken").asText()))
                 .andExpect(status().isOk());
         postJson("/logout", Map.of("refreshToken", otherDevice.path("refreshToken").asText()), 200);
@@ -885,7 +867,7 @@ class AuthIntegrationTest {
             start.countDown();
             assertThat(java.util.List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 401);
-            assertThat(sessions.findAll()).allMatch(session -> session.getRevokedAt() != null);
+            assertThat(members.findAll()).allMatch(member -> member.getActiveSessionId() == null);
         } finally {
             executor.shutdownNow();
         }
