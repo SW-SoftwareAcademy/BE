@@ -1,7 +1,10 @@
 package com.jogakbo.domain.participation.controller;
 
+import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.TicketCancellation;
+import com.jogakbo.domain.participation.dto.response.TicketList;
 import com.jogakbo.domain.participation.service.TicketLifecycleService;
+import com.jogakbo.domain.participation.service.TicketQueryService;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -19,6 +22,21 @@ import static com.jogakbo.domain.participation.controller.BoardingController.pos
 @RequiredArgsConstructor
 public class TicketController {
     private final TicketLifecycleService lifecycle;
+    private final TicketQueryService queries;
+
+    @Operation(summary = "내 뱃표 목록 조회", description = "본인 뱃표를 상태별로 필터링합니다. size를 생략하면 20개씩 조회합니다.")
+    @GetMapping("/me")
+    public BaseResponse<TicketList> list(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(allowableValues = {"ACTIVE", "PAST"}))
+            @RequestParam(defaultValue = "ACTIVE") String tab,
+            @RequestParam(required = false) String status,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
+    }
 
     @Operation(summary = "탑승 취소", description = "결제 전의 탑승 또는 대기를 취소합니다.")
     @DeleteMapping("/{participationId}")
