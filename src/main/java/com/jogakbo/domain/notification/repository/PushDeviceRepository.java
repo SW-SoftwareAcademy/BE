@@ -14,10 +14,10 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select d from PushDevice d
-            where d.deviceId = :deviceId or d.tokenKey = :tokenKey
+            where d.sessionId = :sessionId or d.tokenKey = :tokenKey
             order by d.id
             """)
-    List<PushDevice> lockByDeviceIdOrTokenKey(byte[] deviceId, byte[] tokenKey);
+    List<PushDevice> lockBySessionIdOrTokenKey(String sessionId, byte[] tokenKey);
 
     @Modifying
     @Query("delete from PushDevice d where d.sessionId = :sessionId")

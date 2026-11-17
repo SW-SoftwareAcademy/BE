@@ -61,15 +61,15 @@ public class MemberProfileService {
     }
 
     private String updatePhoto(Member member, Long fileId) {
-        String imageUrl = fileId == null ? null : profileFiles.findOwnedImageUrl(member.getId(), fileId)
+        String storageKey = fileId == null ? null : profileFiles.findOwnedImageKey(member.getId(), fileId)
                 .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
-        member.updateProfileImage(fileId);
-        return imageUrl;
+        member.updateProfileImage(storageKey);
+        return currentPhotoUrl(member);
     }
 
     private String currentPhotoUrl(Member member) {
-        Long fileId = member.getProfileImageFileId();
-        return fileId == null ? null : profileFiles.findOwnedImageUrl(member.getId(), fileId).orElse(null);
+        String storageKey = member.getProfileImageKey();
+        return storageKey == null ? null : profileFiles.findImageUrl(storageKey).orElse(null);
     }
 
     private void updateNickname(Member member, String nickname) {

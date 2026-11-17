@@ -24,7 +24,6 @@ public enum AuthErrorCode implements BaseErrorCode {
 
     INVALID_EMAIL_PROOF(HttpStatus.BAD_REQUEST, "AUTH400_08", "이메일 인증을 다시 진행해 주세요."),
     ARTIST_NAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "AUTH409_04", "이미 사용 중인 활동명입니다."),
-    REJOIN_RESTRICTED(HttpStatus.CONFLICT, "AUTH409_07", "탈퇴 후 재가입 제한 기간입니다."),
 
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH401_03", "이메일 또는 비밀번호가 맞지 않습니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH401_04", "리프레시 토큰이 유효하지 않거나 만료되었습니다."),

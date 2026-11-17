@@ -4,7 +4,8 @@ import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.notification.dto.request.NotificationSettingsRequest.Changes;
 import com.jogakbo.domain.notification.dto.response.NotificationSettingsResponse;
 import com.jogakbo.domain.notification.entity.NotificationSettings;
-import com.jogakbo.domain.notification.repository.NotificationSettingsRepository;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.terms.service.TermsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,26 +18,33 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class NotificationSettingsService {
     private final MemberAccess members;
-    private final NotificationSettingsRepository settings;
+    private final MemberRepository memberRepository;
     private final TermsService terms;
 
     @Transactional(readOnly = true)
     public NotificationSettingsResponse get(Long memberId) {
-        members.findFan(memberId);
-        return NotificationSettingsResponse.from(findOrDefault(memberId));
+        Member member = members.findFan(memberId);
+        return NotificationSettingsResponse.from(member.getNotificationSettings(), marketingAgreedAt(member));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public NotificationSettingsResponse update(Long memberId, Changes changes) {
-        members.lockFan(memberId);
-        NotificationSettings current = findOrDefault(memberId);
+        Member member = members.lockFan(memberId);
+        NotificationSettings current = member.getNotificationSettings();
         current.update(changes.paymentAlert(), changes.deadlineAlert(), changes.newProjectAlert(),
-                changes.productionUpdateAlert(), changes.marketingAlert(), LocalDateTime.now());
-        return NotificationSettingsResponse.from(settings.save(current));
+                changes.productionUpdateAlert(), changes.marketingAlert(), marketingAgreedAt(member) != null, LocalDateTime.now());
+        return NotificationSettingsResponse.from(current, marketingAgreedAt(member));
     }
 
-    NotificationSettings findOrDefault(Long memberId) {
-        return settings.findById(memberId).orElseGet(() ->
-                new NotificationSettings(memberId, terms.findSignupMarketingAgreedAt(memberId).orElse(null)));
+    Member memberPreferences(Long memberId) {
+        return memberRepository.findById(memberId).orElseThrow();
+    }
+
+    LocalDateTime marketingAgreedAt(Member member) {
+        NotificationSettings settings = member.getNotificationSettings();
+        if (settings.getMarketingAgreedAt() != null || settings.getMarketingWithdrawnAt() != null) {
+            return settings.getMarketingAgreedAt();
+        }
+        return terms.findSignupMarketingAgreedAt(member.getId()).orElse(null);
     }
 }

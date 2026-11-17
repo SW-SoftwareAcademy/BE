@@ -262,7 +262,6 @@ class ProjectQueryIntegrationTest {
     void clearProjects() {
         jdbc.update("DELETE FROM likes WHERE target_type = 'PROJECT'");
         jdbc.update("DELETE FROM project_inquiries");
-        jdbc.update("DELETE FROM project_updates");
         jdbc.update("DELETE FROM project_countries");
         jdbc.update("DELETE FROM projects");
     }

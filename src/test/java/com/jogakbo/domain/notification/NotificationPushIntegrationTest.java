@@ -92,12 +92,8 @@ class NotificationPushIntegrationTest {
         Member fan = saveFan("ja");
         String access = bearer(fan);
         register(access, "valid");
-        register(access, "invalid");
-        register(access, "retry");
         register(bearer(saveFan("ko")), "other");
         when(sender.send(eq("push-valid"), any())).thenReturn(PushSender.Result.SENT);
-        when(sender.send(eq("push-invalid"), any())).thenReturn(PushSender.Result.UNREGISTERED);
-        when(sender.send(eq("push-retry"), any())).thenReturn(PushSender.Result.FAILED);
 
         Long id = publisher.publish(fan.getId(), PAYMENT, language -> {
             assertThat(language).isEqualTo("ja");
@@ -110,12 +106,16 @@ class NotificationPushIntegrationTest {
         assertThat(sent.getValue().body()).isEqualTo("共同制作");
         assertThat(sent.getValue().data()).containsAllEntriesOf(
                 Map.of("notificationId", id.toString(), "type", "PAYMENT_REQUEST"));
-        verify(sender).send(eq("push-invalid"), any());
-        verify(sender).send(eq("push-retry"), any());
         verifyNoMoreInteractions(sender);
-        assertThat(tokenCount("invalid")).isZero();
         assertThat(tokenCount("valid")).isEqualTo(1);
-        assertThat(tokenCount("retry")).isEqualTo(1);
+        assertThat(tokenCount("other")).isEqualTo(1);
+
+        when(sender.send(eq("push-valid"), any())).thenReturn(PushSender.Result.FAILED);
+        publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
+        assertThat(tokenCount("valid")).isEqualTo(1);
+        when(sender.send(eq("push-valid"), any())).thenReturn(PushSender.Result.UNREGISTERED);
+        publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
+        assertThat(tokenCount("valid")).isZero();
         assertThat(tokenCount("other")).isEqualTo(1);
     }
 
@@ -125,11 +125,9 @@ class NotificationPushIntegrationTest {
         Member fan = saveFan("ko");
         String access = bearer(fan);
         boolean rotatesToken = "token".equals(changedField);
-        String newAccess = rotatesToken ? access : bearer(fan);
-        String device = "device-changing-" + changedField;
         String token = "push-changing-" + changedField;
         String newToken = rotatesToken ? "push-rotated-token" : token;
-        register(access, device, token);
+        registerToken(access, token);
         Long registeredId = jdbc.queryForObject("SELECT id FROM push_devices WHERE push_token = ?", Long.class, token);
         String originalSession = jdbc.queryForObject(
                 "SELECT session_id FROM push_devices WHERE id = ?", String.class, registeredId);
@@ -138,7 +136,7 @@ class NotificationPushIntegrationTest {
             boolean active = TransactionSynchronizationManager.isActualTransactionActive();
             transactionAtSend.set(active);
             if (!active) {
-                register(newAccess, device, newToken);
+                registerToken(rotatesToken ? access : bearer(fan), newToken);
             }
             return PushSender.Result.UNREGISTERED;
         });
@@ -146,11 +144,11 @@ class NotificationPushIntegrationTest {
         publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
 
         assertThat(transactionAtSend).hasValue(false);
-        assertThat(jdbc.queryForObject("SELECT push_token FROM push_devices WHERE id = ?", String.class, registeredId))
-                .isEqualTo(newToken);
+        Long currentRegistration = jdbc.queryForObject("SELECT id FROM push_devices WHERE push_token = ?", Long.class, newToken);
         String currentSession = jdbc.queryForObject(
-                "SELECT session_id FROM push_devices WHERE id = ?", String.class, registeredId);
+                "SELECT session_id FROM push_devices WHERE id = ?", String.class, currentRegistration);
         if (rotatesToken) {
+            assertThat(currentRegistration).isEqualTo(registeredId);
             assertThat(currentSession).isEqualTo(originalSession);
         } else {
             assertThat(currentSession).isNotEqualTo(originalSession);
@@ -219,14 +217,14 @@ class NotificationPushIntegrationTest {
     }
 
     private void register(String access, String name) throws Exception {
-        register(access, "device-" + name, "push-" + name);
+        registerToken(access, "push-" + name);
     }
 
-    private void register(String access, String device, String token) throws Exception {
+    private void registerToken(String access, String token) throws Exception {
         mvc.perform(put(INBOX + "/devices").header("Authorization", access).contentType("application/json")
                         .content("""
-                                {"deviceId":"%s","platform":"ANDROID","pushToken":"%s"}
-                                """.formatted(device, token)))
+                                {"platform":"ANDROID","pushToken":"%s"}
+                                """.formatted(token)))
                 .andExpect(status().isOk());
     }
 

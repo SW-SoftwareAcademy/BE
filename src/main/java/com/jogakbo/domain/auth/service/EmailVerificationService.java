@@ -5,9 +5,7 @@ import com.jogakbo.domain.auth.dto.EmailVerificationConfirmResponse;
 import com.jogakbo.domain.auth.dto.EmailVerificationSendRequest;
 import com.jogakbo.domain.auth.dto.EmailVerificationSendResponse;
 import com.jogakbo.domain.auth.entity.EmailVerification;
-import com.jogakbo.domain.auth.entity.EmailVerificationQuota;
 import com.jogakbo.domain.auth.exception.RetryAfterException;
-import com.jogakbo.domain.auth.repository.EmailVerificationQuotaRepository;
 import com.jogakbo.domain.auth.exception.AuthErrorCode;
 import com.jogakbo.domain.auth.mail.EmailVerificationSender;
 import com.jogakbo.domain.auth.repository.EmailVerificationRepository;
@@ -38,7 +36,6 @@ public class EmailVerificationService {
     private final MemberRepository memberRepository;
     private final EmailVerificationSender emailVerificationSender;
     private final PasswordEncoder passwordEncoder;
-    private final EmailVerificationQuotaRepository quotaRepository;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional
@@ -48,25 +45,19 @@ public class EmailVerificationService {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        quotaRepository.ensureExists(email);
-        EmailVerificationQuota quota = quotaRepository.findLockedByEmail(email).orElseThrow();
+        emailVerificationRepository.ensureExists(email, LocalDateTime.now());
+        EmailVerification verification = emailVerificationRepository.findFirstByEmailOrderByIdDesc(email).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
-        if (quota.isLimited(now)) {
+        if (verification.isDailyLimitReached(now)) {
             throw rateLimited(now, now.toLocalDate().plusDays(1).atStartOfDay());
         }
-        emailVerificationRepository.findFirstByEmailOrderByIdDesc(email).ifPresent(latest -> {
-            if (latest.getCreatedAt().plusSeconds(60).isAfter(now)) {
-                throw rateLimited(now, latest.getCreatedAt().plusSeconds(60));
-            }
-        });
+        LocalDateTime lastSentAt = verification.getLastSentAt();
+        if (lastSentAt != null && lastSentAt.plusSeconds(60).isAfter(now)) {
+            throw rateLimited(now, lastSentAt.plusSeconds(60));
+        }
 
         String code = String.format("%06d", secureRandom.nextInt(CODE_BOUND));
-        EmailVerification verification = EmailVerification.create(
-                email,
-                passwordEncoder.encode(code),
-                now.plusMinutes(EXPIRATION_MINUTES)
-        );
-        emailVerificationRepository.save(verification);
+        verification.issueCode(passwordEncoder.encode(code), now, now.plusMinutes(EXPIRATION_MINUTES));
 
         try {
             emailVerificationSender.send(email, code);
@@ -74,7 +65,6 @@ public class EmailVerificationService {
             log.error("이메일 인증번호 발송에 실패했습니다.");
             throw new CustomException(AuthErrorCode.EMAIL_SEND_FAILED);
         }
-        quota.recordSent(now);
 
         return new EmailVerificationSendResponse(EXPIRATION_MINUTES * 60);
     }

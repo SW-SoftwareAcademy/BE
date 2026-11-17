@@ -24,7 +24,7 @@ public class PushDeviceController {
     private final PushDeviceService devices;
 
     @Operation(summary = "푸시 토큰 등록", description = """
-            로그인한 팬의 기기에 FCM 등록 토큰을 연결합니다. 같은 기기를 다시 등록하면 토큰을 갱신합니다.
+            로그인 세션당 FCM 토큰을 한 건 등록합니다. 같은 세션에서 재등록하면 토큰을 갱신합니다.
             같은 토큰이 다른 계정에 등록돼 있으면 현재 로그인한 계정으로 옮깁니다.
             """)
     @ApiResponse(responseCode = "200", description = "등록 성공")

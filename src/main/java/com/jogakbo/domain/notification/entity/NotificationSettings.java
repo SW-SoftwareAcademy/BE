@@ -1,24 +1,15 @@
 package com.jogakbo.domain.notification.entity;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.AccessLevel;
+import jakarta.persistence.Embeddable;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
 
 @Getter
-@Entity
-@Table(name = "notification_settings")
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Embeddable
 public class NotificationSettings {
-    @Id
-    private Long memberId;
-
     @Column(nullable = false)
     @ColumnDefault("true")
     private boolean paymentAlert = true;
@@ -38,17 +29,9 @@ public class NotificationSettings {
     private LocalDateTime marketingAgreedAt;
     private LocalDateTime marketingWithdrawnAt;
 
-    public NotificationSettings(Long memberId, LocalDateTime signupMarketingAgreedAt) {
-        this.memberId = memberId;
-        this.marketingAgreedAt = signupMarketingAgreedAt;
-    }
-
-    public boolean isMarketingAlert() {
-        return marketingAgreedAt != null;
-    }
 
     public void update(Boolean paymentAlert, Boolean deadlineAlert, Boolean newProjectAlert,
-                       Boolean productionUpdateAlert, Boolean marketingAlert, LocalDateTime now) {
+                       Boolean productionUpdateAlert, Boolean marketingAlert, boolean currentMarketingAlert, LocalDateTime now) {
         if (paymentAlert != null) {
             this.paymentAlert = paymentAlert;
         }
@@ -61,7 +44,7 @@ public class NotificationSettings {
         if (productionUpdateAlert != null) {
             this.productionUpdateAlert = productionUpdateAlert;
         }
-        if (marketingAlert != null && marketingAlert != isMarketingAlert()) {
+        if (marketingAlert != null && marketingAlert != currentMarketingAlert) {
             marketingAgreedAt = marketingAlert ? now : null;
             if (!marketingAlert) {
                 marketingWithdrawnAt = now;

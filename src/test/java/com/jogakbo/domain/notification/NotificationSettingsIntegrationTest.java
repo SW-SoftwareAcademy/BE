@@ -27,7 +27,7 @@ class NotificationSettingsIntegrationTest extends NotificationApiTestSupport {
         Member fan = saveFan();
         Member other = saveFan();
         String access = bearer(fan);
-        agreements.saveAndFlush(MemberAgreement.of(fan.getId(), "MARKETING", "v1", true));
+        agreements.saveAndFlush(MemberAgreement.of(fan.getId(), "MARKETING", true));
         LocalDateTime originalConsent = jdbc.queryForObject(
                 "SELECT recorded_at FROM member_agreements WHERE member_id = ?", LocalDateTime.class, fan.getId());
 
@@ -48,19 +48,19 @@ class NotificationSettingsIntegrationTest extends NotificationApiTestSupport {
                 .andExpect(jsonPath("$.data.newProjectAlert").value(true))
                 .andExpect(jsonPath("$.data.marketingAlert").value(false))
                 .andExpect(jsonPath("$.data.marketingAgreedAt").isEmpty());
-        assertThat(jdbc.queryForObject("SELECT marketing_withdrawn_at FROM notification_settings WHERE member_id = ?",
+        assertThat(jdbc.queryForObject("SELECT marketing_withdrawn_at FROM members WHERE id = ?",
                 LocalDateTime.class, fan.getId())).isNotNull();
 
         set(access, """
                 {"marketingAlert":true}
                 """);
         LocalDateTime renewed = jdbc.queryForObject(
-                "SELECT marketing_agreed_at FROM notification_settings WHERE member_id = ?", LocalDateTime.class,
+                "SELECT marketing_agreed_at FROM members WHERE id = ?", LocalDateTime.class,
                 fan.getId());
         set(access, """
                 {"marketingAlert":true}
                 """);
-        assertThat(jdbc.queryForObject("SELECT marketing_agreed_at FROM notification_settings WHERE member_id = ?",
+        assertThat(jdbc.queryForObject("SELECT marketing_agreed_at FROM members WHERE id = ?",
                 LocalDateTime.class, fan.getId())).isEqualTo(renewed);
         assertThat(jdbc.queryForObject("SELECT recorded_at FROM member_agreements WHERE member_id = ?",
                 LocalDateTime.class, fan.getId())).isEqualTo(originalConsent);

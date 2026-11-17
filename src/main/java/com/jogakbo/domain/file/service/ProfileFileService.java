@@ -56,9 +56,10 @@ public class ProfileFileService {
 
     @Transactional
     public FileUploadResponse upload(Long memberId, String purpose, MultipartFile file) {
-        memberAccess.findFan(memberId);
-        if (!PROFILE_IMAGE.equals(purpose)) {
-            throw new InvalidInputException("purpose: PROFILE_IMAGE를 입력해 주세요.");
+        switch (purpose) {
+            case PROFILE_IMAGE -> memberAccess.findFan(memberId);
+            case "ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE" -> memberAccess.findArtist(memberId);
+            default -> throw new InvalidInputException("purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, PROJECT_IMAGE 중 선택해 주세요.");
         }
         if (file.isEmpty()) {
             throw new InvalidInputException("file: 파일을 첨부해 주세요.");
@@ -79,7 +80,7 @@ public class ProfileFileService {
 
     @Transactional(readOnly = true)
     public ImageContent read(String key) {
-        StoredFile file = files.findByStorageKeyAndPurpose(key, PROFILE_IMAGE)
+        StoredFile file = files.findByStorageKey(key)
                 .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
         Path path = storedPath(file.getStorageKey());
         if (!Files.isRegularFile(path)) {
@@ -90,10 +91,10 @@ public class ProfileFileService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<String> findOwnedImageUrl(Long memberId, Long fileId) {
+    public Optional<String> findOwnedImageKey(Long memberId, Long fileId) {
         return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, PROFILE_IMAGE)
                 .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
-                .map(file -> publicUrl(file.getStorageKey()));
+                .map(StoredFile::getStorageKey);
     }
 
     private void writeFile(MultipartFile file, Path path) {
@@ -177,6 +178,10 @@ public class ProfileFileService {
             throw new InvalidInputException("file: 파일 이름은 255자 이하여야 합니다.");
         }
         return StringUtils.hasText(name) ? name : "profile-image" + suffix;
+    }
+
+    public Optional<String> findImageUrl(String key) {
+        return Files.isRegularFile(storedPath(key)) ? Optional.of(publicUrl(key)) : Optional.empty();
     }
 
     private static String publicUrl(String key) {

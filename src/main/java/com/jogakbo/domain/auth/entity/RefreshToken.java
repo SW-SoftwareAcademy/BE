@@ -22,11 +22,11 @@ public class RefreshToken {
     private LocalDateTime expiresAt;
     private LocalDateTime consumedAt;
 
-    public static RefreshToken create(String hash, AuthSession session, LocalDateTime expiresAt) {
+    public static RefreshToken create(String hash, Long memberId, String sessionId, LocalDateTime expiresAt) {
         RefreshToken token = new RefreshToken();
         token.tokenHash = hash;
-        token.sessionId = session.getId();
-        token.memberId = session.getMemberId();
+        token.sessionId = sessionId;
+        token.memberId = memberId;
         token.expiresAt = expiresAt;
         return token;
     }

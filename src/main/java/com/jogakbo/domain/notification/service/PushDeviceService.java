@@ -42,7 +42,6 @@ public class PushDeviceService {
     }
 
     public void register(Long memberId, String sessionId, PushDeviceRequest request) {
-        byte[] deviceId = request.deviceId().getBytes(StandardCharsets.UTF_8);
         byte[] tokenKey = tokenKey(request.pushToken());
         PushDevice.Platform platform = PushDevice.Platform.valueOf(request.platform());
 
@@ -53,11 +52,11 @@ public class PushDeviceService {
                     if (!sessions.isActive(sessionId, memberId, member.getRole().name())) {
                         throw new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED);
                     }
-                    register(member, sessionId, deviceId, platform, request.pushToken(), tokenKey);
+                    register(member, sessionId, platform, request.pushToken(), tokenKey);
                 });
                 return;
             } catch (DataIntegrityViolationException | PessimisticLockingFailureException exception) {
-                // Requests for a new device or token may race before either row can be locked.
+                // Requests claiming the same token may race before its row can be locked.
                 if (attempt == MAX_ATTEMPTS) {
                     throw new CustomException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
                 }
@@ -70,14 +69,14 @@ public class PushDeviceService {
         devices.deleteBySessionId(event.sessionId());
     }
 
-    private void register(Member member, String sessionId, byte[] deviceId, PushDevice.Platform platform,
+    private void register(Member member, String sessionId, PushDevice.Platform platform,
                           String pushToken, byte[] tokenKey) {
-        List<PushDevice> matches = devices.lockByDeviceIdOrTokenKey(deviceId, tokenKey);
-        PushDevice device = matches.stream().filter(match -> match.matchesDevice(deviceId)).findFirst().orElse(null);
-        PushDevice tokenHolder = matches.stream().filter(match -> !match.matchesDevice(deviceId)).findFirst().orElse(null);
+        List<PushDevice> matches = devices.lockBySessionIdOrTokenKey(sessionId, tokenKey);
+        PushDevice device = matches.stream().filter(match -> match.belongsToSession(sessionId)).findFirst().orElse(null);
+        PushDevice tokenHolder = matches.stream().filter(match -> !match.belongsToSession(sessionId)).findFirst().orElse(null);
 
         if (device == null && tokenHolder == null) {
-            devices.save(new PushDevice(member, sessionId, deviceId, platform, pushToken, tokenKey));
+            devices.save(new PushDevice(member, sessionId, platform, pushToken, tokenKey));
             return;
         }
         if (device == null) {
@@ -86,7 +85,7 @@ public class PushDeviceService {
             devices.delete(tokenHolder);
             devices.flush();
         }
-        device.register(member, sessionId, deviceId, platform, pushToken, tokenKey);
+        device.register(member, sessionId, platform, pushToken, tokenKey);
     }
 
     private byte[] tokenKey(String pushToken) {

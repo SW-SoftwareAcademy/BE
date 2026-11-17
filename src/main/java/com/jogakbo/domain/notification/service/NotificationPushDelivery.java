@@ -3,6 +3,7 @@ package com.jogakbo.domain.notification.service;
 import com.jogakbo.domain.artist.entity.ArtistFollow;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.auth.service.SessionService;
+import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.notification.entity.NotificationSettings;
 import com.jogakbo.domain.notification.repository.PushDeviceRepository;
@@ -98,12 +99,13 @@ class NotificationPushDelivery {
     }
 
     private boolean allowsPush(PushRequested event) {
-        NotificationSettings preferences = settings.findOrDefault(event.memberId());
+        Member member = settings.memberPreferences(event.memberId());
+        NotificationSettings preferences = member.getNotificationSettings();
         return switch (event.preference()) {
             case GENERAL -> true;
             case PAYMENT -> preferences.isPaymentAlert();
             case DEADLINE -> preferences.isDeadlineAlert();
-            case MARKETING -> preferences.isMarketingAlert();
+            case MARKETING -> settings.marketingAgreedAt(member) != null;
             case NEW_PROJECT -> preferences.isNewProjectAlert()
                     && follows.findByMemberIdAndArtistId(event.memberId(), event.artistId())
                             .map(ArtistFollow::isNotifyNewProject).orElse(false);

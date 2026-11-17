@@ -13,8 +13,6 @@ public class PublishedTerms {
     @Id
     @Column(length = 30)
     private String termsId;
-    @Column(nullable = false, length = 100)
-    private String publishedVersion;
     @Column(nullable = false)
     private String title;
     @Column(nullable = false)
@@ -24,15 +22,14 @@ public class PublishedTerms {
     @Lob
     private String content;
 
-    public static PublishedTerms publish(String id, String version, String title,
+    public static PublishedTerms publish(String id, String title,
                                          boolean required, boolean canView, String content) {
-        if (version == null || version.isBlank() || version.contains("<") || title == null || title.isBlank()
+        if (title == null || title.isBlank()
                 || (canView && (content == null || content.isBlank() || content.startsWith("<")))) {
-            throw new IllegalArgumentException("승인·게시된 실제 약관과 버전이 필요합니다.");
+            throw new IllegalArgumentException("승인·게시된 실제 약관이 필요합니다.");
         }
         PublishedTerms terms = new PublishedTerms();
         terms.termsId = id;
-        terms.publishedVersion = version;
         terms.title = title;
         terms.required = required;
         terms.canView = canView;

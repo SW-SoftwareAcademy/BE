@@ -64,7 +64,7 @@ public class TermsService {
             }
         }
         agreementRepository.saveAll(published.stream().map(t -> MemberAgreement.of(memberId, t.getTermsId(),
-                t.getPublishedVersion(), byId.get(t.getTermsId()).agreed())).toList());
+                byId.get(t.getTermsId()).agreed())).toList());
     }
 
     @Transactional(readOnly = true)
@@ -94,8 +94,7 @@ public class TermsService {
         Map<String, PublishedTerms> byId = terms.stream()
                 .collect(Collectors.toMap(PublishedTerms::getTermsId, Function.identity()));
         if (!byId.keySet().containsAll(ids) || terms.stream().anyMatch(t ->
-                t.getPublishedVersion() == null || t.getPublishedVersion().isBlank() || t.getPublishedVersion().contains("<")
-                        || (t.isCanView() && (t.getContent() == null || t.getContent().isBlank())))) {
+                t.isCanView() && (t.getContent() == null || t.getContent().isBlank()))) {
             return List.of();
         }
         return ids.stream().map(byId::get).toList();

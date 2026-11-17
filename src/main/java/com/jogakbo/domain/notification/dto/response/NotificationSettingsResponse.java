@@ -7,9 +7,8 @@ import java.time.LocalDateTime;
 public record NotificationSettingsResponse(boolean paymentAlert, boolean deadlineAlert, boolean newProjectAlert,
                                            boolean productionUpdateAlert, boolean marketingAlert,
                                            LocalDateTime marketingAgreedAt) {
-    public static NotificationSettingsResponse from(NotificationSettings settings) {
+    public static NotificationSettingsResponse from(NotificationSettings settings, LocalDateTime marketingAgreedAt) {
         return new NotificationSettingsResponse(settings.isPaymentAlert(), settings.isDeadlineAlert(),
-                settings.isNewProjectAlert(), settings.isProductionUpdateAlert(), settings.isMarketingAlert(),
-                settings.getMarketingAgreedAt());
+                settings.isNewProjectAlert(), settings.isProductionUpdateAlert(), marketingAgreedAt != null, marketingAgreedAt);
     }
 }

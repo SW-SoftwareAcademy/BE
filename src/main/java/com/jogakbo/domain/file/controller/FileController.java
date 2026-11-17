@@ -34,13 +34,13 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 public class FileController {
     private final ProfileFileService profileFiles;
 
-    @Operation(summary = "프로필 사진 업로드",
+    @Operation(summary = "이미지 업로드",
             description = "JPG·PNG 파일 한 개를 10MB까지 올립니다. PNG는 가로·세로 각각 4096px 이하여야 합니다.")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
                                                    @RequestPart("file") MultipartFile file,
-                                                   @Parameter(schema = @Schema(allowableValues = "PROFILE_IMAGE",
+                                                   @Parameter(schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE"},
                                                            defaultValue = "PROFILE_IMAGE"))
                                                    @RequestParam String purpose,
                                                    MultipartHttpServletRequest request) {
@@ -50,8 +50,8 @@ public class FileController {
         return BaseResponse.success(profileFiles.upload(memberId, purpose, file));
     }
 
-    @Operation(summary = "프로필 이미지 파일 조회",
-            description = "앱이 업로드 응답의 url 또는 회원 정보의 profileImageUrl로 사진을 표시할 때 사용합니다. JPG 또는 PNG 파일을 반환합니다.")
+    @Operation(summary = "이미지 파일 조회",
+            description = "앱이 업로드 응답의 url로 이미지를 표시할 때 사용합니다. JPG 또는 PNG 파일을 반환합니다.")
     @SecurityRequirements
     @GetMapping("/{storageKey}")
     public ResponseEntity<Resource> read(

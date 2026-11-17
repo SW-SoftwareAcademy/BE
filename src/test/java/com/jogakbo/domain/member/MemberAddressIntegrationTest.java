@@ -27,8 +27,7 @@ import static org.hamcrest.Matchers.nullValue;
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.auth.password-reset-link-base-url=https://test.example.com/reset",
-        "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters",
-        "app.rejoin.hmac-secret=test-rejoin-secret-with-at-least-32-characters"
+        "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc

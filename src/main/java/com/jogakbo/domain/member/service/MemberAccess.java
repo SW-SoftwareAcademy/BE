@@ -18,16 +18,20 @@ public class MemberAccess {
     private final MemberRepository members;
 
     public Member findFan(Long memberId) {
-        return requireFan(members.findById(memberId));
+        return requireMember(members.findById(memberId), MemberType.FAN);
     }
 
     public Member lockFan(Long memberId) {
-        return requireFan(members.findLockedById(memberId));
+        return requireMember(members.findLockedById(memberId), MemberType.FAN);
     }
 
-    private Member requireFan(Optional<Member> result) {
+    public Member findArtist(Long memberId) {
+        return requireMember(members.findById(memberId), MemberType.ARTIST);
+    }
+
+    private Member requireMember(Optional<Member> result, MemberType memberType) {
         Member member = result.orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
-        if (member.getRole() != MemberRole.USER || member.getMemberType() != MemberType.FAN
+        if (member.getRole() != MemberRole.USER || member.getMemberType() != memberType
                 || member.getStatus() != MemberStatus.ACTIVE) {
             throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
         }
