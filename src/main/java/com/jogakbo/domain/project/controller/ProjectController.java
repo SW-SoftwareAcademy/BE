@@ -63,7 +63,7 @@ public class ProjectController {
     @Operation(summary = "공동제작 상세 조회", description = """
             모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
             로그인하면 내 나라 배송 가능 여부와 본인의 작가 팔로우·공동제작 좋아요 여부가 표시됩니다.
-            내 탑승과 결제·환불 집계는 관련 도메인 연동 후 제공됩니다.
+            로그인한 팬에게는 현재 탑승 상태를 표시하며, 결제 진행 중이면 대기 인원과 결제 완료 인원을 표시합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")

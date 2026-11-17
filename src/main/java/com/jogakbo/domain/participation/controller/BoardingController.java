@@ -1,6 +1,8 @@
 package com.jogakbo.domain.participation.controller;
 
+import com.jogakbo.domain.participation.dto.request.BoardingRequest;
 import com.jogakbo.domain.participation.dto.response.BoardingQuote;
+import com.jogakbo.domain.participation.dto.response.BoardingResponse;
 import com.jogakbo.domain.participation.service.BoardingService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -8,7 +10,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,6 +31,16 @@ public class BoardingController {
             @Parameter(schema = @Schema(type = "integer", minimum = "1")) @RequestParam String quantity) {
         return BaseResponse.success(boarding.quote(memberId, positiveId("projectId", projectId),
                 (int) positiveNumber("quantity", quantity, Integer.MAX_VALUE)));
+    }
+
+    @Operation(summary = "탑승하기", description = "목표 달성 전에는 탑승하고, 결제 가능 기간에는 대기 순번을 발급합니다.")
+    @PostMapping("/participations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BaseResponse<BoardingResponse> board(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String projectId,
+            @Valid @RequestBody BoardingRequest request) {
+        return BaseResponse.success(boarding.board(memberId, positiveId("projectId", projectId), request));
     }
 
     static long positiveId(String name, String value) {

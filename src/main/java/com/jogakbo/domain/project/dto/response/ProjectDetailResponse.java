@@ -26,8 +26,8 @@ public record ProjectDetailResponse(
         Boolean liked,
         Long inquiryCount,
         PaymentProgress paymentProgress,
-        @Schema(description = "대기 탑승 연동 전에는 null을 반환합니다.")
-        Integer waitingCount,
+        @Schema(description = "결제 진행 중 대기 인원입니다.")
+        Long waitingCount,
         Participation myParticipation,
         Failure failure
 ) {

@@ -1,0 +1,23 @@
+package com.jogakbo.domain.participation.repository;
+
+import com.jogakbo.domain.participation.entity.ParticipationPayment;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+public interface ParticipationPaymentRepository extends Repository<ParticipationPayment, Long> {
+    ParticipationPayment save(ParticipationPayment payment);
+
+    Optional<ParticipationPayment> findByParticipationId(Long participationId);
+
+    List<ParticipationPayment> findByParticipationIdIn(Collection<Long> participationIds);
+
+    @Query("""
+            select count(pay) from ParticipationPayment pay, Participation p
+            where p.id = pay.participationId and p.project.id = :projectId and pay.status = :status
+            """)
+    long countInProject(Long projectId, ParticipationPayment.Status status);
+}

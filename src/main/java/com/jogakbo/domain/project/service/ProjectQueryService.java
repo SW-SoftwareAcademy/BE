@@ -6,6 +6,10 @@ import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.participation.entity.ParticipationPayment;
+import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
+import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import com.jogakbo.domain.project.dto.request.ProjectListRequest;
 import com.jogakbo.domain.project.dto.response.ProjectDetailResponse;
 import com.jogakbo.domain.project.dto.response.ProjectListItem;
@@ -42,6 +46,8 @@ public class ProjectQueryService {
     private final ArtistFollowRepository artistFollows;
     private final ProjectLikeRepository likes;
     private final ProjectInquiryRepository inquiries;
+    private final ParticipationRepository tickets;
+    private final ParticipationPaymentRepository payments;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         String countryCode = request.countryCode();
@@ -89,8 +95,17 @@ public class ProjectQueryService {
         var goodsInfo = new ProjectDetailResponse.GoodsInfo(project.getGoodsSummary(), project.getGoodsSize(),
                 project.getGoodsMaterial(), project.getGoodsComposition());
 
-        ProjectDetailResponse.PaymentProgress payment = project.getStatus() == ProjectStatus.PAYMENT
-                ? new ProjectDetailResponse.PaymentProgress(participants, null, project.getPaymentDeadline()) : null;
+        boolean inPayment = project.getStatus() == ProjectStatus.PAYMENT;
+        ProjectDetailResponse.PaymentProgress payment = inPayment
+                ? new ProjectDetailResponse.PaymentProgress(participants,
+                        payments.countInProject(projectId, ParticipationPayment.Status.PAID), project.getPaymentDeadline())
+                : null;
+        Long waitingCount = inPayment ? tickets.countByProjectIdAndStatus(projectId, ParticipationStatus.WAITING) : null;
+        var myParticipation = viewer.flatMap(member -> tickets.findFirstByMemberIdAndProjectIdAndStatusInOrderByIdDesc(
+                        member.getId(), projectId, ParticipationStatus.ACTIVE))
+                .map(ticket -> new ProjectDetailResponse.Participation(ticket.getId(), ticket.getType().name(),
+                        ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(), ticket.getQuantity(),
+                        ticket.getStatus().name())).orElse(null);
         ProjectDetailResponse.Failure failure = project.getStatus() == ProjectStatus.FAILED
                 ? new ProjectDetailResponse.Failure(project.getFailureReason(), project.getCurrentQuantity(),
                         project.getGoalQuantity(), null, participants, null) : null;
@@ -105,7 +120,7 @@ public class ProjectQueryService {
         return new ProjectDetailResponse(projectId, project.getTitle(), project.getStatus(), artistSummary,
                 project.getImageUrls(), project.getUnitPrice(), project.getPriceTiers(), recruitment, schedule, shipping,
                 goodsInfo, project.getMaxQuantityPerPerson(), project.getKStory(), project.getLikeCount(),
-                liked, inquiries.countByProjectId(projectId), payment, null, null, failure);
+                liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure);
     }
 
     private Optional<Member> fan(Long memberId) {
