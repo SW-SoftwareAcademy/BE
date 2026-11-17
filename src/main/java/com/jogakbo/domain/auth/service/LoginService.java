@@ -21,7 +21,7 @@ import java.util.Map;
 public class LoginService {
     private static final int MAX_ATTEMPTS = 5;
     private static final Duration USER_LOCK_DURATION = Duration.ofMinutes(5);
-    private static final Duration ADMIN_LOCK_DURATION = Duration.ofMinutes(10);
+    private static final Duration ADMIN_LOCK_DURATION = Duration.ofMinutes(30);
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
