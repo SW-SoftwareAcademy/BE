@@ -1,0 +1,305 @@
+package com.jogakbo.domain.project;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberType;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
+    private static final String QUOTE = PROJECTS + "/{id}/quote";
+    private static final String BOARD = PROJECTS + "/{id}/participations";
+    private static final String TICKETS = "/api/v1/participations";
+    private static final String TICKET = TICKETS + "/{id}";
+    private static final String PAYMENT = TICKET + "/payment";
+    private static final String RECEIPT = TICKET + "/receipt";
+
+    @Autowired ObjectMapper mapper;
+
+    @Test
+    void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
+        long project = recruitingProject(10);
+        String token = bearer(saveMember(MemberType.FAN));
+        mvc.perform(get(QUOTE, project).param("quantity", "2").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.itemAmount").value(21000))
+                .andExpect(jsonPath("$.data.shipping.countryQuantity").value(0))
+                .andExpect(jsonPath("$.data.shipping.feePerUnit").value(1500))
+                .andExpect(jsonPath("$.data.shipping.bundleShippingFee").value(3000))
+                .andExpect(jsonPath("$.data.shipping.nextTierQuantity").value(5))
+                .andExpect(jsonPath("$.data.dutiesAndTaxes").value(2100))
+                .andExpect(jsonPath("$.data.totalAmount").value(28600))
+                .andExpect(jsonPath("$.data.totalAmountUsd").isEmpty());
+
+        mvc.perform(get(QUOTE, project).param("quantity", "6").header("Authorization", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PARTICIPATION400_01"));
+        mvc.perform(get(QUOTE, project).param("quantity", "0").header("Authorization", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get(QUOTE, project).param("quantity", "1"))
+                .andExpect(status().isUnauthorized());
+
+        jdbc.update("UPDATE projects SET max_quantity_per_person = NULL WHERE id = ?", project);
+        mvc.perform(get(QUOTE, project).param("quantity", "2147483647").header("Authorization", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+
+        jdbc.update("UPDATE project_countries SET country_code = 'US' WHERE project_id = ?", project);
+        mvc.perform(get(QUOTE, project).param("quantity", "1").header("Authorization", token))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PARTICIPATION409_02"));
+    }
+
+    @Test
+    void registersGoalThenQueuesAndPromotesInOrderOnCancellation() throws Exception {
+        long project = recruitingProject(2);
+        Member owner = saveMember(MemberType.FAN);
+        String ownerToken = bearer(owner);
+        Member first = saveMember(MemberType.FAN);
+        String firstToken = bearer(first);
+        Member second = saveMember(MemberType.FAN);
+        String secondToken = bearer(second);
+        long card = card(owner);
+        wallet(first);
+
+        long accepted = ticketId(mvc.perform(boardRequest(project, ownerToken, 2, card))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.boardingNumber").value(1))
+                .andExpect(jsonPath("$.data.quantityToNextShippingTier").value(3)));
+        mvc.perform(get(TICKET, accepted).header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(28600));
+        long waiting = ticketId(mvc.perform(usdcRequest(project, firstToken, 2))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(1)));
+        long secondWaiting = ticketId(mvc.perform(boardRequest(project, secondToken, 1, card(second)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(2)));
+        mvc.perform(get(QUOTE, project).param("quantity", "1").header("Authorization", ownerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.waiting").value(true))
+                .andExpect(jsonPath("$.data.waitingCount").value(2))
+                .andExpect(jsonPath("$.data.expectedWaitingNumber").value(3));
+        mvc.perform(get(PROJECTS + "/{id}", project).header("Authorization", firstToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.myParticipation.participationId").value(waiting))
+                .andExpect(jsonPath("$.data.waitingCount").value(2));
+        mvc.perform(get(PROJECTS + "/{id}", project))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.myParticipation").isEmpty());
+        verifyCounters(project, 2, 1);
+
+        var cancel = mvc.perform(delete(TICKET, accepted).header("Authorization", ownerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CANCELLED")).andReturn();
+        assertThat(mvc.perform(delete(TICKET, accepted).header("Authorization", ownerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .isEqualTo(cancel.getResponse().getContentAsString());
+        mvc.perform(get(TICKET, waiting).header("Authorization", firstToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.data.waitingNumber").isEmpty()).andExpect(jsonPath("$.data.boardingNumber").value(2));
+        mvc.perform(get(TICKET, secondWaiting).header("Authorization", secondToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("WAITING"));
+        LocalDateTime promoted = jdbc.queryForObject("SELECT seat_assigned_at FROM participations WHERE id = ?",
+                LocalDateTime.class, waiting);
+        var banner = mvc.perform(get(TICKETS + "/me").header("Authorization", firstToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(waiting))
+                .andExpect(jsonPath("$.data.pendingPayment.count").value(1)).andReturn();
+        String deadline = mapper.readTree(banner.getResponse().getContentAsString()).at("/data/pendingPayment/nearestDeadline").asText();
+        assertThat(LocalDateTime.parse(deadline)).isEqualTo(promoted.plusHours(24));
+        verifyCounters(project, 2, 1);
+    }
+
+    @Test
+    void guardsOwnershipValidatesPaymentMethodAndKeepsSeparateHistoryAfterReboarding() throws Exception {
+        long project = recruitingProject(5);
+        Member owner = saveMember(MemberType.FAN);
+        Member other = saveMember(MemberType.FAN);
+        long card = card(owner);
+        String ownerToken = bearer(owner);
+        String otherToken = bearer(other);
+        mvc.perform(boardRequest(project, otherToken, 1, card)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PAYMENT404_01"));
+        mvc.perform(usdcRequest(project, ownerToken, 1)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PAYMENT404_01"));
+        Member artist = saveMember(MemberType.ARTIST);
+        mvc.perform(boardRequest(project, bearer(artist), 1, card)).andExpect(status().isForbidden());
+        long id = ticketId(mvc.perform(boardRequest(project, ownerToken, 1, card)).andExpect(status().isCreated()));
+        mvc.perform(boardRequest(project, ownerToken, 1, card)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PARTICIPATION409_01"));
+        for (var request : List.of(get(TICKET, id), delete(TICKET, id), post(RECEIPT, id), get(PAYMENT, id))) {
+            mvc.perform(request.header("Authorization", otherToken)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("PARTICIPATION404_01"));
+        }
+        mvc.perform(delete(TICKET, id).header("Authorization", ownerToken)).andExpect(status().isOk());
+        verifyCounters(project, 0, 0);
+        long reboarded = ticketId(mvc.perform(boardRequest(project, ownerToken, 1, card))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.boardingNumber").value(2)));
+        mvc.perform(get(TICKETS + "/me").header("Authorization", ownerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.BOARDING").value(1))
+                .andExpect(jsonPath("$.data.pageInfo.size").value(20))
+                .andExpect(jsonPath("$.data.content[0].participationId").value(reboarded));
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "CANCELLED_OR_FAILED")
+                        .param("size", "1").header("Authorization", ownerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1))
+                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(1))
+                .andExpect(jsonPath("$.data.content[0].participationId").value(id))
+                .andExpect(jsonPath("$.data.content[0].boardingNumber").isEmpty());
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "BOARDING").header("Authorization", ownerToken))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(TICKETS + "/me").header("Authorization", otherToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+    }
+
+    @Test
+    void readsPersistedPaymentThenAcknowledgesShippedTicketIdempotently() throws Exception {
+        long project = recruitingProject(2);
+        Member owner = saveMember(MemberType.FAN);
+        String token = bearer(owner);
+        long card = card(owner);
+        long id = ticketId(mvc.perform(boardRequest(project, token, 1, card)).andExpect(status().isCreated()));
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
+        mvc.perform(post(RECEIPT, id).header("Authorization", token))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PARTICIPATION409_05"));
+
+        Member other = saveMember(MemberType.FAN);
+        mvc.perform(boardRequest(project, bearer(other), 1, card(other))).andExpect(status().isCreated());
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("WAITING"))
+                .andExpect(jsonPath("$.data.amounts.shippingTierQuantity").value(2))
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(15550))
+                .andExpect(jsonPath("$.data.amounts.quotedTotalAmount").value(16050));
+
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        jdbc.update("UPDATE payments SET status = 'PAID', paid_at = ? WHERE participation_id = ?", now, id);
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.method.card.cardId").value(card))
+                .andExpect(jsonPath("$.data.method.card.last4").value("4321"))
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(15550))
+                .andExpect(jsonPath("$.data.amounts.quotedTotalAmount").value(16050));
+        mvc.perform(delete(TICKET, id).header("Authorization", token))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PARTICIPATION409_04"));
+        jdbc.update("UPDATE participations SET status = 'SHIPPED' WHERE id = ?", id);
+        jdbc.update("UPDATE projects SET status = 'SHIPPED' WHERE id = ?", project);
+        jdbc.update("UPDATE project_countries SET carrier = 'TEST', tracking_number = 'P123', shipped_at = ? WHERE project_id = ?",
+                now, project);
+        mvc.perform(get(TICKET, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.delivery.trackingNumber").value("P123"))
+                .andExpect(jsonPath("$.data.timeline[5].current").value(true));
+
+        var receipt = mvc.perform(post(RECEIPT, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RECEIVED")).andReturn();
+        assertThat(mvc.perform(post(RECEIPT, id).header("Authorization", token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).isEqualTo(receipt.getResponse().getContentAsString());
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "RECEIVED").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].status").value("RECEIVED"));
+    }
+
+    @Test
+    void serializesDuplicateAndCompetingBoardingAcrossGoal() throws Exception {
+        long project = recruitingProject(1);
+        Member first = saveMember(MemberType.FAN);
+        Member second = saveMember(MemberType.FAN);
+        String firstToken = bearer(first);
+        long firstCard = card(first);
+        var requests = List.of(boardRequest(project, firstToken, 1, firstCard),
+                boardRequest(project, firstToken, 1, firstCard),
+                boardRequest(project, bearer(second), 1, card(second)));
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(requests.size())) {
+            var responses = requests.stream().map(request -> pool.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                return mvc.perform(request).andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            var statuses = List.of(responses.get(0).get(30, TimeUnit.SECONDS), responses.get(1).get(30, TimeUnit.SECONDS),
+                    responses.get(2).get(30, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(201, 201, 409);
+        }
+        verifyCounters(project, 1, 1);
+        assertThat(jdbc.queryForList("SELECT status FROM participations WHERE project_id = ?", String.class, project))
+                .containsExactlyInAnyOrder("PAYMENT_PENDING", "WAITING");
+    }
+
+    @Test
+    void publishesParticipationOperationsWithBearerAuthenticationInSwagger() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes['Bearer Authentication'].scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/quote'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/participations'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/participations/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}/receipt'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}/payment'].get").exists());
+    }
+
+    private void verifyCounters(long project, int quantity, int fans) {
+        assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id = ?", Integer.class, project))
+                .isEqualTo(quantity);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM project_countries WHERE project_id = ?", Integer.class, project))
+                .isEqualTo(quantity);
+        assertThat(jdbc.queryForObject("SELECT participant_count FROM project_countries WHERE project_id = ?", Integer.class, project))
+                .isEqualTo(fans);
+    }
+
+    private long recruitingProject(int goal) {
+        long project = saveProject("RECRUITING", 0);
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("""
+                UPDATE projects SET current_quantity = 0, goal_quantity = ?, max_quantity_per_person = 5,
+                    funding_start_at = ?, funding_end_at = ? WHERE id = ?
+                """, goal, now.minusDays(1), now.plusDays(1), project);
+        jdbc.update("""
+                INSERT INTO project_countries (project_id, country_code, quantity, participant_count, shipping_tiers,
+                                               domestic_shipping_fee, duties_tax_rate)
+                VALUES (?, 'JP', 0, 0, %s, 2500, 0.1000)
+                """.formatted(jsonParameter()), project,
+                "[{\"fromQuantity\":1,\"feePerUnit\":2000},{\"fromQuantity\":2,\"feePerUnit\":1500},{\"fromQuantity\":5,\"feePerUnit\":1000}]");
+        return project;
+    }
+
+    private long card(Member member) {
+        jdbc.update("INSERT INTO payment_cards (member_id, billing_key, brand, last4) VALUES (?, 'fixture-key', 'VISA', '4321')",
+                member.getId());
+        return jdbc.queryForObject("SELECT id FROM payment_cards WHERE member_id = ?", Long.class, member.getId());
+    }
+
+    private void wallet(Member member) {
+        jdbc.update("INSERT INTO wallets (member_id, address, network, balance_usdc) VALUES (?, ?, 'TESTNET', 0)",
+                member.getId(), "fixture-wallet-" + member.getId());
+    }
+
+    private long ticketId(ResultActions actions) throws Exception {
+        return mapper.readTree(actions.andReturn().getResponse().getContentAsString()).at("/data/participationId").asLong();
+    }
+
+    private static MockHttpServletRequestBuilder boardRequest(long project, String token, int quantity, long card) {
+        return request(project, token, """
+                {"quantity": %d, "paymentMethodType": "CARD", "cardId": %d}
+                """.formatted(quantity, card));
+    }
+
+    private static MockHttpServletRequestBuilder usdcRequest(long project, String token, int quantity) {
+        return request(project, token, """
+                {"quantity": %d, "paymentMethodType": "USDC"}
+                """.formatted(quantity));
+    }
+
+    private static MockHttpServletRequestBuilder request(long project, String token, String body) {
+        return post(BOARD, project).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+}

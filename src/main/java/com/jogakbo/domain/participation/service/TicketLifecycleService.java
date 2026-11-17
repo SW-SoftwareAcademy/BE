@@ -2,6 +2,7 @@ package com.jogakbo.domain.participation.service;
 
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.response.TicketCancellation;
+import com.jogakbo.domain.participation.dto.response.TicketReceipt;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
@@ -68,6 +69,17 @@ public class TicketLifecycleService {
             promoteWaitingTickets(project, now);
         }
         return cancellation(ticket);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TicketReceipt receive(Long memberId, long id) {
+        Participation ticket = lockProjectAndLoadTicket(memberId, id);
+        if (ticket.getStatus() == ParticipationStatus.SHIPPED) {
+            ticket.receive(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+        } else if (ticket.getStatus() != ParticipationStatus.RECEIVED) {
+            throw new CustomException(ParticipationErrorCode.RECEIPT_UNAVAILABLE);
+        }
+        return new TicketReceipt(ticket.getId(), ticket.getStatus(), ticket.getReceivedAt());
     }
 
     private Participation lockProjectAndLoadTicket(Long memberId, long id) {

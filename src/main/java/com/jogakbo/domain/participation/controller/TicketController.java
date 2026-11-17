@@ -5,6 +5,7 @@ import com.jogakbo.domain.participation.dto.response.TicketCancellation;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketList;
 import com.jogakbo.domain.participation.dto.response.TicketPaymentDetails;
+import com.jogakbo.domain.participation.dto.response.TicketReceipt;
 import com.jogakbo.domain.participation.service.TicketLifecycleService;
 import com.jogakbo.domain.participation.service.TicketQueryService;
 import com.jogakbo.global.common.BaseResponse;
@@ -54,6 +55,14 @@ public class TicketController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
             @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
         return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
+    }
+
+    @Operation(summary = "수령 확인", description = "발송 완료된 뱃표를 수령 완료 처리합니다.")
+    @PostMapping("/{participationId}/receipt")
+    public BaseResponse<TicketReceipt> receive(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(lifecycle.receive(memberId, positiveId("participationId", participationId)));
     }
 
     @Operation(summary = "결제 정보 조회", description = "본인 뱃표에 저장된 결제 금액과 상태를 조회합니다.")
