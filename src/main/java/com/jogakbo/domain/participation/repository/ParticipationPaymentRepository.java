@@ -20,4 +20,16 @@ public interface ParticipationPaymentRepository extends Repository<Participation
             where p.id = pay.participationId and p.project.id = :projectId and pay.status = :status
             """)
     long countInProject(Long projectId, ParticipationPayment.Status status);
+
+    @Query("""
+            select p.project.id as projectId, count(pay) as paidCount from ParticipationPayment pay, Participation p
+            where p.id = pay.participationId and p.project.id in :projectIds and pay.status = :status
+            group by p.project.id
+            """)
+    List<ProjectPaymentCount> countInProjects(Collection<Long> projectIds, ParticipationPayment.Status status);
+
+    interface ProjectPaymentCount {
+        Long getProjectId();
+        long getPaidCount();
+    }
 }

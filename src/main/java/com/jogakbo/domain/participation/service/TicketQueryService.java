@@ -31,7 +31,6 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +58,7 @@ public class TicketQueryService {
         List<Participation> pending = request.active() ? tickets.findByMemberIdAndStatus(memberId, PAYMENT_PENDING)
                 : List.of();
         Map<Long, ParticipationPayment> paymentRecords = paymentRecords(page.getContent(), pending);
-        Map<Long, Progress> progressByProject = new HashMap<>();
+        Map<Long, Progress> progressByProject = progressByProject(page.getContent());
         var items = page.getContent().stream()
                 .map(ticket -> listItem(ticket, paymentRecords.get(ticket.getId()), progressByProject)).toList();
         return new TicketList(counts(memberId, request), pendingPayment(pending, paymentRecords), items, PageInfo.from(page));
@@ -164,7 +163,7 @@ public class TicketQueryService {
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
                 project.getArtist().getArtistName());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
-                ? progressByProject.computeIfAbsent(project.getId(), ignored -> progress(project)) : null;
+                ? progressByProject.get(project.getId()) : null;
         return new TicketList.Item(ticket.getId(), status, ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(),
                 summary, ticket.getCountryCode(), ticket.getQuantity(),
                 status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null,
@@ -175,9 +174,22 @@ public class TicketQueryService {
                 ticket.getReceivedAt() == null ? ticket.getClosedAt() : ticket.getReceivedAt(), refund(payment));
     }
 
-    private Progress progress(Project project) {
-        return new Progress(paidCount(project), countries.findParticipantTotals(List.of(project.getId()))
-                .stream().mapToLong(ProjectCountryRepository.ParticipantTotal::getParticipantCount).sum());
+    private Map<Long, Progress> progressByProject(List<Participation> page) {
+        List<Long> projectIds = page.stream()
+                .filter(ticket -> ticket.getStatus() == ParticipationStatus.DEPARTURE_PENDING)
+                .map(ticket -> ticket.getProject().getId()).distinct().toList();
+        if (projectIds.isEmpty()) {
+            return Map.of();
+        }
+
+        var participantCounts = countries.findParticipantTotals(projectIds).stream().collect(Collectors.toMap(
+                ProjectCountryRepository.ParticipantTotal::getProjectId,
+                ProjectCountryRepository.ParticipantTotal::getParticipantCount));
+        var paidCounts = payments.countInProjects(projectIds, ParticipationPayment.Status.PAID).stream()
+                .collect(Collectors.toMap(ParticipationPaymentRepository.ProjectPaymentCount::getProjectId,
+                        ParticipationPaymentRepository.ProjectPaymentCount::getPaidCount));
+        return projectIds.stream().collect(Collectors.toMap(Function.identity(),
+                id -> new Progress(paidCounts.getOrDefault(id, 0L), participantCounts.getOrDefault(id, 0L))));
     }
 
     private long paidCount(Project project) {

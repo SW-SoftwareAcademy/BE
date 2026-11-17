@@ -102,7 +102,7 @@ public class BoardingService {
                 openPayments(project);
             }
         }
-        return new BoardingResponse(ticket.getId(), ticket.getType(), waiting ? WAITING : BOARDING,
+        return new BoardingResponse(ticket.getId(), ticket.getType(), ticket.getStatus(),
                 boardingNumber, waitingNumber, projectId, project.getTitle(), project.getArtist().getArtistName(),
                 country.getCountryCode(), quantity, now, pricing.estimate().totalAmount(), nextTier);
     }

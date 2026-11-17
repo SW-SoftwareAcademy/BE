@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -94,20 +96,22 @@ public class TicketLifecycleService {
     }
 
     private void promoteWaitingTickets(Project project, LocalDateTime now) {
+        Map<Participation, ProjectCountry> promoted = new LinkedHashMap<>();
         while (project.getCurrentQuantity() < project.getPaymentCapacityQuantity()) {
             var first = tickets.findFirstByProjectIdAndStatusOrderByWaitingNumberAsc(
                     project.getId(), ParticipationStatus.WAITING);
             int available = project.getPaymentCapacityQuantity() - project.getCurrentQuantity();
             if (first.isEmpty() || first.get().getQuantity() > available) {
-                return;
+                break;
             }
             Participation next = first.get();
             next.promote(tickets.lastBoardingNumber(project.getId()) + 1, now);
             project.adjustBoardedQuantity(next.getQuantity());
             ProjectCountry destination = country(next);
             destination.adjustBoarding(next.getQuantity(), 1);
-            paymentOpening.open(next, destination, next.defaultPaymentDeadline());
+            promoted.put(next, destination);
         }
+        promoted.forEach((ticket, destination) -> paymentOpening.open(ticket, destination, ticket.defaultPaymentDeadline()));
     }
 
     private ProjectCountry country(Participation ticket) {

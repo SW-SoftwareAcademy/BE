@@ -85,14 +85,16 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         wallet(first);
 
         long accepted = ticketId(mvc.perform(boardRequest(project, ownerToken, 2, card))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.boardingNumber").value(1))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.data.boardingNumber").value(1))
                 .andExpect(jsonPath("$.data.quantityToNextShippingTier").value(3)));
         mvc.perform(get(TICKET, accepted).header("Authorization", ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
                 .andExpect(jsonPath("$.data.amounts.totalAmount").value(28600));
         long waiting = ticketId(mvc.perform(usdcRequest(project, firstToken, 2))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(1)));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("WAITING"))
+                .andExpect(jsonPath("$.data.waitingNumber").value(1)));
         long secondWaiting = ticketId(mvc.perform(boardRequest(project, secondToken, 1, card(second)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(2)));
         mvc.perform(get(QUOTE, project).param("quantity", "1").header("Authorization", ownerToken))
@@ -124,6 +126,105 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         String deadline = mapper.readTree(banner.getResponse().getContentAsString()).at("/data/pendingPayment/nearestDeadline").asText();
         assertThat(LocalDateTime.parse(deadline)).isEqualTo(promoted.plusHours(24));
         verifyCounters(project, 2, 1);
+    }
+
+    @Test
+    void calculatesAllPromotedPaymentsFromFinalCountryQuantityWhenNextWaiterDoesNotFit() throws Exception {
+        long project = recruitingProject(3);
+        Member owner = saveMember(MemberType.FAN);
+        Member first = saveMember(MemberType.FAN);
+        Member second = saveMember(MemberType.FAN);
+        Member third = saveMember(MemberType.FAN);
+        String ownerToken = bearer(owner);
+        String firstToken = bearer(first);
+        String secondToken = bearer(second);
+        String thirdToken = bearer(third);
+        long accepted = ticketId(mvc.perform(boardRequest(project, ownerToken, 3, card(owner)))
+                .andExpect(status().isCreated()));
+        long firstWaiting = ticketId(mvc.perform(boardRequest(project, firstToken, 1, card(first)))
+                .andExpect(status().isCreated()));
+        long secondWaiting = ticketId(mvc.perform(boardRequest(project, secondToken, 1, card(second)))
+                .andExpect(status().isCreated()));
+        long thirdWaiting = ticketId(mvc.perform(boardRequest(project, thirdToken, 2, card(third)))
+                .andExpect(status().isCreated()));
+
+        mvc.perform(delete(TICKET, accepted).header("Authorization", ownerToken)).andExpect(status().isOk());
+        for (var request : List.of(get(PAYMENT, firstWaiting).header("Authorization", firstToken),
+                get(PAYMENT, secondWaiting).header("Authorization", secondToken))) {
+            mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.amounts.shippingTierQuantity").value(2))
+                    .andExpect(jsonPath("$.data.amounts.bundleShippingFee").value(1500));
+        }
+        mvc.perform(get(TICKET, thirdWaiting).header("Authorization", thirdToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("WAITING"));
+        verifyCounters(project, 2, 2);
+    }
+
+    @Test
+    void missingDutyRateRollsBackGoalOpeningAndWaitlistPromotion() throws Exception {
+        long project = recruitingProject(2);
+        Member first = saveMember(MemberType.FAN);
+        Member second = saveMember(MemberType.FAN);
+        Member waiting = saveMember(MemberType.FAN);
+        String firstToken = bearer(first);
+        String secondToken = bearer(second);
+        String waitingToken = bearer(waiting);
+        long secondCard = card(second);
+        long firstTicket = ticketId(mvc.perform(boardRequest(project, firstToken, 1, card(first)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("BOARDING")));
+
+        jdbc.update("UPDATE project_countries SET duties_tax_rate = NULL WHERE project_id = ?", project);
+        mvc.perform(boardRequest(project, secondToken, 1, secondCard))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("GLOBAL500"));
+        assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id = ?", String.class, project))
+                .isEqualTo("RECRUITING");
+        assertThat(jdbc.queryForList("SELECT status FROM participations WHERE project_id = ?", String.class, project))
+                .containsExactly("BOARDING");
+        mvc.perform(get(PAYMENT, firstTicket).header("Authorization", firstToken)).andExpect(status().isNotFound());
+        verifyCounters(project, 1, 1);
+
+        jdbc.update("UPDATE project_countries SET duties_tax_rate = 0.1000 WHERE project_id = ?", project);
+        long secondTicket = ticketId(mvc.perform(boardRequest(project, secondToken, 1, secondCard))
+                .andExpect(status().isCreated()));
+        long waitingTicket = ticketId(mvc.perform(boardRequest(project, waitingToken, 1, card(waiting)))
+                .andExpect(status().isCreated()));
+        jdbc.update("UPDATE project_countries SET duties_tax_rate = NULL WHERE project_id = ?", project);
+
+        mvc.perform(delete(TICKET, secondTicket).header("Authorization", secondToken))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("GLOBAL500"));
+        mvc.perform(get(TICKET, secondTicket).header("Authorization", secondToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"));
+        mvc.perform(get(TICKET, waitingTicket).header("Authorization", waitingToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("WAITING"));
+        mvc.perform(get(PAYMENT, waitingTicket).header("Authorization", waitingToken)).andExpect(status().isNotFound());
+        verifyCounters(project, 2, 2);
+    }
+
+    @Test
+    void listsDepartureProgressForDistinctProjectsAndDefaultsMissingPaidTotalsToZero() throws Exception {
+        long firstProject = recruitingProject(2);
+        long secondProject = recruitingProject(1);
+        Member fan = saveMember(MemberType.FAN);
+        Member other = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long fanCard = card(fan);
+
+        long first = ticketId(mvc.perform(boardRequest(firstProject, token, 1, fanCard))
+                .andExpect(status().isCreated()));
+        mvc.perform(boardRequest(firstProject, bearer(other), 1, card(other))).andExpect(status().isCreated());
+        long second = ticketId(mvc.perform(boardRequest(secondProject, token, 1, fanCard))
+                .andExpect(status().isCreated()));
+        jdbc.update("UPDATE payments SET status = 'PAID' WHERE participation_id = ?", first);
+        jdbc.update("UPDATE participations SET status = 'DEPARTURE_PENDING' WHERE id IN (?, ?)", first, second);
+
+        mvc.perform(get(TICKETS + "/me").param("status", "DEPARTURE_PENDING").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].participationId").value(second))
+                .andExpect(jsonPath("$.data.content[0].paidCount").value(0))
+                .andExpect(jsonPath("$.data.content[0].participantCount").value(1))
+                .andExpect(jsonPath("$.data.content[1].participationId").value(first))
+                .andExpect(jsonPath("$.data.content[1].paidCount").value(1))
+                .andExpect(jsonPath("$.data.content[1].participantCount").value(2));
     }
 
     @Test

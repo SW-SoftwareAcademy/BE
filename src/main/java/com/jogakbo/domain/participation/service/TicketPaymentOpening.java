@@ -17,11 +17,12 @@ class TicketPaymentOpening {
     // Invoked under the caller's project lock.
     void open(Participation ticket, ProjectCountry country, LocalDateTime deadline) {
         if (country == null || country.getSortedShippingTiers().isEmpty()) {
-            return;
+            throw new IllegalStateException("결제에 필요한 배송 설정이 없습니다. participationId=" + ticket.getId());
         }
-        var pricing = BoardingPricing.calculate(ticket.getProject(), country, ticket.getQuantity(), country.getQuantity());
-        if (pricing.estimate().dutiesAndTaxes() != null) {
-            payments.save(ParticipationPayment.waiting(ticket, pricing.estimate(), deadline));
+        var estimate = BoardingPricing.calculate(ticket.getProject(), country, ticket.getQuantity(), country.getQuantity()).estimate();
+        if (estimate.dutiesAndTaxes() == null) {
+            throw new IllegalStateException("결제에 필요한 관부가세율이 없습니다. participationId=" + ticket.getId());
         }
+        payments.save(ParticipationPayment.waiting(ticket, estimate, deadline));
     }
 }
