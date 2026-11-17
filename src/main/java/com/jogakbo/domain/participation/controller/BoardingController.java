@@ -8,6 +8,8 @@ import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.exception.InvalidInputException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,7 +35,19 @@ public class BoardingController {
                 (int) positiveNumber("quantity", quantity, Integer.MAX_VALUE)));
     }
 
-    @Operation(summary = "탑승하기", description = "목표 달성 전에는 탑승하고, 결제 가능 기간에는 대기 순번을 발급합니다.")
+    @Operation(summary = "탑승하기", description = "목표 달성 전에는 탑승하고, 결제 가능 기간에는 대기 순번을 발급합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = BoardingRequest.class),
+                            examples = {
+                                    @ExampleObject(name = "CARD", summary = "카드", description = "cardId를 본인의 등록 카드 ID로 바꿔 주세요.",
+                                            value = """
+                                                    {"quantity": 2, "paymentMethodType": "CARD", "cardId": 5}
+                                                    """),
+                                    @ExampleObject(name = "USDC", summary = "USDC 지갑", description = "본인의 USDC 지갑을 사용합니다.",
+                                            value = """
+                                                    {"quantity": 2, "paymentMethodType": "USDC"}
+                                                    """)
+                            })))
     @PostMapping("/participations")
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<BoardingResponse> board(

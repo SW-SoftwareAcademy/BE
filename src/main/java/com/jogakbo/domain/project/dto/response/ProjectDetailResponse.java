@@ -46,8 +46,11 @@ public record ProjectDetailResponse(
                                   boolean isMyCountry) {}
     public record GoodsInfo(String summary, String size, String material, String composition) {}
     public record PaymentProgress(long participantCount, Long paidCount, LocalDateTime paymentDeadline) {}
-    public record Participation(Long participationId, String type, Integer boardingNumber, Integer waitingNumber,
-                                Integer quantity, String status) {}
+    public record Participation(Long participationId,
+                                @Schema(allowableValues = {"BOARDING", "WAITING"}) String type,
+                                Integer boardingNumber, Integer waitingNumber, Integer quantity,
+                                @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
+                                        "DEPARTURE_PENDING", "PRODUCTION", "SHIPPED"}) String status) {}
     public record Failure(String reason, int currentQuantity, int goalQuantity, Long paidCount,
                           long participantCount, Long myRefundAmount) {}
 }

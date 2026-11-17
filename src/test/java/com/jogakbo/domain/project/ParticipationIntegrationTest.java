@@ -1,8 +1,10 @@
 package com.jogakbo.domain.project;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -11,7 +13,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -233,8 +238,8 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
     }
 
     @Test
-    void publishesParticipationOperationsWithBearerAuthenticationInSwagger() throws Exception {
-        mvc.perform(get("/v3/api-docs"))
+    void publishesParticipationOptionsAndBearerAuthenticationInSwagger() throws Exception {
+        var result = mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes['Bearer Authentication'].scheme").value("bearer"))
                 .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/quote'].get").exists())
@@ -243,7 +248,30 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}/receipt'].post").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}/payment'].get").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/participations/{participationId}/payment'].get").exists())
+                .andReturn();
+        JsonNode spec = mapper.readTree(result.getResponse().getContentAsString());
+        Map<String, JsonNode> filters = new HashMap<>();
+        spec.at("/paths/~1api~1v1~1participations~1me/get/parameters")
+                .forEach(parameter -> filters.put(parameter.path("name").asText(), parameter.path("schema")));
+        assertThat(filters.get("tab").path("enum")).extracting(JsonNode::asText).containsExactly("ACTIVE", "PAST");
+        assertThat(filters.get("tab").path("default").asText()).isEqualTo("ACTIVE");
+        var validStatuses = new ArrayList<>(ParticipationStatus.ACTIVE.stream().map(Enum::name).toList());
+        validStatuses.addAll(List.of("RECEIVED", "CANCELLED_OR_FAILED"));
+        assertThat(filters.get("status").path("enum")).extracting(JsonNode::asText)
+                .containsExactlyInAnyOrderElementsOf(validStatuses);
+
+        JsonNode examples = spec.at("/paths/~1api~1v1~1projects~1{projectId}~1participations/post"
+                + "/requestBody/content/application~1json/examples");
+        assertThat(examples.at("/CARD/value/paymentMethodType").asText()).isEqualTo("CARD");
+        assertThat(examples.at("/CARD/value/cardId").asLong()).isEqualTo(5L);
+        assertThat(examples.at("/USDC/value/paymentMethodType").asText()).isEqualTo("USDC");
+        assertThat(examples.at("/USDC/value/cardId").isMissingNode()).isTrue();
+        assertThat(spec.at("/components/schemas/BoardingRequest/properties/paymentMethodType/enum"))
+                .extracting(JsonNode::asText).containsExactly("CARD", "USDC");
+        assertThat(spec.at("/components/schemas/Participation/properties/status/enum"))
+                .extracting(JsonNode::asText).containsExactlyInAnyOrderElementsOf(
+                        ParticipationStatus.ACTIVE.stream().map(Enum::name).toList());
     }
 
     private void verifyCounters(long project, int quantity, int fans) {

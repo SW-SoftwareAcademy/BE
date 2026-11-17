@@ -31,8 +31,18 @@ public class TicketController {
     @GetMapping("/me")
     public BaseResponse<TicketList> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(allowableValues = {"ACTIVE", "PAST"}))
+            @Parameter(description = "`ACTIVE`는 진행 중, `PAST`는 지난 뱃표를 조회합니다.",
+                    schema = @Schema(allowableValues = {"ACTIVE", "PAST"}, defaultValue = "ACTIVE"))
             @RequestParam(defaultValue = "ACTIVE") String tab,
+            @Parameter(description = """
+                    생략하면 선택한 탭의 전체 뱃표를 조회합니다. 탭과 맞지 않는 상태를 선택하면 400을 반환합니다.
+
+                    - `ACTIVE`: `BOARDING`(탑승 중), `WAITING`(대기 중), `PAYMENT_PENDING`(결제 대기),
+                      `DEPARTURE_PENDING`(출항 대기), `PRODUCTION`(제작 중), `SHIPPED`(발송 완료)
+                    - `PAST`: `RECEIVED`(수령 완료), `CANCELLED_OR_FAILED`(취소·마감·실패)
+                    """,
+                    schema = @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
+                            "DEPARTURE_PENDING", "PRODUCTION", "SHIPPED", "RECEIVED", "CANCELLED_OR_FAILED"}))
             @RequestParam(required = false) String status,
             @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
