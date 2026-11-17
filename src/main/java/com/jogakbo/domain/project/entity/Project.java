@@ -61,6 +61,7 @@ public class Project extends BaseTimeEntity {
 
     private int goalQuantity;
     private int currentQuantity;
+    private Integer paymentCapacityQuantity;
     private Integer maxQuantityPerPerson;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -79,6 +80,8 @@ public class Project extends BaseTimeEntity {
 
     private LocalDateTime paymentOpenedAt;
     private LocalDateTime paymentDeadline;
+    private LocalDateTime departedAt;
+    private LocalDateTime productionStartedAt;
     private LocalDate expectedShippingDate;
 
     @Column(length = 100)
@@ -96,6 +99,31 @@ public class Project extends BaseTimeEntity {
     private int likeCount;
     @Column(length = 30)
     private String failureReason;
+
+    public void adjustBoardedQuantity(int delta) {
+        currentQuantity = Math.addExact(currentQuantity, delta);
+        if (currentQuantity < 0) {
+            throw new IllegalStateException("공동제작 탑승 수량이 음수가 될 수 없습니다.");
+        }
+    }
+
+    public void openPayment(LocalDateTime now) {
+        finalUnitPrice = priceAt(currentQuantity);
+        paymentCapacityQuantity = currentQuantity;
+        status = ProjectStatus.PAYMENT;
+        paymentOpenedAt = now;
+        paymentDeadline = now.plusHours(48);
+    }
+
+    public boolean isAcceptingWaitlist(LocalDateTime now) {
+        return status == ProjectStatus.PAYMENT && paymentDeadline != null && now.isBefore(paymentDeadline);
+    }
+
+    public void capturePaymentCapacity() {
+        if (paymentCapacityQuantity == null) {
+            paymentCapacityQuantity = Math.max(goalQuantity, currentQuantity);
+        }
+    }
 
     public void incrementLikeCount() {
         likeCount++;
