@@ -2,6 +2,7 @@ package com.jogakbo.domain.participation.controller;
 
 import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.TicketCancellation;
+import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketList;
 import com.jogakbo.domain.participation.service.TicketLifecycleService;
 import com.jogakbo.domain.participation.service.TicketQueryService;
@@ -36,6 +37,14 @@ public class TicketController {
             @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
+    }
+
+    @Operation(summary = "뱃표 상세 조회")
+    @GetMapping("/{participationId}")
+    public BaseResponse<TicketDetails> detail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(queries.detail(memberId, positiveId("participationId", participationId)));
     }
 
     @Operation(summary = "탑승 취소", description = "결제 전의 탑승 또는 대기를 취소합니다.")
