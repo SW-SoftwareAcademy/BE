@@ -1,0 +1,98 @@
+name: Publish and deploy backend
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_to_vm:
+        description: Start the backend on the VM after publishing
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jogakbo-backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build and publish backend image
+        shell: bash
+        env:
+          BACKEND_IMAGE: ${{ vars.BACKEND_IMAGE }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Select the main branch to publish the production image."
+            exit 1
+          fi
+          if [[ ! "$BACKEND_IMAGE" =~ ^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9._-]*$ ]]; then
+            echo "::error::Set the BACKEND_IMAGE variable to your Docker Hub namespace/repository, without a tag."
+            exit 1
+          fi
+          : "${DOCKERHUB_USERNAME:?Set the DOCKERHUB_USERNAME secret}"
+          : "${DOCKERHUB_TOKEN:?Set the DOCKERHUB_TOKEN secret}"
+
+          docker build --tag "$BACKEND_IMAGE:$GITHUB_SHA" --tag "$BACKEND_IMAGE:main" .
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$BACKEND_IMAGE:$GITHUB_SHA"
+          docker push "$BACKEND_IMAGE:main"
+
+  deploy:
+    needs: publish
+    if: ${{ inputs.deploy_to_vm }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BACKEND_IMAGE: ${{ vars.BACKEND_IMAGE }}
+      VM_HOST: ${{ vars.VM_HOST }}
+      VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+      VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+    steps:
+      - name: Pull and start backend on the VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${VM_HOST:?Set the VM_HOST variable}"
+          : "${VM_SSH_KEY:?Set the VM_SSH_KEY secret}"
+          : "${VM_KNOWN_HOSTS:?Set the VM_KNOWN_HOSTS secret}"
+
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$VM_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
+          printf '%s\n' "$VM_KNOWN_HOSTS" | tr -d '\r' > "$ssh_dir/known_hosts"
+
+          printf -v remote_command 'bash -s -- %q %q' "$BACKEND_IMAGE" "$GITHUB_SHA"
+          ssh -T -p 2022 -i "$ssh_dir/key" \
+            -o BatchMode=yes -o ConnectTimeout=10 -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            "ubuntu@$VM_HOST" "$remote_command" <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/nginx-test"
+          test -f compose.yaml
+          test -f compose.backend.yaml
+          test -r .backend.env
+
+          compose=(sudo -n env BACKEND_IMAGE="$1" BACKEND_TAG="$2"
+            docker compose -f compose.yaml -f compose.backend.yaml --profile backend)
+          expected="$1:$2"
+          actual="$("${compose[@]}" config --images backend)"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "Configure the backend service in compose.backend.yaml before deploying." >&2
+            exit 1
+          fi
+          "${compose[@]}" pull backend
+          "${compose[@]}" up -d --no-deps --wait --wait-timeout 90 backend
+          REMOTE
