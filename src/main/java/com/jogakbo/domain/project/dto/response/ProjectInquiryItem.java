@@ -1,0 +1,27 @@
+package com.jogakbo.domain.project.dto.response;
+
+import com.jogakbo.domain.project.entity.ProjectInquiry;
+
+import java.time.LocalDateTime;
+
+public record ProjectInquiryItem(
+        Long inquiryId,
+        ProjectInquiry.Status status,
+        boolean secret,
+        boolean mine,
+        String content,
+        String writerNickname,
+        LocalDateTime createdAt,
+        Answer answer
+) {
+    public static ProjectInquiryItem from(ProjectInquiry inquiry, Long memberId, String artistName) {
+        boolean mine = inquiry.getWriter().getId().equals(memberId);
+        boolean canRead = mine || !inquiry.isSecret();
+        Answer answer = canRead && inquiry.getStatus() == ProjectInquiry.Status.ANSWERED && inquiry.getAnswerContent() != null
+                ? new Answer(artistName, inquiry.getAnswerContent(), inquiry.getAnsweredAt()) : null;
+        return new ProjectInquiryItem(inquiry.getId(), inquiry.getStatus(), inquiry.isSecret(), mine,
+                canRead ? inquiry.getContent() : null, inquiry.getWriter().getNickname(), inquiry.getCreatedAt(), answer);
+    }
+
+    public record Answer(String artistName, String content, LocalDateTime answeredAt) {}
+}

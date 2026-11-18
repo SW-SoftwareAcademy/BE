@@ -1,6 +1,8 @@
 package com.jogakbo.global.exception;
 
 import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.domain.auth.exception.RetryAfterException;
+import com.jogakbo.domain.file.exception.FileErrorCode;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +11,9 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.stream.Collectors;
 
@@ -17,8 +22,13 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(CustomException.class)
-    public ResponseEntity<BaseResponse<Void>> handleCustomException(CustomException exception) {
-        return errorResponse(exception.getErrorCode());
+    public ResponseEntity<BaseResponse<Object>> handleCustomException(CustomException exception) {
+        BaseErrorCode code = exception.getErrorCode();
+        var response = ResponseEntity.status(code.getHttpStatus());
+        if (exception instanceof RetryAfterException retry) {
+            response.header("Retry-After", Long.toString(retry.getRetryAfterSeconds()));
+        }
+        return response.body(BaseResponse.failure(code.getCode(), exception.getMessage(), exception.getData()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -41,6 +51,26 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException exception
     ) {
         return errorResponse(GlobalErrorCode.MALFORMED_REQUEST);
+    }
+
+    @ExceptionHandler(InvalidInputException.class)
+    public ResponseEntity<BaseResponse<Void>> handleInvalidInput(InvalidInputException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getMessage());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<BaseResponse<Void>> handleMissingParameter(MissingServletRequestParameterException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getParameterName() + ": 필수입니다.");
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<BaseResponse<Void>> handleMissingPart(MissingServletRequestPartException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getRequestPartName() + ": 필수입니다.");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<BaseResponse<Void>> handleUploadSizeExceeded(MaxUploadSizeExceededException exception) {
+        return errorResponse(FileErrorCode.FILE_TOO_LARGE);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

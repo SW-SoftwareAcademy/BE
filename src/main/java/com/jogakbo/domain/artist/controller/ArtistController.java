@@ -1,0 +1,144 @@
+package com.jogakbo.domain.artist.controller;
+
+import com.jogakbo.domain.artist.dto.request.ArtistFollowNotificationRequest;
+import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
+import com.jogakbo.domain.artist.dto.response.ArtistFollowNotificationResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistListItem;
+import com.jogakbo.domain.artist.dto.response.ArtistProfileResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
+import com.jogakbo.domain.artist.service.ArtistFollowService;
+import com.jogakbo.domain.artist.service.ArtistQueryService;
+import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.global.common.PageResponse;
+import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "Artist", description = "작가")
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/artists")
+public class ArtistController {
+    private final ArtistQueryService artists;
+    private final ArtistFollowService follows;
+
+    @Operation(summary = "작가 목록 조회", description = """
+            활동명이나 로마자 표기로 검색할 수 있습니다. 로그인하면 내 팔로우 여부가 표시됩니다.
+            추천순은 기준이 정해지기 전까지 새로 온 순으로 표시합니다.
+            작품 검색과 미리보기는 작품 데이터 연결 후 제공됩니다.
+            활동 상태, 굿즈 종류, 진행 중인 배 순은 아직 사용할 수 없습니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 검색 조건")
+    @ApiResponse(responseCode = "503", description = "아직 사용할 수 없는 검색 조건")
+    @GetMapping
+    public BaseResponse<PageResponse<ArtistListItem>> list(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "활동명 또는 로마자", example = "하린")
+            @RequestParam(required = false) String keyword,
+            @Parameter(description = "장르 코드. 여러 개는 쉼표로 구분", example = "ILLUSTRATION,WEBTOON")
+            @RequestParam(required = false) String genres,
+            @Parameter(description = "활동 상태. 연결 준비 중")
+            @RequestParam(required = false) String activityStatuses,
+            @Parameter(description = "굿즈 종류. 연결 준비 중")
+            @RequestParam(required = false) String goodsTypes,
+            @Parameter(schema = @Schema(implementation = ArtistSearchRequest.Sort.class, defaultValue = "RECOMMENDED"))
+            @RequestParam(defaultValue = "RECOMMENDED") String sort,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        ArtistSearchRequest request = ArtistSearchRequest.parse(keyword, genres, activityStatuses, goodsTypes,
+                sort, page, size);
+        return BaseResponse.success(artists.list(memberId, request));
+    }
+
+    @Operation(summary = "작가 프로필 조회", description = "로그인하면 내 팔로우 여부와 작가별 알림 설정을 확인할 수 있습니다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @GetMapping("/{artistId}")
+    public BaseResponse<ArtistProfileResponse> getProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId) {
+        return BaseResponse.success(artists.getProfile(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가 팔로우", description = """
+            로그인한 팬이 작가를 팔로우합니다. 처음에는 두 알림 설정을 모두 켭니다.
+            같은 요청을 다시 보내면 현재 팔로워 수와 기존 알림 설정을 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "팔로우 상태와 알림 설정 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @PutMapping("/{artistId}/follow")
+    public BaseResponse<ArtistFollowResponse> follow(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId) {
+        return BaseResponse.success(follows.follow(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가 언팔로우", description = """
+            팔로우 관계와 작가별 알림 설정을 삭제합니다. 팔로우 관계가 없어도 성공합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "언팔로우 상태 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @DeleteMapping("/{artistId}/follow")
+    public BaseResponse<ArtistUnfollowResponse> unfollow(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId) {
+        return BaseResponse.success(follows.unfollow(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "작가별 알림 설정", description = "팔로우한 작가의 두 알림 중 요청으로 받은 값만 저장합니다.")
+    @ApiResponse(responseCode = "200", description = "저장된 알림 설정 반환")
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 값")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "팔로우 관계가 없음")
+    @PatchMapping("/{artistId}/follow/notifications")
+    public BaseResponse<ArtistFollowNotificationResponse> updateFollowNotifications(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @PathVariable String artistId,
+            @RequestBody ArtistFollowNotificationRequest request) {
+        return BaseResponse.success(follows.updateNotifications(memberId, parseArtistId(artistId),
+                request.newProjectValue(), request.productionUpdateValue()));
+    }
+
+    private long parseArtistId(String artistId) {
+        try {
+            long id = Long.parseLong(artistId);
+            if (id > 0) {
+                return id;
+            }
+        } catch (NumberFormatException ignored) {
+            // 양의 정수가 아닌 경로 값은 같은 응답으로 처리합니다.
+        }
+        throw new InvalidInputException("artistId: 양의 정수를 입력해 주세요.");
+    }
+}

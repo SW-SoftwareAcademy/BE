@@ -70,8 +70,26 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("서버 내부 오류가 발생했습니다."));
     }
 
+    @Test
+    void argumentExceptionsRemainInternalButExplicitInputFailuresAreBadRequests() throws Exception {
+        mockMvc.perform(get("/test/argument"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("GLOBAL500"))
+                .andExpect(jsonPath("$.message").value("서버 내부 오류가 발생했습니다."));
+        mockMvc.perform(get("/test/input"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"))
+                .andExpect(jsonPath("$.message").value("agreements: 필수입니다."));
+    }
+
     @RestController
     static class TestController {
+
+        @GetMapping("/test/argument")
+        void argument() { throw new IllegalArgumentException("internal connection details"); }
+
+        @GetMapping("/test/input")
+        void input() { throw new InvalidInputException("agreements: 필수입니다."); }
 
         @GetMapping("/test/custom")
         void customException() {
