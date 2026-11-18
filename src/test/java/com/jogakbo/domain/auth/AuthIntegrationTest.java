@@ -15,8 +15,11 @@ import com.jogakbo.domain.terms.repository.PublishedTermsRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.availability.AvailabilityChangeEvent;
+import org.springframework.boot.availability.ReadinessState;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,6 +52,7 @@ class AuthIntegrationTest {
         String get() { return "ok"; }
     }
     @Autowired MockMvc mvc;
+    @Autowired ApplicationEventPublisher events;
     @Autowired ObjectMapper json;
     @Autowired MemberRepository members;
     @Autowired RefreshTokenRepository refreshTokens;
@@ -72,6 +76,23 @@ class AuthIntegrationTest {
         googleTokens.deleteAll();
         resetTokens.deleteAll();
         members.save(Member.createLocal("user@example.com", passwords.encode("password1"), "조각보", "KR", "ko"));
+    }
+
+    @Test
+    void readinessReturnsUnavailableWhileTheAppRefusesTraffic() throws Exception {
+        mvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotHaveJsonPath());
+
+        AvailabilityChangeEvent.publish(events, this, ReadinessState.REFUSING_TRAFFIC);
+        try {
+            mvc.perform(get("/actuator/health/readiness"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status").value("OUT_OF_SERVICE"));
+        } finally {
+            AvailabilityChangeEvent.publish(events, this, ReadinessState.ACCEPTING_TRAFFIC);
+        }
     }
 
     void publishTerms() {
