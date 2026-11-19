@@ -1,6 +1,7 @@
 package com.jogakbo.domain.participation.repository;
 
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
+import com.jogakbo.domain.participation.entity.PaymentMethodType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -38,7 +39,8 @@ public interface ParticipationPaymentRepository extends Repository<Participation
     long countInProject(Long projectId, ParticipationPayment.Status status);
 
     @Query("""
-            select p.project.id as projectId, count(pay) as paidCount from ParticipationPayment pay, Participation p
+            select p.project.id as projectId, count(pay) as paidCount, sum(pay.itemAmount) as paidAmount
+            from ParticipationPayment pay, Participation p
             where p.id = pay.participationId and p.project.id in :projectIds and pay.status = :status
             group by p.project.id
             """)
@@ -52,6 +54,19 @@ public interface ParticipationPaymentRepository extends Repository<Participation
                 and pay.status = com.jogakbo.domain.participation.entity.ParticipationPayment.Status.PAID
             """)
     PaidTotal findPaidTotal(Long projectId);
+
+    @Query("""
+            select pay.paymentMethodType as method, sum(pay.totalAmount) as total
+            from ParticipationPayment pay, Participation p
+            where p.id = pay.participationId and p.project.id = :projectId and pay.status = PAID
+            group by pay.paymentMethodType
+            """)
+    List<MethodTotal> findStudioPaidTotals(Long projectId);
+
+    interface MethodTotal {
+        PaymentMethodType getMethod();
+        long getTotal();
+    }
 
     interface PendingPayment {
         Long getParticipationId();
@@ -67,5 +82,6 @@ public interface ParticipationPaymentRepository extends Repository<Participation
     interface ProjectPaymentCount {
         Long getProjectId();
         long getPaidCount();
+        long getPaidAmount();
     }
 }

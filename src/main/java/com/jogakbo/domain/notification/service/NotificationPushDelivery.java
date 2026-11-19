@@ -112,6 +112,7 @@ class NotificationPushDelivery {
             case PRODUCTION_UPDATE -> preferences.isProductionUpdateAlert()
                     && follows.findByMemberIdAndArtistId(event.memberId(), event.artistId())
                             .map(ArtistFollow::isNotifyProductionUpdate).orElse(false);
+            case PARTICIPANT_UPDATE -> preferences.isProductionUpdateAlert();
         };
     }
 }

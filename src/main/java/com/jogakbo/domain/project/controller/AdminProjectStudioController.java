@@ -1,0 +1,61 @@
+package com.jogakbo.domain.project.controller;
+
+import com.jogakbo.domain.project.dto.response.StudioProjectResponse;
+import com.jogakbo.domain.project.service.ProjectStudioQuery;
+import com.jogakbo.global.common.BaseResponse;
+import com.jogakbo.global.common.PageQuery;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/admin")
+@Tag(name = "AdminProjectStudio", description = "관리자 공동제작 운영")
+public class AdminProjectStudioController {
+    private final ProjectStudioQuery studio;
+
+    @Operation(summary = "관리자 공동제작 목록 조회", description = """
+            제목이나 작가명으로 검색하고 화면 상태별 건수를 확인합니다.
+            주의 항목만 보기에서 결제 미달 위험, 모집·결제 실패, 발송 지연 건을 조회합니다.
+            현재 목록에 수요조사는 포함되지 않습니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 검색 또는 페이지 조건")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "관리자 권한 필요")
+    @GetMapping("/studio-items")
+    public BaseResponse<StudioProjectResponse.Search> list(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "공동제작 제목 또는 작가명 검색어", example = "달토끼")
+            @RequestParam(defaultValue = "") String keyword,
+            @Parameter(description = "스튜디오에 표시되는 공동제작 상태", example = "PRODUCTION")
+            @RequestParam(defaultValue = "ALL") ProjectStudioQuery.State displayState,
+            @Parameter(description = "주의 항목만 조회할지 선택합니다.",
+                    schema = @Schema(type = "boolean", defaultValue = "false"), example = "true")
+            @RequestParam(defaultValue = "false") boolean onlyAttention,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(studio.adminList(memberId, keyword, displayState, onlyAttention, PageQuery.parse(page, size)));
+    }
+
+    @Operation(summary = "관리자 공동제작 운영 상세",
+            description = "공동제작의 결제 수단별 집계, 미결제 탑승자, 나라별 배송 정보와 주의 사유를 조회합니다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "관리자 권한 필요")
+    @ApiResponse(responseCode = "404", description = "공동제작을 찾을 수 없음")
+    @GetMapping("/projects/{projectId}")
+    public BaseResponse<StudioProjectResponse.Detail> detail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "공동제작 ID", example = "21") @PathVariable Long projectId) {
+        return BaseResponse.success(studio.adminDetail(memberId, projectId));
+    }
+}
