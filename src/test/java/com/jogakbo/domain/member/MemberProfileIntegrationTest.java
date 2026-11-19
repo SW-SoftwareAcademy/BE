@@ -158,10 +158,10 @@ class MemberProfileIntegrationTest {
                 .andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"countryCode":"KR","displayCurrency":"USD"}
+                                {"countryCode":"ZZ","displayCurrency":"USD"}
                                 """))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("MEMBER503_01"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.countryCode").value("JP"))

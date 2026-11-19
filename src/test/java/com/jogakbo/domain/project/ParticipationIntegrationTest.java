@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -581,6 +582,35 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, waitingId))
                 .isEqualTo(1);
         verifyCounters(project, 1, 1);
+    }
+
+    @Test
+    void blocksCountryChangeInEveryActiveStateAndAllowsItAfterReceipt() throws Exception {
+        long project = recruitingProject(5);
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long id = ticketId(mvc.perform(boardRequest(project, token, 1, card(fan))).andExpect(status().isCreated()));
+        for (ParticipationStatus state : ParticipationStatus.ACTIVE) {
+            jdbc.update("UPDATE participations SET status = ? WHERE id = ?", state.name(), id);
+            mvc.perform(patch("/api/v1/members/me/locale").header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"countryCode\":\"US\",\"displayCurrency\":\"USD\"}"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMBER409_02"))
+                    .andExpect(jsonPath("$.data.activeParticipationCount").value(1));
+        }
+        mvc.perform(patch("/api/v1/members/me/locale").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"countryCode\":\"jp\",\"preferredLanguage\":\"en\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.countryCode").value("JP"));
+        assertThat(members.findById(fan.getId()).orElseThrow().getDisplayCurrency()).isEqualTo("KRW");
+        jdbc.update("UPDATE participations SET status = 'SHIPPED' WHERE id = ?", id);
+        mvc.perform(post(RECEIPT, id).header("Authorization", token)).andExpect(status().isOk());
+        mvc.perform(patch("/api/v1/members/me/locale").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"countryCode\":\"us\",\"displayCurrency\":\"USD\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.countryCode").value("US"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("USD"));
+        assertThat(participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getCountryCode()).isEqualTo("JP");
     }
 
     private void closeRecruitment(long project) {

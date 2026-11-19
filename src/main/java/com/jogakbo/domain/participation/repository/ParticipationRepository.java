@@ -39,6 +39,8 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             """)
     List<StatusCount> findStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
 
+    long countByMemberIdAndStatusIn(Long memberId, Collection<ParticipationStatus> statuses);
+
     long countByProjectIdAndStatus(Long projectId, ParticipationStatus status);
 
     long countByProjectIdAndCountryCodeAndStatus(Long projectId, String countryCode, ParticipationStatus status);

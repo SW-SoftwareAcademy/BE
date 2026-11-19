@@ -75,7 +75,7 @@ public class MemberAddressService {
         return provided == null ? current : provided.strip();
     }
 
-    private static String normalizeCountry(String country) {
+    static String normalizeCountry(String country) {
         String code = country.toUpperCase(Locale.ROOT);
         if (!SUPPORTED_COUNTRIES.contains(code)) {
             throw new InvalidInputException("countryCode: 지원하지 않는 배송 국가입니다.");
