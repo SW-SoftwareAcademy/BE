@@ -55,7 +55,8 @@ public class MemberController {
         return BaseResponse.success(artistFollowService.listFollowings(memberId, PageQuery.parse(page, size)));
     }
 
-    @Operation(summary = "내 정보 조회", description = "현재 로그인한 팬의 기본 프로필을 조회합니다.")
+    @Operation(summary = "내 정보 조회",
+            description = "현재 로그인한 팬의 프로필, 팔로잉 작가 수, 지난 뱃표 수, 가장 가까운 결제 대기 뱃표를 조회합니다.")
     @GetMapping
     public BaseResponse<MemberMeResponse> getMe(@AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(memberProfileService.getMe(memberId));

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -619,6 +621,84 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.countryCode").value("US"))
                 .andExpect(jsonPath("$.data.displayCurrency").value("USD"));
         assertThat(participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getCountryCode()).isEqualTo("JP");
+    }
+
+    @Test
+    void summarizesOwnPastTicketsAndShowsOnlyTheNearestOpenPayment() throws Exception {
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long cardId = card(fan);
+        Member other = saveMember(MemberType.FAN);
+        String otherToken = bearer(other);
+
+        long firstProject = recruitingProject(1);
+        long secondProject = recruitingProject(1);
+        long otherProject = recruitingProject(1);
+        long firstTicket = ticketId(mvc.perform(boardRequest(firstProject, token, 1, cardId)).andExpect(status().isCreated()));
+        long secondTicket = ticketId(mvc.perform(boardRequest(secondProject, token, 1, cardId)).andExpect(status().isCreated()));
+        long otherTicket = ticketId(mvc.perform(boardRequest(otherProject, otherToken, 1, card(other)))
+                .andExpect(status().isCreated()));
+        closeRecruitment(firstProject);
+        closeRecruitment(secondProject);
+        closeRecruitment(otherProject);
+
+        LocalDateTime openedAt = participations.findByIdAndMemberId(firstTicket, fan.getId()).orElseThrow()
+                .getProject().getPaymentOpenedAt();
+        LocalDateTime storedOpenedAt = jdbc.queryForObject("SELECT payment_opened_at FROM projects WHERE id = ?",
+                LocalDateTime.class, firstProject);
+        // Direct JDBC writes need to use the same storage time as Hibernate.
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime storedNow = now.plus(Duration.between(openedAt, storedOpenedAt));
+        jdbc.update("UPDATE projects SET title = ?, payment_deadline = ? WHERE id = ?",
+                "먼저 마감하는 프로젝트", storedNow.plusHours(1), firstProject);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", storedNow.plusHours(4), firstTicket);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", storedNow.plusHours(2), secondTicket);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", storedNow.plusMinutes(15), otherTicket);
+
+        long pastProject = recruitingProject(3);
+        long cancelled = ticketId(mvc.perform(boardRequest(pastProject, token, 1, cardId)).andExpect(status().isCreated()));
+        mvc.perform(delete(TICKET, cancelled).header("Authorization", token)).andExpect(status().isOk());
+        long received = ticketId(mvc.perform(boardRequest(pastProject, token, 1, cardId)).andExpect(status().isCreated()));
+        jdbc.update("UPDATE participations SET status = 'SHIPPED' WHERE id = ?", received);
+        mvc.perform(post(RECEIPT, received).header("Authorization", token)).andExpect(status().isOk());
+
+        long publicArtist = jdbc.queryForObject("SELECT artist_id FROM projects WHERE id = ?", Long.class, firstProject);
+        long hiddenArtist = jdbc.queryForObject("SELECT artist_id FROM projects WHERE id = ?", Long.class, secondProject);
+        for (long artist : List.of(publicArtist, hiddenArtist)) {
+            mvc.perform(put("/api/v1/artists/{id}/follow", artist).header("Authorization", token)).andExpect(status().isOk());
+        }
+        jdbc.update("UPDATE members SET status = 'SUSPENDED' WHERE id = (SELECT member_id FROM artists WHERE id = ?)",
+                hiddenArtist);
+
+        var first = mvc.perform(get("/api/v1/members/me").header("Authorization", token)
+                        .param("memberId", other.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.followingCount").value(1))
+                .andExpect(jsonPath("$.data.summary.pastParticipationCount").value(2))
+                .andExpect(jsonPath("$.data.pendingPayment.participationId").value(firstTicket))
+                .andExpect(jsonPath("$.data.pendingPayment.projectTitle").value("먼저 마감하는 프로젝트"))
+                .andReturn();
+        var banner = mapper.readTree(first.getResponse().getContentAsString()).at("/data/pendingPayment");
+        assertThat(LocalDateTime.parse(banner.get("paymentDeadline").asText())).isEqualTo(now.plusHours(1));
+
+        jdbc.update("UPDATE projects SET payment_deadline = ? WHERE id = ?", storedNow.minusMinutes(1), firstProject);
+        mvc.perform(get("/api/v1/members/me").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(secondTicket));
+
+        jdbc.update("UPDATE projects SET payment_deadline = ? WHERE id = ?", storedNow.plusHours(1), firstProject);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", storedNow.minusMinutes(1), firstTicket);
+        mvc.perform(get("/api/v1/members/me").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(secondTicket));
+
+        jdbc.update("UPDATE payments SET status = 'PAID', paid_at = ? WHERE participation_id = ?", storedNow, secondTicket);
+        var none = mvc.perform(get("/api/v1/members/me").header("Authorization", token)).andExpect(status().isOk()).andReturn();
+        assertThat(mapper.readTree(none.getResponse().getContentAsString()).at("/data/pendingPayment").isNull()).isTrue();
+
+        mvc.perform(get("/api/v1/members/me").header("Authorization", otherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.followingCount").value(0))
+                .andExpect(jsonPath("$.data.summary.pastParticipationCount").value(0))
+                .andExpect(jsonPath("$.data.pendingPayment.participationId").value(otherTicket));
     }
 
     private void closeRecruitment(long project) {
