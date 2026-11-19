@@ -34,8 +34,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
@@ -94,15 +97,41 @@ public class ProfileFileService {
     }
 
     @Transactional(readOnly = true)
-    public ImageContent read(String key) {
+    public FileContent read(String key) {
         StoredFile file = files.findByStorageKey(key)
                 .filter(stored -> !ARTIST_PORTFOLIO.equals(stored.getPurpose()))
                 .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
+        return fileContent(file);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StoredFile> ownedPortfolioFiles(Long memberId, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        var byId = files.findAllById(ids).stream()
+                .filter(file -> file.getUploaderId().equals(memberId) && ARTIST_PORTFOLIO.equals(file.getPurpose()))
+                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .collect(Collectors.toMap(StoredFile::getId, Function.identity()));
+        if (byId.size() != ids.size()) {
+            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
+        }
+        return ids.stream().map(byId::get).toList();
+    }
+
+    public FileContent readPortfolio(StoredFile file) {
+        if (!ARTIST_PORTFOLIO.equals(file.getPurpose())) {
+            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
+        }
+        return fileContent(file);
+    }
+
+    private FileContent fileContent(StoredFile file) {
         Path path = storedPath(file.getStorageKey());
         if (!Files.isRegularFile(path)) {
             throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
         }
-        return new ImageContent(new FileSystemResource(path), MediaType.parseMediaType(file.getContentType()),
+        return new FileContent(new FileSystemResource(path), MediaType.parseMediaType(file.getContentType()),
                 file.getSizeBytes());
     }
 
@@ -223,5 +252,5 @@ public class ProfileFileService {
                 .path("/api/v1/files/{storageKey}").buildAndExpand(key).toUriString();
     }
 
-    public record ImageContent(Resource resource, MediaType contentType, long size) {}
+    public record FileContent(Resource resource, MediaType contentType, long size) {}
 }

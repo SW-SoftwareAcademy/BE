@@ -57,6 +57,10 @@ public class Member extends BaseTimeEntity {
         this.artistStatus = type == MemberType.ARTIST ? ArtistStatus.NOT_SUBMITTED : null;
     }
 
+    public void updateArtistStatus(ArtistStatus artistStatus) {
+        this.artistStatus = artistStatus;
+    }
+
     @Column(nullable = false)
     private int loginFailures;
     private LocalDateTime loginLockedUntil;

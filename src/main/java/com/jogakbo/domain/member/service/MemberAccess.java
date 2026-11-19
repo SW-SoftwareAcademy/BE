@@ -33,6 +33,10 @@ public class MemberAccess {
         return requireUser(members.findById(memberId));
     }
 
+    public Member lockUser(Long memberId) {
+        return requireUser(members.findLockedById(memberId));
+    }
+
     private Member requireMember(Optional<Member> result, MemberType memberType) {
         Member member = requireUser(result);
         if (member.getMemberType() != memberType) {

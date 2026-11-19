@@ -57,7 +57,7 @@ public class FileController {
     public ResponseEntity<Resource> read(
             @Parameter(description = "업로드 응답 url에서 마지막 / 뒤의 파일명입니다. .jpg 또는 .png 확장자까지 입력합니다.")
             @PathVariable String storageKey) {
-        ProfileFileService.ImageContent image = profileFiles.read(storageKey);
+        ProfileFileService.FileContent image = profileFiles.read(storageKey);
         return ResponseEntity.ok().contentType(image.contentType()).contentLength(image.size())
                 .cacheControl(CacheControl.noStore()).body(image.resource());
     }

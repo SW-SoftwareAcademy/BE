@@ -48,10 +48,38 @@ public class TermsService {
         if (published.isEmpty()) {
             throw new CustomException(TermsErrorCode.SIGNUP_TERMS_UNAVAILABLE);
         }
-        if (agreements == null || agreements.size() != SIGNUP_IDS.size()
+        Map<String, AgreementRequest> byId = validateAgreements(published, agreements, false);
+        agreementRepository.saveAll(published.stream().map(t -> MemberAgreement.of(memberId, t.getTermsId(),
+                byId.get(t.getTermsId()).agreed())).toList());
+    }
+
+    @Transactional
+    public void acceptArtist(Long memberId, List<AgreementRequest> agreements) {
+        List<PublishedTerms> published = getArtistTerms();
+        if (published.isEmpty()) {
+            throw new CustomException(TermsErrorCode.SIGNUP_TERMS_UNAVAILABLE);
+        }
+        var byId = validateAgreements(published, agreements, true);
+        var existing = agreementRepository.findByMemberIdAndTermsIdIn(memberId, byId.keySet()).stream()
+                .collect(Collectors.toMap(MemberAgreement::getTermsId, Function.identity()));
+        for (PublishedTerms terms : published) {
+            MemberAgreement agreement = existing.get(terms.getTermsId());
+            if (agreement == null) {
+                agreementRepository.save(MemberAgreement.of(memberId, terms.getTermsId(), true));
+            } else {
+                agreement.accept();
+            }
+        }
+    }
+
+    private static Map<String, AgreementRequest> validateAgreements(List<PublishedTerms> published,
+                                                                    List<AgreementRequest> agreements,
+                                                                    boolean allRequired) {
+        Set<String> termsIds = published.stream().map(PublishedTerms::getTermsId).collect(Collectors.toSet());
+        if (agreements == null || agreements.size() != termsIds.size()
                 || agreements.stream().anyMatch(Objects::isNull)
                 || !agreements.stream().map(AgreementRequest::termsId).collect(Collectors.toSet())
-                        .equals(Set.copyOf(SIGNUP_IDS))) {
+                        .equals(termsIds)) {
             throw new InvalidInputException("agreements: 중복 없이 네 항목을 모두 보내야 합니다.");
         }
         Map<String, AgreementRequest> byId = agreements.stream()
@@ -59,12 +87,11 @@ public class TermsService {
         for (PublishedTerms terms : published) {
             AgreementRequest agreement = byId.get(terms.getTermsId());
             if (agreement.agreed() == null) throw new InvalidInputException("agreements.agreed: 필수입니다.");
-            if (terms.isRequired() && !agreement.agreed()) {
+            if ((allRequired || terms.isRequired()) && !agreement.agreed()) {
                 throw new CustomException(TermsErrorCode.REQUIRED_TERMS_MISSING);
             }
         }
-        agreementRepository.saveAll(published.stream().map(t -> MemberAgreement.of(memberId, t.getTermsId(),
-                byId.get(t.getTermsId()).agreed())).toList());
+        return byId;
     }
 
     @Transactional(readOnly = true)

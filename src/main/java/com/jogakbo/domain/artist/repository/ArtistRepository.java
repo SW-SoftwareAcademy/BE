@@ -20,4 +20,6 @@ public interface ArtistRepository extends JpaRepository<Artist, Long>, JpaSpecif
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Artist a join a.member m where a.id = :id and " + PUBLIC_ARTIST_OWNER)
     Optional<Artist> findLockedPublicById(Long id);
+
+    boolean existsByArtistNameIgnoreCaseAndMemberIdNot(String artistName, Long memberId);
 }

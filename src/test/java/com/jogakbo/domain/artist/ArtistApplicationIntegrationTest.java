@@ -1,0 +1,190 @@
+package com.jogakbo.domain.artist;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.auth.service.SessionService;
+import com.jogakbo.domain.member.entity.ArtistStatus;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.terms.entity.PublishedTerms;
+import com.jogakbo.domain.terms.repository.MemberAgreementRepository;
+import com.jogakbo.domain.terms.repository.PublishedTermsRepository;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=${ARTIST_TEST_DB_URL:jdbc:h2:mem:artist_applications;MODE=MySQL;DB_CLOSE_DELAY=-1}",
+        "spring.datasource.driver-class-name=${ARTIST_TEST_DB_DRIVER:org.h2.Driver}",
+        "spring.datasource.username=${ARTIST_TEST_DB_USERNAME:sa}",
+        "spring.datasource.password=${ARTIST_TEST_DB_PASSWORD:}",
+        "spring.jpa.hibernate.ddl-auto=${ARTIST_TEST_DDL_AUTO:create-drop}",
+        "app.auth.artist-terms-ids=ARTIST_A,ARTIST_B,ARTIST_C,ARTIST_D",
+        "app.auth.password-reset-link-base-url=https://test.example.com/reset",
+        "app.jwt.secret=test-jwt-secret-key-with-at-least-32-characters"
+})
+@ActiveProfiles("test")
+@AutoConfigureMockMvc
+class ArtistApplicationIntegrationTest {
+    private static final String APPLICATIONS = "/api/v1/artist-applications";
+    private static final String MINE = APPLICATIONS + "/me";
+    private static final List<String> TERM_IDS = List.of("ARTIST_A", "ARTIST_B", "ARTIST_C", "ARTIST_D");
+
+    @TempDir static Path uploads;
+
+    @DynamicPropertySource
+    static void configureStorage(DynamicPropertyRegistry properties) {
+        properties.add("app.files.storage-directory", () -> uploads.toString());
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired MemberRepository members;
+    @Autowired SessionService sessions;
+    @Autowired PublishedTermsRepository published;
+    @Autowired MemberAgreementRepository agreements;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void publishArtistTerms() {
+        published.saveAll(TERM_IDS.stream()
+                .map(id -> PublishedTerms.publish(id, id, true, false, null)).toList());
+    }
+
+    @Test
+    void acceptsApplicationsAndKeepsFileAccessPrivate() throws Exception {
+        Member fan = member(MemberType.FAN);
+        String owner = bearer(fan);
+        String other = bearer(member(MemberType.FAN));
+        mvc.perform(get(MINE).header("Authorization", owner))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("APPLICATION404_01"));
+
+        long fileId = uploadPortfolio(owner);
+        mvc.perform(apply(other, application("타인작가", null, List.of(fileId))))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FILE404_01"));
+        mvc.perform(apply(owner, application("새   작가", null, List.of(fileId))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.appliedAt").isNotEmpty());
+        assertThat(members.findById(fan.getId()).orElseThrow().getArtistStatus()).isEqualTo(ArtistStatus.PENDING);
+        assertThat(agreements.findByMemberIdAndTermsIdIn(fan.getId(), TERM_IDS)).hasSize(4);
+
+        var result = mvc.perform(get(MINE).header("Authorization", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.artistName").value("새 작가"))
+                .andExpect(jsonPath("$.data.portfolioFiles[0].fileId").value(fileId))
+                .andReturn();
+        String url = json.readTree(result.getResponse().getContentAsString()).at("/data/portfolioFiles/0/url").asText();
+        String path = URI.create(url).getPath();
+        mvc.perform(get(path).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", other)).andExpect(status().isNotFound());
+        mvc.perform(apply(owner, application("다른 작가", "https://example.test/fan", List.of())))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("APPLICATION409_01"));
+    }
+
+    @Test
+    void enforcesTermsAndAllowsARejectedArtistToReapply() throws Exception {
+        Member artist = member(MemberType.ARTIST);
+        String token = bearer(artist);
+        var body = application(artist.getNickname(), "https://example.test/works", List.of());
+        var wrongTerms = new java.util.HashMap<>(body);
+        wrongTerms.put("agreements", TERM_IDS.stream()
+                .map(id -> Map.of("termsId", id, "agreed", !id.equals("ARTIST_A"))).toList());
+        mvc.perform(apply(token, wrongTerms))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_07"));
+        mvc.perform(apply(token, application(artist.getNickname(), null, List.of())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("APPLICATION400_01"));
+        mvc.perform(apply(token, body)).andExpect(status().isCreated());
+        jdbc.update("""
+                UPDATE artist_requests SET status = 'REJECTED', rejection_title = '반려', rejection_description = '보완 필요'
+                WHERE member_id = ?
+                """, artist.getId());
+        mvc.perform(get(MINE).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.rejection.title").value("반려"));
+        mvc.perform(apply(token, body)).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM artist_requests WHERE member_id = ?", Long.class, artist.getId()))
+                .isEqualTo(2);
+        assertThat(agreements.findByMemberIdAndTermsIdIn(artist.getId(), TERM_IDS)).hasSize(4);
+    }
+
+    @Test
+    void serializesConcurrentApplicationsForTheSameMember() throws Exception {
+        String token = bearer(member(MemberType.FAN));
+        var body = application("동시 신청", "https://example.test/works", List.of());
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var calls = List.of(1, 2).stream().map(index -> pool.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                return mvc.perform(apply(token, body)).andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            assertThat(List.of(calls.get(0).get(30, TimeUnit.SECONDS), calls.get(1).get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+        }
+    }
+
+    private static Map<String, Object> application(String name, String portfolioUrl, List<Long> fileIds) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("artistName", name);
+        body.put("portfolioUrl", portfolioUrl);
+        body.put("portfolioFileIds", fileIds);
+        body.put("agreements", TERM_IDS.stream().map(id -> Map.of("termsId", id, "agreed", true)).toList());
+        return body;
+    }
+
+    private MockHttpServletRequestBuilder apply(String token, Map<String, Object> body) throws Exception {
+        return post(APPLICATIONS).contentType(MediaType.APPLICATION_JSON).header("Authorization", token)
+                .content(json.writeValueAsString(body));
+    }
+
+    private long uploadPortfolio(String token) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.save(bytes);
+        }
+        var file = new MockMultipartFile("file", "works.pdf", "application/pdf", bytes.toByteArray());
+        String body = mvc.perform(multipart("/api/v1/files").file(file).param("purpose", "ARTIST_PORTFOLIO")
+                        .header("Authorization", token))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).at("/data/fileId").asLong();
+    }
+
+    private Member member(MemberType type) {
+        String name = UUID.randomUUID().toString().substring(0, 8);
+        var member = Member.createLocal(name + "@example.test", "unused-password-hash", name, "JP", "ko");
+        member.configureSignup(type, null);
+        return members.saveAndFlush(member);
+    }
+
+    private String bearer(Member member) {
+        return "Bearer " + sessions.create(member).accessToken();
+    }
+}
