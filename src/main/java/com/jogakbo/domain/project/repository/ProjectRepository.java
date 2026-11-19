@@ -31,8 +31,10 @@ public interface ProjectRepository extends Repository<Project, Long> {
 
     @Query("""
             select p.id from Project p where p.id > :afterId
-                and p.status = com.jogakbo.domain.project.entity.ProjectStatus.RECRUITING
-                and p.fundingEndAt <= :now order by p.id
+                and ((p.status = com.jogakbo.domain.project.entity.ProjectStatus.RECRUITING and p.fundingEndAt <= :now)
+                    or (p.status = com.jogakbo.domain.project.entity.ProjectStatus.PAYMENT
+                        and p.paymentCompletedAt is null))
+                order by p.id
             """)
     List<Long> findLifecycleCandidates(long afterId, LocalDateTime now, Pageable pageable);
 

@@ -101,7 +101,8 @@ public class ProjectQueryService {
         boolean inPayment = project.getStatus() == ProjectStatus.PAYMENT;
         ProjectDetailResponse.PaymentProgress payment = inPayment
                 ? new ProjectDetailResponse.PaymentProgress(participants,
-                        payments.countInProject(projectId, ParticipationPayment.Status.PAID), project.getPaymentDeadline())
+                        payments.countInProject(projectId, ParticipationPayment.Status.PAID), project.getPaymentDeadline(),
+                        payments.findPaidTotal(projectId).getPaidAmount(), project.getPaymentCompletedAt())
                 : null;
         Long waitingCount = inPayment ? tickets.countByProjectIdAndStatus(projectId, ParticipationStatus.WAITING) : null;
         var myParticipation = viewer.flatMap(member -> tickets.findFirstByMemberIdAndProjectIdAndStatusInOrderByIdDesc(

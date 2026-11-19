@@ -41,16 +41,23 @@ public interface ParticipationRepository extends Repository<Participation, Long>
 
     long countByProjectIdAndStatus(Long projectId, ParticipationStatus status);
 
-    Optional<Participation> findFirstByProjectIdAndStatusOrderByWaitingNumberAsc(
-            Long projectId, ParticipationStatus status);
+    long countByProjectIdAndCountryCodeAndStatus(Long projectId, String countryCode, ParticipationStatus status);
+
+    Optional<Participation> findFirstByProjectIdAndCountryCodeAndStatusOrderByWaitingNumberAsc(
+            Long projectId, String countryCode, ParticipationStatus status);
 
     @Query("select coalesce(max(p.boardingNumber), 0) from Participation p where p.project.id = :projectId")
     int lastBoardingNumber(Long projectId);
 
-    @Query("select coalesce(max(p.waitingNumber), 0) from Participation p where p.project.id = :projectId")
-    int lastWaitingNumber(Long projectId);
+    @Query("""
+            select coalesce(max(p.waitingNumber), 0) from Participation p
+            where p.project.id = :projectId and p.countryCode = :countryCode
+            """)
+    int lastWaitingNumber(Long projectId, String countryCode);
 
     List<Participation> findByProjectIdAndStatus(Long projectId, ParticipationStatus status);
+
+    List<Participation> findByProjectIdAndStatusIn(Long projectId, Collection<ParticipationStatus> statuses);
 
     interface StatusCount {
         ParticipationStatus getStatus();

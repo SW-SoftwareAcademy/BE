@@ -82,6 +82,7 @@ public class Project extends BaseTimeEntity {
     private LocalDateTime fundingEndAt;
 
     private LocalDateTime paymentOpenedAt;
+    private LocalDateTime paymentCompletedAt;
     private LocalDateTime paymentDeadline;
     private LocalDateTime departedAt;
     private LocalDateTime productionStartedAt;
@@ -123,18 +124,22 @@ public class Project extends BaseTimeEntity {
         }
     }
 
+    public void completePayment(LocalDateTime now) {
+        paymentCompletedAt = now;
+    }
+
     public void fail(String reason) {
         status = ProjectStatus.FAILED;
         failureReason = reason;
     }
 
     public boolean isAcceptingWaitlist(LocalDateTime now) {
-        return status == ProjectStatus.PAYMENT && paymentDeadline != null && now.isBefore(paymentDeadline);
+        return status == ProjectStatus.PAYMENT && paymentCompletedAt == null && paymentDeadline != null && now.isBefore(paymentDeadline);
     }
 
     public void capturePaymentCapacity() {
         if (paymentCapacityQuantity == null) {
-            paymentCapacityQuantity = Math.max(goalQuantity, currentQuantity);
+            paymentCapacityQuantity = currentQuantity;
         }
     }
 

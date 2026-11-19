@@ -28,6 +28,20 @@ public interface ParticipationPaymentRepository extends Repository<Participation
             """)
     List<ProjectPaymentCount> countInProjects(Collection<Long> projectIds, ParticipationPayment.Status status);
 
+    @Query("""
+            select coalesce(sum(pay.itemAmount), 0) as paidAmount,
+                   coalesce(sum(p.quantity), 0) as paidQuantity
+            from ParticipationPayment pay, Participation p
+            where pay.participationId = p.id and p.project.id = :projectId
+                and pay.status = com.jogakbo.domain.participation.entity.ParticipationPayment.Status.PAID
+            """)
+    PaidTotal findPaidTotal(Long projectId);
+
+    interface PaidTotal {
+        long getPaidAmount();
+        long getPaidQuantity();
+    }
+
     interface ProjectPaymentCount {
         Long getProjectId();
         long getPaidCount();

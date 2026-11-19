@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
         @Index(name = "idx_participations_project_status", columnList = "project_id,status,waiting_number")
 }, uniqueConstraints = {
         @UniqueConstraint(name = "uk_participations_boarding_number", columnNames = {"project_id", "boarding_number"}),
-        @UniqueConstraint(name = "uk_participations_waiting_number", columnNames = {"project_id", "waiting_number"})
+        @UniqueConstraint(name = "uk_participations_waiting_number", columnNames = {"project_id", "country_code", "waiting_number"})
 })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Participation extends BaseTimeEntity {
@@ -97,6 +97,10 @@ public class Participation extends BaseTimeEntity {
         ticket.status = waitingNumber == null ? ParticipationStatus.BOARDING : ParticipationStatus.WAITING;
         ticket.boardedAt = now;
         return ticket;
+    }
+
+    public void acknowledgePayment() {
+        status = ParticipationStatus.DEPARTURE_PENDING;
     }
 
     public void openPayment() {

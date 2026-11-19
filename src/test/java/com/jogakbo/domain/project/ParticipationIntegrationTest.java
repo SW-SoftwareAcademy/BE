@@ -7,6 +7,7 @@ import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.domain.participation.service.FundingLifecycleService;
 import com.jogakbo.domain.participation.repository.ParticipationRepository;
+import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -42,6 +43,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
     @Autowired ObjectMapper mapper;
     @Autowired ParticipationRepository participations;
     @Autowired FundingLifecycleService funding;
+    @Autowired ParticipationPaymentRepository paymentRecords;
 
     @Test
     void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
@@ -427,6 +429,158 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(jdbc.queryForObject("SELECT failure_reason FROM projects WHERE id = ?", String.class, project))
                 .isEqualTo("GOAL_NOT_REACHED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isZero();
+    }
+
+    @Test
+    void promotesOnlyTheSameCountryAndNumbersEachCountryQueueIndependently() throws Exception {
+        long project = recruitingProject(2);
+        jdbc.update("""
+                INSERT INTO project_countries (project_id, country_code, quantity, participant_count,
+                    shipping_tiers, domestic_shipping_fee, duties_tax_rate)
+                SELECT project_id, 'US', 0, 0, shipping_tiers, domestic_shipping_fee, duties_tax_rate
+                FROM project_countries WHERE project_id = ? AND country_code = 'JP'
+                """, project);
+        Member japan = saveMember(MemberType.FAN);
+        Member usa = saveMember(MemberType.FAN);
+        usa.updateCountryCode("US");
+        members.saveAndFlush(usa);
+        String japanToken = bearer(japan);
+        String usaToken = bearer(usa);
+        long japanTicket = ticketId(mvc.perform(boardRequest(project, japanToken, 1, card(japan)))
+                .andExpect(status().isCreated()));
+        mvc.perform(boardRequest(project, usaToken, 1, card(usa))).andExpect(status().isCreated());
+        closeRecruitment(project);
+
+        Member usWaiting = saveMember(MemberType.FAN);
+        usWaiting.updateCountryCode("US");
+        members.saveAndFlush(usWaiting);
+        long usId = ticketId(mvc.perform(boardRequest(project, bearer(usWaiting), 1, card(usWaiting)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(1)));
+        Member jpWaiting = saveMember(MemberType.FAN);
+        long jpId = ticketId(mvc.perform(boardRequest(project, bearer(jpWaiting), 1, card(jpWaiting)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.waitingNumber").value(1)));
+        mvc.perform(delete(TICKET, japanTicket).header("Authorization", japanToken)).andExpect(status().isOk());
+        assertThat(participations.findByIdAndMemberId(usId, usWaiting.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.WAITING);
+        assertThat(participations.findByIdAndMemberId(jpId, jpWaiting.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.PAYMENT_PENDING);
+        assertThat(paymentRecords.findByParticipationId(usId)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id = ?", Integer.class, project))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void repeatedlyExpiresAndPromotesCardAndUsdcWithFreshPersonalDeadlines() throws Exception {
+        long project = recruitingProject(1);
+        jdbc.update("UPDATE projects SET payment_deadline = ? WHERE id = ?", LocalDateTime.now().plusDays(5), project);
+        Member owner = saveMember(MemberType.FAN);
+        long original = ticketId(mvc.perform(boardRequest(project, bearer(owner), 1, card(owner)))
+                .andExpect(status().isCreated()));
+        closeRecruitment(project);
+        Member first = saveMember(MemberType.FAN);
+        Member second = saveMember(MemberType.FAN);
+        long firstId = ticketId(mvc.perform(boardRequest(project, bearer(first), 1, card(first)))
+                .andExpect(status().isCreated()));
+        wallet(second);
+        long secondId = ticketId(mvc.perform(usdcRequest(project, bearer(second), 1))
+                .andExpect(status().isCreated()));
+
+        LocalDateTime firstCutoff = paymentRecords.findByParticipationId(original).orElseThrow().getPaymentDeadline();
+        funding.advance(project, firstCutoff);
+        funding.advance(project, firstCutoff);
+        var firstPayment = paymentRecords.findByParticipationId(firstId).orElseThrow();
+        assertThat(firstPayment.getPaymentDeadline()).isEqualTo(firstCutoff.plusHours(24));
+        assertThat(participations.findByIdAndMemberId(original, owner.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.EXPIRED);
+        funding.advance(project, firstPayment.getPaymentDeadline());
+        var secondPayment = paymentRecords.findByParticipationId(secondId).orElseThrow();
+        assertThat(secondPayment.getPaymentDeadline()).isEqualTo(firstPayment.getPaymentDeadline().plusHours(24));
+        assertThat(participations.findByIdAndMemberId(firstId, first.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.EXPIRED);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, firstId))
+                .isEqualTo(1);
+        verifyCounters(project, 1, 1);
+    }
+
+    @Test
+    void capsPromotedDeadlineAtArtistDeadlineAndEndsWaitingWhenPaymentAmountFallsShort() throws Exception {
+        long project = recruitingProject(2);
+        jdbc.update("UPDATE projects SET goal_amount = 13000 WHERE id = ?", project);
+        Member paid = saveMember(MemberType.FAN);
+        Member unpaid = saveMember(MemberType.FAN);
+        long paidId = ticketId(mvc.perform(boardRequest(project, bearer(paid), 1, card(paid)))
+                .andExpect(status().isCreated()));
+        long unpaidId = ticketId(mvc.perform(boardRequest(project, bearer(unpaid), 1, card(unpaid)))
+                .andExpect(status().isCreated()));
+        closeRecruitment(project);
+        Member first = saveMember(MemberType.FAN);
+        Member second = saveMember(MemberType.FAN);
+        long firstId = ticketId(mvc.perform(boardRequest(project, bearer(first), 1, card(first))).andExpect(status().isCreated()));
+        long secondId = ticketId(mvc.perform(boardRequest(project, bearer(second), 1, card(second))).andExpect(status().isCreated()));
+        jdbc.update("UPDATE payments SET status = 'PAID' WHERE participation_id = ?", paidId);
+        LocalDateTime overall = participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getProject().getPaymentDeadline();
+        funding.advance(project, overall.minusHours(2));
+        assertThat(paymentRecords.findByParticipationId(firstId).orElseThrow().getPaymentDeadline()).isEqualTo(overall);
+        funding.advance(project, overall);
+        assertThat(jdbc.queryForObject("SELECT failure_reason FROM projects WHERE id = ?", String.class, project))
+                .isEqualTo("PAYMENT_INCOMPLETE");
+        assertThat(participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.RECRUIT_FAILED);
+        assertThat(participations.findByIdAndMemberId(unpaidId, unpaid.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.EXPIRED);
+        assertThat(participations.findByIdAndMemberId(secondId, second.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.WAITING_ENDED);
+        assertThat(paymentRecords.findByParticipationId(paidId).orElseThrow().getStatus().name()).isEqualTo("PAID");
+        funding.advance(project, overall.plusDays(1));
+    }
+
+    @Test
+    void finishesOnCollectedGoodsAmountAndLeavesProductionToArtist() throws Exception {
+        long project = recruitingProject(3);
+        jdbc.update("UPDATE projects SET goal_amount = 13000 WHERE id = ?", project);
+        List<Member> fans = List.of(saveMember(MemberType.FAN), saveMember(MemberType.FAN), saveMember(MemberType.FAN));
+        List<Long> ids = new ArrayList<>();
+        for (Member fan : fans) {
+            ids.add(ticketId(mvc.perform(boardRequest(project, bearer(fan), 1, card(fan))).andExpect(status().isCreated())));
+        }
+        closeRecruitment(project);
+        jdbc.update("UPDATE payments SET status = 'PAID' WHERE participation_id IN (?, ?)", ids.get(0), ids.get(1));
+        var projectState = participations.findByIdAndMemberId(ids.get(0), fans.getFirst().getId()).orElseThrow().getProject();
+        funding.advance(project, projectState.getPaymentDeadline());
+        var completed = participations.findByIdAndMemberId(ids.get(0), fans.getFirst().getId()).orElseThrow();
+        assertThat(completed.getProject().getPaymentCompletedAt()).isNotNull();
+        assertThat(completed.getProject().getStatus().name()).isEqualTo("PAYMENT");
+        assertThat(completed.getStatus()).isEqualTo(ParticipationStatus.DEPARTURE_PENDING);
+        Member late = saveMember(MemberType.FAN);
+        mvc.perform(boardRequest(project, bearer(late), 1, card(late))).andExpect(status().isConflict());
+    }
+
+    @Test
+    void serializesCompetingExpiryWorkersWithoutDuplicatePromotionOrPayment() throws Exception {
+        long project = recruitingProject(1);
+        Member owner = saveMember(MemberType.FAN);
+        long original = ticketId(mvc.perform(boardRequest(project, bearer(owner), 1, card(owner))).andExpect(status().isCreated()));
+        closeRecruitment(project);
+        Member waiting = saveMember(MemberType.FAN);
+        long waitingId = ticketId(mvc.perform(boardRequest(project, bearer(waiting), 1, card(waiting))).andExpect(status().isCreated()));
+        LocalDateTime deadline = paymentRecords.findByParticipationId(original).orElseThrow().getPaymentDeadline();
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var workers = List.of(1, 2).stream().map(index -> pool.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                funding.advance(project, deadline);
+                return true;
+            })).toList();
+            start.countDown();
+            for (var worker : workers) {
+                assertThat(worker.get(30, TimeUnit.SECONDS)).isTrue();
+            }
+        }
+        assertThat(participations.findByIdAndMemberId(waitingId, waiting.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.PAYMENT_PENDING);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, waitingId))
+                .isEqualTo(1);
+        verifyCounters(project, 1, 1);
     }
 
     private void closeRecruitment(long project) {

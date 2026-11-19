@@ -26,15 +26,23 @@ public class FundingLifecycleService {
     private final ProjectCountryRepository countries;
     private final ParticipationRepository tickets;
     private final TicketPaymentOpening paymentOpening;
+    private final PaymentLifecycleService paymentLifecycle;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void advance(long projectId, LocalDateTime now) {
-        Project project = projects.findLockedByIdAndStatusIn(projectId, Set.of(ProjectStatus.RECRUITING))
-                .orElse(null);
-        if (project == null || now.isBefore(project.getFundingEndAt())) {
+        Project project = projects.findLockedByIdAndStatusIn(projectId,
+                Set.of(ProjectStatus.RECRUITING, ProjectStatus.PAYMENT)).orElse(null);
+        if (project == null) {
             return;
         }
-        var boarded = tickets.findByProjectIdAndStatus(projectId, ParticipationStatus.BOARDING);
+        if (project.getStatus() == ProjectStatus.RECRUITING && !now.isBefore(project.getFundingEndAt())) {
+            closeRecruitment(project, now);
+        }
+        paymentLifecycle.advance(project, now);
+    }
+
+    private void closeRecruitment(Project project, LocalDateTime now) {
+        var boarded = tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.BOARDING);
         if (!project.hasReachedGoal()) {
             project.fail("GOAL_NOT_REACHED");
             boarded.forEach(ticket -> ticket.close(ParticipationStatus.RECRUIT_FAILED,
@@ -42,8 +50,9 @@ public class FundingLifecycleService {
             return;
         }
         project.openPayment(project.getFundingEndAt());
-        Map<String, ProjectCountry> destinations = countries.findAllByProjectIdOrderByCountryCode(projectId).stream()
+        Map<String, ProjectCountry> destinations = countries.findAllByProjectIdOrderByCountryCode(project.getId()).stream()
                 .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
+        destinations.values().forEach(ProjectCountry::capturePaymentCapacity);
         for (Participation ticket : boarded) {
             ticket.openPayment();
             paymentOpening.open(ticket, destinations.get(ticket.getCountryCode()), ticket.defaultPaymentDeadline());

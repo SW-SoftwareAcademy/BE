@@ -90,6 +90,13 @@ public class ParticipationPayment {
         return payment;
     }
 
+    public void expire(LocalDateTime now) {
+        if (!hasBeenPaid()) {
+            status = Status.EXPIRED;
+            updatedAt = now;
+        }
+    }
+
     public boolean hasBeenPaid() {
         return paidAt != null || status == Status.PAID || status == Status.REFUNDED;
     }

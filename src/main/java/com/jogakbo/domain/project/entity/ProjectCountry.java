@@ -38,6 +38,7 @@ public class ProjectCountry {
 
     private int quantity;
     private int participantCount;
+    private Integer paymentCapacityQuantity;
     @ColumnDefault("0")
     private int domesticShippingFee;
     @Column(precision = 5, scale = 4)
@@ -53,6 +54,12 @@ public class ProjectCountry {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private List<ShippingTier> shippingTiers;
+
+    public void capturePaymentCapacity() {
+        if (paymentCapacityQuantity == null) {
+            paymentCapacityQuantity = quantity;
+        }
+    }
 
     public void adjustBoarding(int quantityDelta, int participantDelta) {
         quantity = Math.addExact(quantity, quantityDelta);

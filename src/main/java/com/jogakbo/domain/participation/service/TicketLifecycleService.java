@@ -23,8 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -38,7 +36,7 @@ public class TicketLifecycleService {
     private final ParticipationPaymentRepository payments;
     private final ProjectRepository projects;
     private final ProjectCountryRepository countries;
-    private final TicketPaymentOpening paymentOpening;
+    private final PaymentLifecycleService paymentLifecycle;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TicketCancellation cancel(Long memberId, long id) {
@@ -60,6 +58,10 @@ public class TicketLifecycleService {
             throw new CustomException(ParticipationErrorCode.CANCELLATION_UNAVAILABLE);
         }
 
+        if (project.getStatus() == ProjectStatus.PAYMENT) {
+            paymentLifecycle.captureCapacities(project);
+        }
+        payment.ifPresent(record -> record.expire(now));
         ticket.cancel(now);
         if (ticket.getType() == Participation.Type.BOARDING) {
             if (project.getStatus() == ProjectStatus.PAYMENT) {
@@ -70,7 +72,7 @@ public class TicketLifecycleService {
         }
         if (project.isAcceptingWaitlist(now)) {
             project.capturePaymentCapacity();
-            promoteWaitingTickets(project, now);
+            paymentLifecycle.advance(project, now);
         }
         return cancellation(ticket);
     }
@@ -95,25 +97,6 @@ public class TicketLifecycleService {
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
         return tickets.findByIdAndMemberId(id, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
-    }
-
-    private void promoteWaitingTickets(Project project, LocalDateTime now) {
-        Map<Participation, ProjectCountry> promoted = new LinkedHashMap<>();
-        while (project.getCurrentQuantity() < project.getPaymentCapacityQuantity()) {
-            var first = tickets.findFirstByProjectIdAndStatusOrderByWaitingNumberAsc(
-                    project.getId(), ParticipationStatus.WAITING);
-            int available = project.getPaymentCapacityQuantity() - project.getCurrentQuantity();
-            if (first.isEmpty() || first.get().getQuantity() > available) {
-                break;
-            }
-            Participation next = first.get();
-            next.promote(tickets.lastBoardingNumber(project.getId()) + 1, now);
-            project.adjustBoardedQuantity(next.getQuantity());
-            ProjectCountry destination = country(next);
-            destination.adjustBoarding(next.getQuantity(), 1);
-            promoted.put(next, destination);
-        }
-        promoted.forEach((ticket, destination) -> paymentOpening.open(ticket, destination, ticket.defaultPaymentDeadline()));
     }
 
     private ProjectCountry country(Participation ticket) {

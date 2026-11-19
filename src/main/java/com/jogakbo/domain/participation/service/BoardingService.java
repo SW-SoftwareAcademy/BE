@@ -46,6 +46,7 @@ public class BoardingService {
     private final ParticipationRepository tickets;
     private final ParticipationCardRepository cards;
     private final ParticipationWalletRepository wallets;
+    private final PaymentLifecycleService paymentLifecycle;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardingQuote quote(Long memberId, long projectId, int quantity) {
@@ -54,8 +55,8 @@ public class BoardingService {
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         boolean waiting = validateProject(project, quantity, LocalDateTime.now());
         ProjectCountry country = destination(projectId, member.getCountryCode());
-        long waitingCount = waiting ? tickets.countByProjectIdAndStatus(projectId, WAITING) : 0;
-        Integer nextNumber = waiting ? tickets.lastWaitingNumber(projectId) + 1 : null;
+        long waitingCount = waiting ? tickets.countByProjectIdAndCountryCodeAndStatus(projectId, country.getCountryCode(), WAITING) : 0;
+        Integer nextNumber = waiting ? tickets.lastWaitingNumber(projectId, country.getCountryCode()) + 1 : null;
         return BoardingPricing.calculate(project, country, quantity)
                 .response(project, country, quantity, waiting, waitingCount, nextNumber);
     }
@@ -65,12 +66,13 @@ public class BoardingService {
         Member member = members.lockFan(memberId);
         Project project = projects.findLockedByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        paymentLifecycle.advance(project, now);
         if (tickets.findFirstByMemberIdAndProjectIdAndStatusInOrderByIdDesc(
                 memberId, projectId, ParticipationStatus.ACTIVE).isPresent()) {
             throw new CustomException(ParticipationErrorCode.ALREADY_PARTICIPATING);
         }
 
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         int quantity = request.quantity();
         boolean waiting = validateProject(project, quantity, now);
         ProjectCountry country = destination(projectId, member.getCountryCode());
@@ -84,7 +86,7 @@ public class BoardingService {
         BoardingPricing pricing = BoardingPricing.calculate(project, country, quantity);
         Integer nextTier = pricing.quantityToNextTier(country, quantity);
         Integer boardingNumber = waiting ? null : tickets.lastBoardingNumber(projectId) + 1;
-        Integer waitingNumber = waiting ? tickets.lastWaitingNumber(projectId) + 1 : null;
+        Integer waitingNumber = waiting ? tickets.lastWaitingNumber(projectId, country.getCountryCode()) + 1 : null;
         Participation ticket = tickets.save(Participation.create(project, memberId, country.getCountryCode(),
                 quantity, request.paymentMethodType(), cardId, addressId, pricing.estimate(),
                 boardingNumber, waitingNumber, now));
@@ -92,9 +94,11 @@ public class BoardingService {
         if (!waiting) {
             project.adjustBoardedQuantity(quantity);
             country.adjustBoarding(quantity, 1);
+        } else {
+            paymentLifecycle.advance(project, now);
         }
         return new BoardingResponse(ticket.getId(), ticket.getType(), ticket.getStatus(),
-                boardingNumber, waitingNumber, projectId, project.getTitle(), project.getArtist().getArtistName(),
+                ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(), projectId, project.getTitle(), project.getArtist().getArtistName(),
                 country.getCountryCode(), quantity, now, pricing.estimate().totalAmount(), nextTier);
     }
 
