@@ -26,7 +26,7 @@ public record ProjectRegistration(
                 schema = @Schema(type = "string", allowableValues = {"JP", "US", "PH"}))
         @NotEmpty List<@NotBlank String> shipCountryCodes,
         @NotNull @Valid GoodsInfo goodsInfo,
-        @Schema(example = "달토끼 설화에서 온 키링이에요.") @NotBlank String kStory,
+        @Schema(example = "달토끼 설화에서 온 키링이에요.") @NotBlank @Size(max = 16_000) String kStory,
         @Schema(description = "언어별 소개 문구. ko, ja, en 키를 사용할 수 있습니다.")
         Map<String, @Size(max = 2000) String> introTexts,
         @Schema(description = "수요조사 연계 예정 필드입니다. 직접 등록 시 생략합니다.")

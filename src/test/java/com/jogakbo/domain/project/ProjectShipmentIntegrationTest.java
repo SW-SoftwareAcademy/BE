@@ -17,9 +17,11 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         String owner = owner(id);
         var japan = saveMember(MemberType.FAN);
         var usa = saveMember(MemberType.FAN);
+        var unpaidFan = saveMember(MemberType.FAN);
         long jpTicket = paidTicket(id, japan, "JP", 1, "PRODUCTION");
         long usTicket = paidTicket(id, usa, "US", 2, "PRODUCTION");
-        destination(id, "JP", 1);
+        long unpaidTicket = ticketWithPayment(id, unpaidFan, "JP", 3, "PRODUCTION", "WAITING");
+        destination(id, "JP", 2);
         destination(id, "US", 1);
         destination(id, "PH", 0);
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK")).andExpect(status().isConflict());
@@ -29,6 +31,14 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.projectStatus").value("PRODUCTION"))
                 .andExpect(jsonPath("$.data.affectedParticipationCount").value(1));
+        String unpaidToken = bearer(unpaidFan);
+        mvc.perform(get("/api/v1/participations/{id}", unpaidTicket).header("Authorization", unpaidToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PRODUCTION"))
+                .andExpect(jsonPath("$.data.delivery").isEmpty());
+        mvc.perform(get("/api/v1/notifications").header("Authorization", unpaidToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get("/api/v1/artists/me/studio-items").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].shipmentPending").value(true));
         long version = jdbc.queryForObject("SELECT version FROM projects WHERE id = ?", Long.class, id);
         mvc.perform(ship(owner, id, "US", "second", 0, "US-TRACK")).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/participations/{id}", jpTicket).header("Authorization", bearer(japan)))
@@ -39,6 +49,8 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(ship(owner, id, "US", "second", version, "US-TRACK"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.allCountriesShipped").value(true))
                 .andExpect(jsonPath("$.data.projectStatus").value("SHIPPED"));
+        mvc.perform(get("/api/v1/artists/me/studio-items").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].shipmentPending").value(false));
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.projectStatus").value("PRODUCTION"));
         mvc.perform(ship(owner, id, "JP", "first", 0, "CHANGED")).andExpect(status().isConflict());

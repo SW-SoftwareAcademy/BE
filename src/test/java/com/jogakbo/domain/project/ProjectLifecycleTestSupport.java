@@ -23,6 +23,10 @@ abstract class ProjectLifecycleTestSupport extends ProjectFeatureTestSupport {
     }
 
     long paidTicket(long projectId, Member fan, String countryCode, int number, String status) {
+        return ticketWithPayment(projectId, fan, countryCode, number, status, "PAID");
+    }
+
+    long ticketWithPayment(long projectId, Member fan, String countryCode, int number, String status, String paymentStatus) {
         jdbc.update("""
                 INSERT INTO participations (project_id, member_id, participation_type, status, country_code, quantity,
                                             boarding_number, payment_method_type, boarded_at, created_at, updated_at)
@@ -34,8 +38,9 @@ abstract class ProjectLifecycleTestSupport extends ProjectFeatureTestSupport {
                 INSERT INTO payments (participation_id, payment_method_type, status, currency, unit_price, item_amount,
                                       bundle_shipping_fee, domestic_shipping_fee, duties_and_taxes, total_amount,
                                       payment_deadline, paid_at, created_at, updated_at)
-                VALUES (?, 'CARD', 'PAID', 'KRW', 10500, 10500, 1000, 0, 0, 11500, ?, ?, ?, ?)
-                """, ticketId, CREATED_AT.plusDays(1), CREATED_AT, CREATED_AT, CREATED_AT);
+                VALUES (?, 'CARD', ?, 'KRW', 10500, 10500, 1000, 0, 0, 11500, ?, ?, ?, ?)
+                """, ticketId, paymentStatus, CREATED_AT.plusDays(1), "PAID".equals(paymentStatus) ? CREATED_AT : null,
+                CREATED_AT, CREATED_AT);
         return ticketId;
     }
 }

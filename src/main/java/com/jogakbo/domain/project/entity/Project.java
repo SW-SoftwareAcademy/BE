@@ -238,10 +238,6 @@ public class Project extends BaseTimeEntity {
         return goalAmount != null ? goalAmount : (long) goalQuantity * priceAt(goalQuantity);
     }
 
-    public boolean hasExplicitGoalAmount() {
-        return goalAmount != null;
-    }
-
     public boolean hasReachedGoal() {
         return getFundedAmount() >= getGoalAmount();
     }

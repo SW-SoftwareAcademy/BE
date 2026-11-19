@@ -89,7 +89,8 @@ public class ProjectStudioQuery {
             return cb.and(predicate, match);
         };
         LocalDate today = LocalDate.now();
-        var attentionSpec = attention(today);
+        var legacyRisks = admin ? legacyPaymentRisks(base) : Set.<Long>of();
+        var attentionSpec = attention(today, legacyRisks);
         var filter = base.and(stateFilter(state));
         if (attention) filter = filter.and(attentionSpec);
         var rows = projects.findAll(filter, PageRequest.of(page.getPageNumber(), page.getPageSize(),
@@ -97,9 +98,8 @@ public class ProjectStudioQuery {
         var ids = rows.stream().map(Project::getId).toList();
         var counts = ids.isEmpty() ? Map.<Long, List<ProjectCountry>>of() : countries.findAllByProjectIdIn(ids).stream()
                 .collect(Collectors.groupingBy(ProjectCountry::getProjectId));
-        var paid = ids.isEmpty() ? Map.<Long, ParticipationPaymentRepository.ProjectPaymentCount>of()
-                : payments.countInProjects(ids, ParticipationPayment.Status.PAID).stream()
-                    .collect(Collectors.toMap(ParticipationPaymentRepository.ProjectPaymentCount::getProjectId, Function.identity()));
+        var paid = paidByProject(ids);
+        var pendingShipments = ids.isEmpty() ? Set.<Long>of() : tickets.findProjectIdsWithPendingPaidShipments(ids);
         var list = rows.stream().map(project -> {
             var destinations = counts.getOrDefault(project.getId(), List.of());
             var payment = paid.get(project.getId());
@@ -107,10 +107,10 @@ public class ProjectStudioQuery {
                     project.getStatus(), display(project).name(), project.getFundedAmount(), project.getGoalAmount(),
                     destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum(),
                     payment == null ? 0 : payment.getPaidCount(), project.getPaymentDeadline(),
-                    destinations.stream().anyMatch(country -> country.getShippedAt() == null), thumbnail(project),
+                    pendingShipments.contains(project.getId()), thumbnail(project),
                     admin ? project.getArtist().getId() : null, admin ? project.getArtist().getArtistName() : null,
                     admin ? project.getAchievementRate() : null, admin ? project.getExpectedShippingDate() : null,
-                    admin ? reasons(project, payment == null ? 0 : payment.getPaidAmount(), today) : null);
+                    admin ? reasons(project, paidAmount(payment), today) : null);
         }).toList();
         Map<String, Long> tabs = null;
         if (admin) {
@@ -119,6 +119,26 @@ public class ProjectStudioQuery {
             tabs.put("ATTENTION", projects.count(base.and(attentionSpec)));
         }
         return new StudioProjectResponse.Search(list, PageInfo.from(rows), tabs);
+    }
+
+    private Set<Long> legacyPaymentRisks(Specification<Project> base) {
+        var legacyProjects = projects.findAll(base.and(stateFilter(State.PAYMENT))
+                .and((root, query, cb) -> cb.isNull(root.get("goalAmount"))));
+        var paid = paidByProject(legacyProjects.stream().map(Project::getId).toList());
+        return legacyProjects.stream()
+                .filter(project -> paidAmount(paid.get(project.getId())) < project.getGoalAmount())
+                .map(Project::getId)
+                .collect(Collectors.toSet());
+    }
+
+    private Map<Long, ParticipationPaymentRepository.ProjectPaymentCount> paidByProject(List<Long> projectIds) {
+        if (projectIds.isEmpty()) return Map.of();
+        return payments.countInProjects(projectIds, ParticipationPayment.Status.PAID).stream()
+                .collect(Collectors.toMap(ParticipationPaymentRepository.ProjectPaymentCount::getProjectId, Function.identity()));
+    }
+
+    private static long paidAmount(ParticipationPaymentRepository.ProjectPaymentCount payment) {
+        return payment == null ? 0 : payment.getPaidAmount();
     }
 
     private StudioProjectResponse.Detail detail(Project project, boolean admin) {
@@ -185,7 +205,7 @@ public class ProjectStudioQuery {
         };
     }
 
-    private static Specification<Project> attention(LocalDate today) {
+    private static Specification<Project> attention(LocalDate today, Set<Long> legacyRisks) {
         return (root, query, cb) -> {
             var paid = query.subquery(Long.class);
             var payment = paid.from(ParticipationPayment.class);
@@ -194,12 +214,14 @@ public class ProjectStudioQuery {
             paid.where(cb.equal(payment.get("participationId"), ticket.get("id")),
                     cb.equal(ticket.get("project").get("id"), root.get("id")),
                     cb.equal(payment.get("status"), ParticipationPayment.Status.PAID));
+            var belowGoal = cb.lt(paid, root.get("goalAmount"));
+            if (!legacyRisks.isEmpty()) belowGoal = cb.or(belowGoal, root.get("id").in(legacyRisks));
             return cb.or(cb.and(cb.equal(root.get("status"), ProjectStatus.PRODUCTION),
                             cb.lessThan(root.get("expectedShippingDate"), today)),
                     cb.and(cb.equal(root.get("status"), ProjectStatus.FAILED),
                             root.get("failureReason").in("GOAL_NOT_REACHED", "PAYMENT_INCOMPLETE")),
                     cb.and(cb.equal(root.get("status"), ProjectStatus.PAYMENT), cb.isNull(root.get("paymentCompletedAt")),
-                            cb.lt(paid, root.get("goalAmount"))));
+                            belowGoal));
         };
     }
 
@@ -212,7 +234,7 @@ public class ProjectStudioQuery {
         if (project.getStatus() == ProjectStatus.FAILED && "PAYMENT_INCOMPLETE".equals(project.getFailureReason())) {
             return List.of("PAYMENT_INCOMPLETE");
         }
-        if (project.getStatus() == ProjectStatus.PAYMENT && project.getPaymentCompletedAt() == null && project.hasExplicitGoalAmount()
+        if (project.getStatus() == ProjectStatus.PAYMENT && project.getPaymentCompletedAt() == null
                 && paid < project.getGoalAmount()) return List.of("PAYMENT_INCOMPLETE_RISK");
         return List.of();
     }

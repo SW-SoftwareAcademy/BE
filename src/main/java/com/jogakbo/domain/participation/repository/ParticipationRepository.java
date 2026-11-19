@@ -14,9 +14,14 @@ import org.springframework.data.repository.Repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.time.LocalDateTime;
 
 public interface ParticipationRepository extends Repository<Participation, Long> {
+    String PAID_SHIPMENT_ELIGIBILITY = """
+            pay.status = PAID and p.status in (DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
+            """;
+
     Participation save(Participation participation);
 
     @EntityGraph(attributePaths = {"project", "project.artist"})
@@ -65,11 +70,23 @@ public interface ParticipationRepository extends Repository<Participation, Long>
 
     @Query("""
             select p from Participation p join ParticipationPayment pay on pay.participationId = p.id
-            where p.project.id = :projectId and pay.status = PAID
-                and p.status in (DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
+            where p.project.id = :projectId and
+            """ + PAID_SHIPMENT_ELIGIBILITY + """
             order by p.id
             """)
     List<Participation> findPaidShipmentTickets(Long projectId);
+
+    @Query("""
+            select distinct p.project.id from Participation p
+            join ParticipationPayment pay on pay.participationId = p.id
+            where p.project.id in :projectIds and
+            """ + PAID_SHIPMENT_ELIGIBILITY + """
+                and exists (
+                    select 1 from ProjectCountry c where c.projectId = p.project.id
+                        and c.countryCode = p.countryCode and c.shippedAt is null
+                )
+            """)
+    Set<Long> findProjectIdsWithPendingPaidShipments(Collection<Long> projectIds);
 
     @Query("""
             select p.id as participationId, m.nickname as nickname, p.countryCode as countryCode,

@@ -1,13 +1,11 @@
 package com.jogakbo.domain.project;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -20,6 +18,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-class ProjectStudioIntegrationTest extends ProjectFeatureTestSupport {
+class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String SETTINGS = "/api/v1/admin/operation-settings";
     @TempDir static Path uploads;
-    @Autowired ObjectMapper json;
 
     @DynamicPropertySource
     static void storage(DynamicPropertyRegistry registry) {
@@ -103,7 +101,7 @@ class ProjectStudioIntegrationTest extends ProjectFeatureTestSupport {
                 VALUES (?, ?, 'BOARDING', 'BOARDING', 'JP', 1, 'CARD', ?, ?, ?)
                 """, id, fan.getId(), CREATED_AT, CREATED_AT, CREATED_AT);
         jdbc.update("UPDATE projects SET status = 'PAYMENT', payment_deadline = ? WHERE id = ?",
-                java.time.LocalDateTime.now().plusDays(1), id);
+                LocalDateTime.now().plusDays(1), id);
         String artistApi = "/api/v1/artists/me";
         mvc.perform(get(artistApi + "/studio-items").param("displayState", "PAYMENT").param("keyword", "토끼")
                         .header("Authorization", owner))
@@ -130,6 +128,52 @@ class ProjectStudioIntegrationTest extends ProjectFeatureTestSupport {
         jdbc.update("UPDATE projects SET payment_completed_at = CURRENT_TIMESTAMP WHERE id = ?", id);
         mvc.perform(get(artistApi + "/studio-items").param("displayState", "PAYMENT_COMPLETE").header("Authorization", owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(id));
+    }
+
+    @Test
+    void validatesKStoryLengthBeforeSavingAndAcceptsTheUnicodeBoundary() throws Exception {
+        String artist = bearer(approvedFan());
+        setShipping(admin(), 2300);
+        var body = projectBody(upload(artist));
+        body.put("kStory", "가".repeat(22_000));
+        mvc.perform(request(artist, body)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+
+        String story = "가".repeat(16_000);
+        body.put("kStory", story);
+        long projectId = projectId(mvc.perform(request(artist, body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(jdbc.queryForObject("SELECT k_story FROM projects WHERE id = ?", String.class, projectId))
+                .isEqualTo(story);
+    }
+
+    @Test
+    void filtersLegacyPaymentRiskWithThePriceTierGoalBeforePaging() throws Exception {
+        String admin = admin();
+        long below = saveProject("PRODUCTION", 0);
+        long met = saveProject("PRODUCTION", 0);
+        String tiers = "[{\"fromQuantity\":1,\"unitPrice\":12000},{\"fromQuantity\":2,\"unitPrice\":10500}]";
+        jdbc.update("""
+                UPDATE projects SET title = '기존 금액 목표 검증', status = 'PAYMENT', goal_amount = NULL,
+                                    goal_quantity = 2, price_tiers = %s, payment_deadline = ?
+                WHERE id IN (?, ?)
+                """.formatted(jsonParameter()), tiers, LocalDateTime.now().plusDays(1), below, met);
+        paidTicket(met, saveMember(MemberType.FAN), "JP", 1, "DEPARTURE_PENDING");
+        paidTicket(met, saveMember(MemberType.FAN), "JP", 2, "DEPARTURE_PENDING");
+
+        mvc.perform(get("/api/v1/admin/studio-items").param("keyword", "기존 금액 목표 검증")
+                        .param("displayState", "PAYMENT").param("onlyAttention", "true").param("size", "1")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(below))
+                .andExpect(jsonPath("$.data.content[0].goalAmount").value(21000))
+                .andExpect(jsonPath("$.data.content[0].attentionReasons[0]").value("PAYMENT_INCOMPLETE_RISK"))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1))
+                .andExpect(jsonPath("$.data.counts.PAYMENT").value(2))
+                .andExpect(jsonPath("$.data.counts.ATTENTION").value(1));
+        mvc.perform(get("/api/v1/admin/projects/{id}", below).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.attentionReasons[0]").value("PAYMENT_INCOMPLETE_RISK"));
+        mvc.perform(get("/api/v1/admin/projects/{id}", met).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.attentionReasons").isEmpty());
     }
 
     private long setShipping(String admin, int fee) throws Exception {
