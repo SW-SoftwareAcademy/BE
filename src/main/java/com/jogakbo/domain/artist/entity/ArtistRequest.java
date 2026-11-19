@@ -61,6 +61,7 @@ public class ArtistRequest {
     private String rejectionTitle;
     @Column(length = 500)
     private String rejectionDescription;
+    private Long reviewedBy;
     private LocalDateTime reviewedAt;
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -90,5 +91,15 @@ public class ArtistRequest {
 
     public List<String> genreCodes() {
         return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
+    }
+
+    public void review(Status decision, Long adminId, LocalDateTime at, boolean snsChecked,
+                       String title, String description) {
+        status = decision;
+        reviewedBy = adminId;
+        reviewedAt = at;
+        verificationChecked = snsChecked;
+        rejectionTitle = title;
+        rejectionDescription = description;
     }
 }

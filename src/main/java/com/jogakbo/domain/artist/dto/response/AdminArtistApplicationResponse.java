@@ -26,4 +26,5 @@ public final class AdminArtistApplicationResponse {
     public record PortfolioFile(Long fileId, String fileName, String contentType, String viewUrl) {}
     public record PreviewPage(Long fileId, int pageNumber, String imageUrl) {}
     public record AudienceCountry(String countryCode, long followerCount) {}
+    public record Reviewed(Long applicationId, ArtistRequest.Status status, Long artistId, LocalDateTime reviewedAt) {}
 }

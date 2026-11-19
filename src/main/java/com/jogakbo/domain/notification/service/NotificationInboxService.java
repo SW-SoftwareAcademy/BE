@@ -24,14 +24,14 @@ public class NotificationInboxService {
 
     @Transactional(readOnly = true)
     public NotificationListResponse list(Long memberId, PageRequest page) {
-        members.findFan(memberId);
+        members.findUser(memberId);
         return NotificationListResponse.from(notifications.findByMemberIdOrderByCreatedAtDescIdDesc(memberId, page),
                 notifications.countByMemberIdAndReadFalse(memberId));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public NotificationReadResponse markRead(Long memberId, Selection selection) {
-        members.lockFan(memberId);
+        members.lockUser(memberId);
         LocalDateTime now = LocalDateTime.now();
         if (selection.all()) {
             notifications.markAllRead(memberId, now);

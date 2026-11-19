@@ -3,6 +3,7 @@ package com.jogakbo.domain.file;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SessionService;
+import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.file.repository.StoredFileRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
@@ -220,6 +221,7 @@ class FileIntegrationTest {
     void allowsArtistsToUploadImagesForTheirProfileAndProjects() throws Exception {
         Member artist = Member.createLocal("imageartist@example.com", "unused", "imageartist", "KR", "ko");
         artist.configureSignup(MemberType.ARTIST, null);
+        artist.updateArtistStatus(ArtistStatus.APPROVED);
         String access = "Bearer " + sessions.create(members.saveAndFlush(artist)).accessToken();
         String fanAccess = bearer("artistuploadfan");
         MockMultipartFile picture = new MockMultipartFile("file", "photo.png", "image/png", png());

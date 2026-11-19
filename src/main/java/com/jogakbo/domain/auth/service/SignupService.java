@@ -1,5 +1,6 @@
 package com.jogakbo.domain.auth.service;
 
+import com.jogakbo.domain.artist.service.ArtistNames;
 import com.jogakbo.domain.auth.dto.response.SessionResponse;
 import com.jogakbo.domain.auth.exception.AuthErrorCode;
 import com.jogakbo.domain.member.entity.*;
@@ -21,6 +22,7 @@ public class SignupService {
     private final MemberRepository memberRepository;
     private final TermsService termsService;
     private final SessionService sessionService;
+    private final ArtistNames artistNames;
 
     @Transactional
     public Member createMember(String email, String subject, String encodedPassword, MemberType type,
@@ -33,7 +35,9 @@ public class SignupService {
         if (memberRepository.existsByEmail(email) || (subject != null && memberRepository.findByGoogleSubject(subject).isPresent())) {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_EXISTS);
         }
-        if (memberRepository.existsByMemberTypeAndNameKey(type, SignupNames.key(name))) {
+        boolean taken = type == MemberType.ARTIST ? artistNames.isTaken(name)
+                : memberRepository.existsByMemberTypeAndNameKey(type, SignupNames.key(name));
+        if (taken) {
             throw new CustomException(nameConflict(type));
         }
         Member member = subject == null

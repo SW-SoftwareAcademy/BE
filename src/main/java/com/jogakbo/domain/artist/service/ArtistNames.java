@@ -25,4 +25,9 @@ public class ArtistNames {
         return members.existsByMemberTypeAndNameKeyAndIdNot(MemberType.ARTIST, SignupNames.key(name), memberId)
                 || artists.existsByArtistNameIgnoreCaseAndMemberIdNot(name, memberId);
     }
+
+    public boolean isTaken(String name) {
+        return members.existsByMemberTypeAndNameKey(MemberType.ARTIST, SignupNames.key(name))
+                || artists.existsByArtistNameIgnoreCase(name);
+    }
 }

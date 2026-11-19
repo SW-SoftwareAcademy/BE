@@ -5,24 +5,29 @@ import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberAddress;
 import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.artist.entity.ArtistRequest;
 
 import java.time.LocalDateTime;
 
 public record MemberMeResponse(Long memberId, String email, MemberType memberType, String nickname,
                                String profileImageUrl, AgeGroup ageGroup, String countryCode,
                                String preferredLanguage, String displayCurrency, LocalDateTime joinedAt, ArtistStatus artistStatus,
-                               DefaultAddress defaultAddress, Summary summary, PendingPayment pendingPayment) {
+                               DefaultAddress defaultAddress, Summary summary, PendingPayment pendingPayment,
+                               Long artistId, ArtistApplication artistApplication) {
     public static MemberMeResponse from(Member member, String profileImageUrl, DefaultAddress defaultAddress,
-                                        Summary summary, PendingPayment pendingPayment) {
+                                        Summary summary, PendingPayment pendingPayment, Long artistId,
+                                        ArtistApplication artistApplication) {
         return new MemberMeResponse(member.getId(), member.getEmail(), member.getMemberType(),
                 member.getNickname(), profileImageUrl, member.getAgeGroup(), member.getCountryCode(),
                 member.getPreferredLanguage(), member.getDisplayCurrency(), member.getCreatedAt(),
-                member.getArtistStatus(), defaultAddress, summary, pendingPayment);
+                member.getArtistStatus(), defaultAddress, summary, pendingPayment, artistId, artistApplication);
     }
 
     public record Summary(long followingCount, long pastParticipationCount) {}
 
     public record PendingPayment(Long participationId, String projectTitle, LocalDateTime paymentDeadline) {}
+
+    public record ArtistApplication(ArtistRequest.Status status, LocalDateTime appliedAt) {}
 
     public record DefaultAddress(Long addressId, String summary) {
         public static DefaultAddress from(MemberAddress address) {

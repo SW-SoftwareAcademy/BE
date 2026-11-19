@@ -189,6 +189,65 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void approvalOpensArtistAccessAndKeepsTheFansPurchasingIdentity() throws Exception {
+        Member owner = member(MemberType.FAN);
+        String fan = bearer(owner);
+        String admin = adminToken();
+        long id = applicationId(fan, application("승인 작가", "https://example.test/portfolio", List.of()));
+        mvc.perform(get("/api/v1/members/me").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.artistApplication.status").value("PENDING"));
+        mvc.perform(decide(fan, id, "APPROVED", 0, Map.of())).andExpect(status().isForbidden());
+        mvc.perform(decide(admin, id, "APPROVED", 9, Map.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("APPLICATION409_50"));
+        var result = mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED")).andReturn();
+        long artistId = json.readTree(result.getResponse().getContentAsString()).at("/data/artistId").asLong();
+        mvc.perform(get("/api/v1/members/me").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberType").value("FAN"))
+                .andExpect(jsonPath("$.data.nickname").value(owner.getNickname()))
+                .andExpect(jsonPath("$.data.artistId").value(artistId))
+                .andExpect(jsonPath("$.data.artistApplication.status").value("APPROVED"));
+        mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("승인 작가"));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "승인 작가"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/notifications").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unreadCount").value(1))
+                .andExpect(jsonPath("$.data.content[0].target.id").value(id));
+        assertThat(jdbc.queryForObject("SELECT reviewed_by FROM artist_requests WHERE id = ?", Long.class, id)).isPositive();
+    }
+
+    @Test
+    void rejectsFileOnlyApprovalAndNotifiesAnArtistWhenRejected() throws Exception {
+        String artist = bearer(member(MemberType.ARTIST));
+        String admin = adminToken();
+        long fileId = uploadPortfolio(artist);
+        long id = applicationId(artist, application("재신청 작가", null, List.of(fileId)));
+        mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isBadRequest());
+        mvc.perform(decide(admin, id, "REJECTED", 0, Map.of("reasonCode", "OTHER")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(decide(admin, id, "REJECTED", 0, Map.of("reasonCode", "OTHER", "description", "사이트 링크를 제출해 주세요.")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("REJECTED"));
+        mvc.perform(get(MINE).header("Authorization", artist)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rejection.description").value("사이트 링크를 제출해 주세요."));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", artist)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].type").value("ARTIST_APPLICATION_RESULT"));
+        mvc.perform(apply(artist, application("재신청 작가", "https://example.test/portfolio", List.of(fileId))))
+                .andExpect(status().isCreated());
+    }
+
+    private MockHttpServletRequestBuilder decide(String token, long applicationId, String decision, long version,
+                                                  Map<String, String> rejection) throws Exception {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("decision", decision);
+        body.put("expectedVersion", version);
+        if (!rejection.isEmpty()) body.put("rejection", rejection);
+        return post(REVIEW + "/{id}/decision", applicationId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+
     private static Map<String, Object> application(String name, String portfolioUrl, List<Long> fileIds) {
         var body = new java.util.HashMap<String, Object>();
         body.put("artistName", name);

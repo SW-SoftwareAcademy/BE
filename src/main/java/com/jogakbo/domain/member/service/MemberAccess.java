@@ -1,5 +1,6 @@
 package com.jogakbo.domain.member.service;
 
+import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
@@ -26,7 +27,11 @@ public class MemberAccess {
     }
 
     public Member findArtist(Long memberId) {
-        return requireMember(members.findById(memberId), MemberType.ARTIST);
+        Member member = findUser(memberId);
+        if (member.getArtistStatus() != ArtistStatus.APPROVED) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
     }
 
     public Member findUser(Long memberId) {

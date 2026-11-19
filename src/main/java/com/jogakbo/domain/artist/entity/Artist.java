@@ -19,6 +19,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -71,6 +72,27 @@ public class Artist extends BaseTimeEntity {
     @Column(nullable = false)
     @ColumnDefault("0")
     private int followerCount;
+
+    @Column(length = 255)
+    private String snsUrl;
+    private LocalDateTime verifiedAt;
+
+    public static Artist forMember(Member member) {
+        Artist artist = new Artist();
+        artist.member = member;
+        return artist;
+    }
+
+    public void approve(ArtistRequest application, LocalDateTime now) {
+        artistName = application.getArtistName();
+        if (application.getRomanizedName() != null) romanizedName = application.getRomanizedName();
+        if (application.getIntroduction() != null) introduction = application.getIntroduction();
+        if (application.getGenres() != null) genres = application.getGenres();
+        if (application.getChannels() != null) channels = application.getChannels();
+        if (application.getSnsUrl() != null) snsUrl = application.getSnsUrl();
+        verified = true;
+        verifiedAt = now;
+    }
 
     public void incrementFollowerCount() {
         followerCount++;

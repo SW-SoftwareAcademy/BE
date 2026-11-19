@@ -1,12 +1,15 @@
 package com.jogakbo.domain.artist.controller;
 
+import com.jogakbo.domain.artist.dto.request.ArtistApplicationDecision;
 import com.jogakbo.domain.artist.dto.response.AdminArtistApplicationResponse;
 import com.jogakbo.domain.artist.entity.ArtistRequest;
 import com.jogakbo.domain.artist.service.AdminArtistApplicationQueries;
+import com.jogakbo.domain.artist.service.ArtistApplicationReviewService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/admin/artist-applications")
 public class AdminArtistApplicationController {
     private final AdminArtistApplicationQueries queries;
+    private final ArtistApplicationReviewService reviews;
 
     @Operation(summary = "작가 신청 심사 목록")
     @GetMapping
@@ -36,6 +40,14 @@ public class AdminArtistApplicationController {
     public BaseResponse<AdminArtistApplicationResponse.Detail> detail(
             @AuthenticationPrincipal Long adminId, @PathVariable Long applicationId) {
         return BaseResponse.success(queries.detail(adminId, applicationId));
+    }
+
+    @Operation(summary = "작가 신청 승인·반려")
+    @PostMapping("/{applicationId}/decision")
+    public BaseResponse<AdminArtistApplicationResponse.Reviewed> decide(
+            @AuthenticationPrincipal Long adminId, @PathVariable Long applicationId,
+            @Valid @RequestBody ArtistApplicationDecision request) {
+        return BaseResponse.success(reviews.decide(adminId, applicationId, request));
     }
 
     @Operation(summary = "관리자 포트폴리오 임시 열람")
