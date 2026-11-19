@@ -14,12 +14,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DialectOverride;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.type.SqlTypes;
 
@@ -89,6 +92,7 @@ public class Project extends BaseTimeEntity {
     private LocalDateTime paymentDeadline;
     private LocalDateTime departedAt;
     private LocalDateTime productionStartedAt;
+    private LocalDateTime sampleCompletedAt;
     private LocalDate expectedShippingDate;
 
     @Column(length = 100)
@@ -103,6 +107,7 @@ public class Project extends BaseTimeEntity {
     private String kStory;
 
     private boolean dutiesIncluded;
+    @OptimisticLock(excluded = true)
     private int likeCount;
     @Column(length = 30)
     private String failureReason;
@@ -114,6 +119,9 @@ public class Project extends BaseTimeEntity {
     private String registrationKey;
     @Column(length = 64)
     private String registrationHash;
+    @Version
+    @ColumnDefault("0")
+    private long version;
 
     public static Project recruit(Artist artist, Offer offer, Schedule schedule, Goods goods,
                                   long policyVersion, String key, String hash) {
@@ -210,6 +218,10 @@ public class Project extends BaseTimeEntity {
 
     public long getGoalAmount() {
         return goalAmount != null ? goalAmount : (long) goalQuantity * priceAt(goalQuantity);
+    }
+
+    public boolean hasExplicitGoalAmount() {
+        return goalAmount != null;
     }
 
     public boolean hasReachedGoal() {

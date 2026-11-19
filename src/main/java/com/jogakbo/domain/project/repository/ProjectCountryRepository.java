@@ -12,6 +12,7 @@ public interface ProjectCountryRepository extends Repository<ProjectCountry, Lon
     List<ProjectCountry> saveAll(Iterable<ProjectCountry> countries);
 
     List<ProjectCountry> findAllByProjectIdOrderByCountryCode(Long projectId);
+    List<ProjectCountry> findAllByProjectIdIn(Collection<Long> projectIds);
 
     Optional<ProjectCountry> findByProjectIdAndCountryCode(Long projectId, String countryCode);
 

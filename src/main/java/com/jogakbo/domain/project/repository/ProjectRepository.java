@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -15,12 +16,22 @@ import java.util.Optional;
 import java.util.List;
 import java.time.LocalDateTime;
 
-public interface ProjectRepository extends Repository<Project, Long> {
+public interface ProjectRepository extends Repository<Project, Long>, JpaSpecificationExecutor<Project> {
     long count();
 
     Project save(Project project);
 
     Optional<Project> findByArtistIdAndRegistrationKey(Long artistId, String registrationKey);
+
+    @EntityGraph(attributePaths = "artist")
+    Optional<Project> findById(Long id);
+
+    @EntityGraph(attributePaths = "artist")
+    Optional<Project> findByIdAndArtistId(Long id, Long artistId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Project p where p.id = :id and p.artist.id = :artistId")
+    Optional<Project> findLockedByIdAndArtistId(Long id, Long artistId);
 
     @EntityGraph(attributePaths = "artist")
     @Query("""

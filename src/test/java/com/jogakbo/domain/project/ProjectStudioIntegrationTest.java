@@ -88,6 +88,50 @@ class ProjectStudioIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.code").value("PROJECT409_51"));
     }
 
+    @Test
+    void exposesOwnedProjectAndFilteredParticipantsToTheArtistAndOperationalSummaryToTheAdmin() throws Exception {
+        String admin = admin();
+        String owner = bearer(approvedFan());
+        String other = bearer(approvedFan());
+        setShipping(admin, 2300);
+        long id = projectId(mvc.perform(request(owner, projectBody(upload(owner)))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        Member fan = saveMember(MemberType.FAN);
+        jdbc.update("""
+                INSERT INTO participations (project_id, member_id, participation_type, status, country_code, quantity,
+                                            payment_method_type, boarded_at, created_at, updated_at)
+                VALUES (?, ?, 'BOARDING', 'BOARDING', 'JP', 1, 'CARD', ?, ?, ?)
+                """, id, fan.getId(), CREATED_AT, CREATED_AT, CREATED_AT);
+        jdbc.update("UPDATE projects SET status = 'PAYMENT', payment_deadline = ? WHERE id = ?",
+                java.time.LocalDateTime.now().plusDays(1), id);
+        String artistApi = "/api/v1/artists/me";
+        mvc.perform(get(artistApi + "/studio-items").param("displayState", "PAYMENT").param("keyword", "토끼")
+                        .header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(id));
+        mvc.perform(get(artistApi + "/studio-items").header("Authorization", other))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get(artistApi + "/projects/{id}", id).header("Authorization", other)).andExpect(status().isNotFound());
+        mvc.perform(get(artistApi + "/projects/{id}/participations", id).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].nickname").value(fan.getNickname()))
+                .andExpect(jsonPath("$.data.content[0].email").doesNotHaveJsonPath());
+        mvc.perform(get(artistApi + "/projects/{id}/participations", id).param("paymentFilter", "PAID")
+                        .header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get("/api/v1/admin/studio-items").param("onlyAttention", "true").param("keyword", "토끼")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(id))
+                .andExpect(jsonPath("$.data.content[0].attentionReasons[0]").value("PAYMENT_INCOMPLETE_RISK"))
+                .andExpect(jsonPath("$.data.counts.ATTENTION").value(1));
+        mvc.perform(get("/api/v1/admin/projects/{id}", id).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(0))
+                .andExpect(jsonPath("$.data.countries[0].countryCode").value("JP"));
+        mvc.perform(get("/api/v1/admin/projects/{id}", id).header("Authorization", owner))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE projects SET payment_completed_at = CURRENT_TIMESTAMP WHERE id = ?", id);
+        mvc.perform(get(artistApi + "/studio-items").param("displayState", "PAYMENT_COMPLETE").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(id));
+    }
+
     private long setShipping(String admin, int fee) throws Exception {
         var response = mvc.perform(get(SETTINGS).header("Authorization", admin))
                 .andExpect(status().isOk()).andReturn();
