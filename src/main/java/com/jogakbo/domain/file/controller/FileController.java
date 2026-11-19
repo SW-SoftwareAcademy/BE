@@ -40,7 +40,7 @@ public class FileController {
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
                                                    @RequestPart("file") MultipartFile file,
-                                                   @Parameter(schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE", "ARTIST_PORTFOLIO"},
+                                                   @Parameter(schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE", "POST_IMAGE", "ARTIST_PORTFOLIO"},
                                                            defaultValue = "PROFILE_IMAGE"))
                                                    @RequestParam String purpose,
                                                    MultipartHttpServletRequest request) {

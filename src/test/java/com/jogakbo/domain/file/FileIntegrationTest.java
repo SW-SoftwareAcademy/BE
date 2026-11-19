@@ -82,7 +82,7 @@ class FileIntegrationTest {
                 .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
                 .findFirst().orElseThrow().path("schema");
         assertThat(purposeSchema.path("enum").toString())
-                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"ARTIST_PORTFOLIO\"]");
+                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"POST_IMAGE\",\"ARTIST_PORTFOLIO\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
     }
 

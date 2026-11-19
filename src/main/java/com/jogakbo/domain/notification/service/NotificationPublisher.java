@@ -39,7 +39,7 @@ public class NotificationPublisher {
     }
 
     public enum PushPreference {
-        GENERAL, PAYMENT, DEADLINE, NEW_PROJECT, PRODUCTION_UPDATE, MARKETING
+        GENERAL, PAYMENT, DEADLINE, NEW_PROJECT, PRODUCTION_UPDATE, PARTICIPANT_UPDATE, MARKETING
     }
 
     public record Notice(Notification.Type type, Notification.TargetType targetType, Long targetId,
@@ -50,7 +50,8 @@ public class NotificationPublisher {
             PushPreference required = switch (type) {
                 case PAYMENT_REQUEST -> PushPreference.PAYMENT;
                 case NEW_PROJECT -> PushPreference.NEW_PROJECT;
-                case ARTIST_UPDATE -> PushPreference.PRODUCTION_UPDATE;
+                case ARTIST_UPDATE -> preference == PushPreference.PARTICIPANT_UPDATE
+                        ? preference : PushPreference.PRODUCTION_UPDATE;
                 default -> preference;
             };
             if (preference != required) {

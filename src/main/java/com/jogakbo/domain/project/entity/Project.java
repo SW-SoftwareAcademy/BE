@@ -172,6 +172,20 @@ public class Project extends BaseTimeEntity {
         paymentCompletedAt = now;
     }
 
+    public boolean isReadyForProduction() {
+        return status == ProjectStatus.PAYMENT && paymentCompletedAt != null;
+    }
+
+    public void startProduction(LocalDateTime now) {
+        status = ProjectStatus.PRODUCTION;
+        if (departedAt == null) departedAt = now;
+        productionStartedAt = now;
+    }
+
+    public void completeSample(LocalDateTime now) {
+        sampleCompletedAt = now;
+    }
+
     public void fail(String reason) {
         status = ProjectStatus.FAILED;
         failureReason = reason;
