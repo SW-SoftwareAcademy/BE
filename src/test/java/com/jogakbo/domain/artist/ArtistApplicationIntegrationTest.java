@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SessionService;
 import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.terms.entity.PublishedTerms;
@@ -23,6 +24,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -55,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ArtistApplicationIntegrationTest {
     private static final String APPLICATIONS = "/api/v1/artist-applications";
     private static final String MINE = APPLICATIONS + "/me";
+    private static final String REVIEW = "/api/v1/admin/artist-applications";
     private static final List<String> TERM_IDS = List.of("ARTIST_A", "ARTIST_B", "ARTIST_C", "ARTIST_D");
 
     @TempDir static Path uploads;
@@ -150,6 +153,42 @@ class ArtistApplicationIntegrationTest {
         }
     }
 
+    @Test
+    void listsApplicationsAndRestrictsSignedPdfPreviewsToTheReviewingAdmin() throws Exception {
+        Member owner = member(MemberType.FAN);
+        String fan = bearer(owner);
+        String admin = adminToken();
+        long fileId = uploadPortfolio(fan, 2);
+        long applicationId = applicationId(fan, application("심사 작가", "https://example.test/works", List.of(fileId)));
+        mvc.perform(get(REVIEW).header("Authorization", fan)).andExpect(status().isForbidden());
+        mvc.perform(get(REVIEW).header("Authorization", admin).param("keyword", owner.getEmail().toUpperCase(java.util.Locale.ROOT))
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].applicationId").value(applicationId))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1))
+                .andExpect(jsonPath("$.data.counts.PENDING").value(1))
+                .andExpect(jsonPath("$.data.counts.APPROVED").value(0));
+
+        var result = mvc.perform(get(REVIEW + "/{id}", applicationId).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value(owner.getEmail()))
+                .andExpect(jsonPath("$.data.version").value(0))
+                .andExpect(jsonPath("$.data.portfolioFileCount").value(1))
+                .andExpect(jsonPath("$.data.portfolioPageCount").value(2)).andReturn();
+        var detail = json.readTree(result.getResponse().getContentAsString()).path("data");
+        URI pdf = URI.create(detail.at("/portfolioFiles/0/viewUrl").asText());
+        URI preview = URI.create(detail.at("/portfolioPreviewPages/0/imageUrl").asText());
+        mvc.perform(get(pdf).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
+        mvc.perform(get(preview).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG));
+        mvc.perform(get(preview)).andExpect(status().isUnauthorized());
+        mvc.perform(get(preview).header("Authorization", fan)).andExpect(status().isForbidden());
+        mvc.perform(get(preview).header("Authorization", adminToken())).andExpect(status().isNotFound());
+        mvc.perform(get(URI.create(preview.toString().replace("page=1", "page=2"))).header("Authorization", admin))
+                .andExpect(status().isNotFound());
+    }
+
     private static Map<String, Object> application(String name, String portfolioUrl, List<Long> fileIds) {
         var body = new java.util.HashMap<String, Object>();
         body.put("artistName", name);
@@ -165,9 +204,13 @@ class ArtistApplicationIntegrationTest {
     }
 
     private long uploadPortfolio(String token) throws Exception {
+        return uploadPortfolio(token, 1);
+    }
+
+    private long uploadPortfolio(String token, int pages) throws Exception {
         var bytes = new ByteArrayOutputStream();
         try (var document = new PDDocument()) {
-            document.addPage(new PDPage());
+            for (int page = 0; page < pages; page++) document.addPage(new PDPage());
             document.save(bytes);
         }
         var file = new MockMultipartFile("file", "works.pdf", "application/pdf", bytes.toByteArray());
@@ -175,6 +218,18 @@ class ArtistApplicationIntegrationTest {
                         .header("Authorization", token))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body).at("/data/fileId").asLong();
+    }
+
+    private long applicationId(String token, Map<String, Object> body) throws Exception {
+        String response = mvc.perform(apply(token, body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(response).at("/data/applicationId").asLong();
+    }
+
+    private String adminToken() {
+        Member admin = member(MemberType.FAN);
+        ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
+        return bearer(members.saveAndFlush(admin));
     }
 
     private Member member(MemberType type) {

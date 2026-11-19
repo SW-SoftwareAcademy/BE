@@ -53,6 +53,10 @@ public class ArtistRequest {
     private String portfolioUrl;
     @JdbcTypeCode(SqlTypes.JSON)
     private List<Long> portfolioFileIds;
+    @Column(length = 20)
+    private String verificationCode;
+    @Column(nullable = false)
+    private boolean verificationChecked;
     @Column(length = 100)
     private String rejectionTitle;
     @Column(length = 500)
@@ -82,5 +86,9 @@ public class ArtistRequest {
 
     public List<Long> getPortfolioFileIds() {
         return portfolioFileIds == null ? List.of() : portfolioFileIds;
+    }
+
+    public List<String> genreCodes() {
+        return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
     }
 }

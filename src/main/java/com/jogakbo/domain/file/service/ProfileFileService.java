@@ -10,7 +10,10 @@ import com.jogakbo.global.exception.InvalidInputException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.IOUtils;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -25,6 +28,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -124,6 +128,48 @@ public class ProfileFileService {
             throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
         }
         return fileContent(file);
+    }
+
+    public int portfolioPageCount(StoredFile file) {
+        if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
+            return 1;
+        }
+        try (var document = openPortfolioPdf(file)) {
+            return document.getNumberOfPages();
+        } catch (IOException exception) {
+            throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+        }
+    }
+
+    public FileContent readPortfolioPage(StoredFile file, int page) {
+        if (page == 1 && !MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
+            return readPortfolio(file);
+        }
+        try (var document = openPortfolioPdf(file); var output = new ByteArrayOutputStream()) {
+            if (page < 1 || page > document.getNumberOfPages()) {
+                throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
+            }
+            var bounds = document.getPage(page - 1).getCropBox();
+            float dimension = Math.max(bounds.getWidth(), bounds.getHeight());
+            if (!Float.isFinite(dimension) || bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
+                throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+            }
+            var renderer = new PDFRenderer(document);
+            renderer.setSubsamplingAllowed(true);
+            var image = renderer.renderImage(page - 1, Math.min(1, 1200f / dimension));
+            ImageIO.write(image, "png", output);
+            byte[] bytes = output.toByteArray();
+            return new FileContent(new ByteArrayResource(bytes), MediaType.IMAGE_PNG, bytes.length);
+        } catch (IOException exception) {
+            throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+        }
+    }
+
+    private PDDocument openPortfolioPdf(StoredFile file) throws IOException {
+        if (!ARTIST_PORTFOLIO.equals(file.getPurpose()) || !MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
+            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
+        }
+        return Loader.loadPDF(storedPath(file.getStorageKey()).toFile(), IOUtils.createTempFileOnlyStreamCache());
     }
 
     private FileContent fileContent(StoredFile file) {

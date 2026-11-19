@@ -37,6 +37,15 @@ public class MemberAccess {
         return requireUser(members.findLockedById(memberId));
     }
 
+    public Member findAdmin(Long memberId) {
+        Member member = members.findById(memberId)
+                .orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
+        if (member.getRole() != MemberRole.ADMIN || member.getStatus() != MemberStatus.ACTIVE) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
+    }
+
     private Member requireMember(Optional<Member> result, MemberType memberType) {
         Member member = requireUser(result);
         if (member.getMemberType() != memberType) {

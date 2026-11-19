@@ -11,6 +11,7 @@ public enum ArtistApplicationErrorCode implements BaseErrorCode {
     PORTFOLIO_REQUIRED(HttpStatus.BAD_REQUEST, "APPLICATION400_01",
             "대표 SNS, 포트폴리오 사이트, 포트폴리오 파일 중 하나 이상을 입력해야 합니다."),
     APPLICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "APPLICATION404_01", "작가 신청 내역을 찾을 수 없습니다."),
+    REVIEW_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "APPLICATION404_50", "대상을 찾을 수 없습니다."),
     APPLICATION_ALREADY_PENDING(HttpStatus.CONFLICT, "APPLICATION409_01", "이미 심사 중인 작가 신청이 있습니다."),
     ARTIST_ALREADY_APPROVED(HttpStatus.CONFLICT, "APPLICATION409_02", "이미 작가로 승인된 계정입니다.");
 
