@@ -21,7 +21,7 @@ import static com.jogakbo.domain.participation.controller.BoardingController.pos
 
 @RestController
 @RequestMapping("/api/v1/participations")
-@Tag(name = "뱃표")
+@Tag(name = "BoatTicket", description = "뱃표")
 @RequiredArgsConstructor
 public class TicketController {
     private final TicketLifecycleService lifecycle;

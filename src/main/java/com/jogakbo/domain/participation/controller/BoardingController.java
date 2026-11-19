@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}")
-@Tag(name = "탑승")
+@Tag(name = "Boarding", description = "탑승")
 @RequiredArgsConstructor
 public class BoardingController {
     private final BoardingService boarding;
