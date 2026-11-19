@@ -194,7 +194,8 @@ class ArtistApplicationIntegrationTest {
         Member owner = member(MemberType.FAN);
         String fan = bearer(owner);
         String admin = adminToken();
-        long id = applicationId(fan, application("승인 작가", "https://example.test/portfolio", List.of()));
+        String publicName = "승인" + owner.getNickname();
+        long id = applicationId(fan, application(publicName, "https://example.test/portfolio", List.of()));
         mvc.perform(get("/api/v1/members/me").header("Authorization", fan)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.artistApplication.status").value("PENDING"));
         mvc.perform(decide(fan, id, "APPROVED", 0, Map.of())).andExpect(status().isForbidden());
@@ -209,8 +210,8 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(jsonPath("$.data.artistId").value(artistId))
                 .andExpect(jsonPath("$.data.artistApplication.status").value("APPROVED"));
         mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("승인 작가"));
-        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "승인 작가"))
+                .andExpect(jsonPath("$.data.name").value(publicName));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", publicName))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
         mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/notifications").header("Authorization", fan)).andExpect(status().isOk())
@@ -236,6 +237,49 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].type").value("ARTIST_APPLICATION_RESULT"));
         mvc.perform(apply(artist, application("재신청 작가", "https://example.test/portfolio", List.of(fileId))))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void savesProfileFieldsWhileKeepingTheRequestedNamePrivateUntilApproval() throws Exception {
+        Member member = member(MemberType.FAN);
+        String fan = bearer(member);
+        String admin = adminToken();
+        mvc.perform(edit(fan, Map.of("expectedVersion", 0, "introduction", "미승인")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ARTIST403_50"));
+        String originalName = "원래" + member.getNickname();
+        long id = applicationId(fan, application(originalName, "https://example.test/portfolio", List.of()));
+        var approved = mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isOk()).andReturn();
+        long artistId = json.readTree(approved.getResponse().getContentAsString()).at("/data/artistId").asLong();
+        var edit = mvc.perform(edit(fan, Map.of("expectedVersion", 0, "artistName", "다음 활동명", "romanizedName", "new-name",
+                        "introduction", "새 소개", "genres", List.of("K_TRADITIONAL"),
+                        "channels", Map.of("discord", Map.of("url", "https://discord.gg/test")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(originalName))
+                .andExpect(jsonPath("$.data.pendingChangeRequest.requestedArtistName").value("다음 활동명"))
+                .andReturn();
+        var data = json.readTree(edit.getResponse().getContentAsString()).path("data");
+        long version = data.path("version").asLong();
+        long requestId = data.at("/pendingChangeRequest/requestId").asLong();
+        mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(originalName))
+                .andExpect(jsonPath("$.data.romanizedName").isEmpty())
+                .andExpect(jsonPath("$.data.introduction").value("새 소개"))
+                .andExpect(jsonPath("$.data.genres[0]").value("KOREAN_TRADITIONAL"))
+                .andExpect(jsonPath("$.data.channels.discord.url").value("https://discord.gg/test"));
+        mvc.perform(edit(fan, Map.of("expectedVersion", 0, "introduction", "오래된 수정")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_50"));
+        mvc.perform(edit(fan, Map.of("expectedVersion", version, "artistName", "다른 활동명")))
+                .andExpect(status().isConflict());
+        jdbc.update("UPDATE artist_requests SET status = 'APPROVED', reviewed_at = CURRENT_TIMESTAMP WHERE id = ?", requestId);
+        mvc.perform(edit(fan, Map.of("expectedVersion", version, "artistName", "다른 활동명")))
+                .andExpect(status().isConflict());
+        mvc.perform(edit(fan, Map.of("expectedVersion", version, "romanizedName", "edited-pronunciation")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.romanizedName").value("edited-pronunciation"));
+    }
+
+    private MockHttpServletRequestBuilder edit(String token, Map<String, Object> body) throws Exception {
+        return patch("/api/v1/artists/me").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
     }
 
     private MockHttpServletRequestBuilder decide(String token, long applicationId, String decision, long version,

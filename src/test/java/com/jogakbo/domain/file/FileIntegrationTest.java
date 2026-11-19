@@ -82,7 +82,7 @@ class FileIntegrationTest {
                 .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
                 .findFirst().orElseThrow().path("schema");
         assertThat(purposeSchema.path("enum").toString())
-                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"PROJECT_IMAGE\",\"ARTIST_PORTFOLIO\"]");
+                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"ARTIST_PORTFOLIO\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
     }
 
@@ -225,7 +225,7 @@ class FileIntegrationTest {
         String access = "Bearer " + sessions.create(members.saveAndFlush(artist)).accessToken();
         String fanAccess = bearer("artistuploadfan");
         MockMultipartFile picture = new MockMultipartFile("file", "photo.png", "image/png", png());
-        for (String purpose : new String[]{"ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE"}) {
+        for (String purpose : new String[]{"ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE"}) {
             String response = mvc.perform(multipart(FILES).file(picture).param("purpose", purpose)
                             .header("Authorization", access))
                     .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

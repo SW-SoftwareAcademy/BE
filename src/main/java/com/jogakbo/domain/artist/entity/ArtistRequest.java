@@ -51,6 +51,10 @@ public class ArtistRequest {
     private String snsUrl;
     @Column(length = 255)
     private String portfolioUrl;
+    @Column(length = 255)
+    private String beforeValue;
+    @Column(length = 50)
+    private String beforeRomanizedName;
     @JdbcTypeCode(SqlTypes.JSON)
     private List<Long> portfolioFileIds;
     @Column(length = 20)
@@ -87,6 +91,18 @@ public class ArtistRequest {
 
     public List<Long> getPortfolioFileIds() {
         return portfolioFileIds == null ? List.of() : portfolioFileIds;
+    }
+
+    public static ArtistRequest nameChange(Artist artist, String name, String romanizedName) {
+        ArtistRequest request = new ArtistRequest();
+        request.memberId = artist.getMember().getId();
+        request.type = Type.NAME_CHANGE;
+        request.status = Status.PENDING;
+        request.beforeValue = artist.getArtistName();
+        request.beforeRomanizedName = artist.getRomanizedName();
+        request.artistName = name;
+        request.romanizedName = romanizedName;
+        return request;
     }
 
     public List<String> genreCodes() {

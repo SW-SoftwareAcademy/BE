@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -77,6 +78,10 @@ public class Artist extends BaseTimeEntity {
     private String snsUrl;
     private LocalDateTime verifiedAt;
 
+    @Version
+    @ColumnDefault("0")
+    private long version;
+
     public static Artist forMember(Member member) {
         Artist artist = new Artist();
         artist.member = member;
@@ -92,6 +97,22 @@ public class Artist extends BaseTimeEntity {
         if (application.getSnsUrl() != null) snsUrl = application.getSnsUrl();
         verified = true;
         verifiedAt = now;
+    }
+
+    public List<String> genreCodes() {
+        return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
+    }
+
+    public void updateProfile(String romanizedName, String introduction, String worldview, List<CharacterProfile> characters,
+                              String genres, Channels channels, String profileImageUrl, String coverImageUrl) {
+        this.romanizedName = romanizedName;
+        this.introduction = introduction;
+        this.worldview = worldview;
+        this.characters = characters;
+        this.genres = genres;
+        this.channels = channels;
+        this.profileImageUrl = profileImageUrl;
+        this.coverImageUrl = coverImageUrl;
     }
 
     public void incrementFollowerCount() {

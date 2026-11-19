@@ -51,6 +51,8 @@ import static java.nio.file.StandardOpenOption.WRITE;
 @Service
 public class ProfileFileService {
     public static final String ARTIST_PORTFOLIO = "ARTIST_PORTFOLIO";
+    public static final String ARTIST_PROFILE_IMAGE = "ARTIST_PROFILE_IMAGE";
+    public static final String ARTIST_COVER_IMAGE = "ARTIST_COVER_IMAGE";
     private static final String PROFILE_IMAGE = "PROFILE_IMAGE";
     private static final long MAX_BYTES = 10L * 1024 * 1024;
     private static final long MAX_PORTFOLIO_BYTES = 50L * 1024 * 1024;
@@ -73,10 +75,10 @@ public class ProfileFileService {
         boolean portfolio = ARTIST_PORTFOLIO.equals(purpose);
         switch (purpose) {
             case PROFILE_IMAGE -> memberAccess.findFan(memberId);
-            case "ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE" -> memberAccess.findArtist(memberId);
+            case ARTIST_PROFILE_IMAGE, ARTIST_COVER_IMAGE, "PROJECT_IMAGE" -> memberAccess.findArtist(memberId);
             case ARTIST_PORTFOLIO -> memberAccess.findUser(memberId);
             default -> throw new InvalidInputException(
-                    "purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, PROJECT_IMAGE, ARTIST_PORTFOLIO 중 선택해 주세요.");
+                    "purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, ARTIST_COVER_IMAGE, PROJECT_IMAGE, ARTIST_PORTFOLIO 중 선택해 주세요.");
         }
         if (file.isEmpty()) {
             throw new InvalidInputException("file: 파일을 첨부해 주세요.");
@@ -186,6 +188,14 @@ public class ProfileFileService {
         return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, PROFILE_IMAGE)
                 .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
                 .map(StoredFile::getStorageKey);
+    }
+
+    @Transactional(readOnly = true)
+    public String findOwnedArtistImageUrl(Long memberId, Long fileId, String purpose) {
+        return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, purpose)
+                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .map(file -> publicUrl(file.getStorageKey()))
+                .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
     }
 
     private void writeFile(MultipartFile file, Path path) {

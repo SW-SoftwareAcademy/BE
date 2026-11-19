@@ -21,6 +21,11 @@ public interface ArtistRequestRepository extends JpaRepository<ArtistRequest, Lo
     boolean existsByMemberIdAndTypeAndStatus(Long memberId, ArtistRequest.Type type, ArtistRequest.Status status);
 
     Optional<ArtistRequest> findFirstByMemberIdAndTypeOrderByIdDesc(Long memberId, ArtistRequest.Type type);
+    Optional<ArtistRequest> findFirstByMemberIdAndTypeAndStatusOrderByIdDesc(
+            Long memberId, ArtistRequest.Type type, ArtistRequest.Status status);
+
+    Optional<ArtistRequest> findFirstByMemberIdAndTypeAndStatusAndReviewedAtIsNotNullOrderByReviewedAtDescIdDesc(
+            Long memberId, ArtistRequest.Type type, ArtistRequest.Status status);
 
     Optional<ArtistRequest> findByIdAndType(Long id, ArtistRequest.Type type);
 
