@@ -55,6 +55,14 @@ public class ProjectCountry {
     @Column(nullable = false)
     private List<ShippingTier> shippingTiers;
 
+    public static ProjectCountry forProject(long projectId, String countryCode, List<ShippingTier> shippingTiers) {
+        ProjectCountry country = new ProjectCountry();
+        country.projectId = projectId;
+        country.countryCode = countryCode;
+        country.shippingTiers = List.copyOf(shippingTiers);
+        return country;
+    }
+
     public void capturePaymentCapacity() {
         if (paymentCapacityQuantity == null) {
             paymentCapacityQuantity = quantity;

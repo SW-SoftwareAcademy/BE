@@ -1,0 +1,148 @@
+package com.jogakbo.domain.project;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.member.entity.ArtistStatus;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberRole;
+import com.jogakbo.domain.member.entity.MemberType;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class ProjectStudioIntegrationTest extends ProjectFeatureTestSupport {
+    private static final String SETTINGS = "/api/v1/admin/operation-settings";
+    @TempDir static Path uploads;
+    @Autowired ObjectMapper json;
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry registry) {
+        registry.add("app.files.storage-directory", () -> uploads.toString());
+    }
+
+    @Test
+    void registersForAnApprovedFanSnapshotsShippingAndReplaysWithoutDuplicateNotices() throws Exception {
+        String admin = admin();
+        Member artist = approvedFan();
+        String token = bearer(artist);
+        String follower = bearer(saveMember(MemberType.FAN));
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE member_id = ?", Long.class, artist.getId());
+        mvc.perform(put("/api/v1/artists/{id}/follow", artistId).header("Authorization", follower))
+                .andExpect(status().isOk());
+        long policy = setShipping(admin, 3200);
+        long image = upload(token);
+        var body = projectBody(image);
+        long id = projectId(mvc.perform(request(token, body)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.goalQuantity").value(31))
+                .andExpect(jsonPath("$.data.goalAmount").value(360001))
+                .andExpect(jsonPath("$.data.operationPolicyVersion").value(policy))
+                .andReturn().getResponse().getContentAsString());
+        setShipping(admin, 4100);
+        mvc.perform(request(token, body)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.projectId").value(id));
+        body.put("title", "다른 제목");
+        mvc.perform(request(token, body)).andExpect(status().isConflict());
+        mvc.perform(get(PROJECTS + "/{id}", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shipping.countries[0].feePerUnit").value(3200));
+        mvc.perform(get(PROJECTS + "/{id}/quote", id).param("quantity", "1")
+                        .header("Authorization", follower))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAmount").value(15200));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", follower)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].type").value("NEW_PROJECT"));
+    }
+
+    @Test
+    void rejectsUnapprovedUsersForeignFilesAndMissingPolicy() throws Exception {
+        String token = bearer(approvedFan());
+        String another = bearer(approvedFan());
+        long image = upload(token);
+        var body = projectBody(image);
+        mvc.perform(request(bearer(saveMember(MemberType.FAN)), body)).andExpect(status().isForbidden());
+        String admin = admin();
+        setShipping(admin, 3000);
+        mvc.perform(request(another, body)).andExpect(status().isNotFound());
+        body.put("shipCountryCodes", List.of("KR"));
+        mvc.perform(request(token, body)).andExpect(status().isBadRequest());
+        mvc.perform(get(SETTINGS).header("Authorization", token)).andExpect(status().isForbidden());
+        body.put("shipCountryCodes", List.of("JP"));
+        body.put("sourceSurveyId", 123);
+        mvc.perform(request(token, body)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT409_51"));
+    }
+
+    private long setShipping(String admin, int fee) throws Exception {
+        var response = mvc.perform(get(SETTINGS).header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn();
+        long version = json.readTree(response.getResponse().getContentAsString()).at("/data/version").asLong();
+        var update = Map.of("expectedVersion", version, "countries", List.of(Map.of("countryCode", "JP",
+                "tiers", List.of(Map.of("fromQuantity", 1, "feePerUnit", fee)))));
+        mvc.perform(patch(SETTINGS + "/shipping").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(update)).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(version + 1));
+        mvc.perform(patch(SETTINGS + "/shipping").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(update)).header("Authorization", admin))
+                .andExpect(status().isConflict());
+        return version + 1;
+    }
+
+    private Member approvedFan() {
+        Member member = saveMember(MemberType.FAN);
+        ReflectionTestUtils.setField(member, "artistStatus", ArtistStatus.APPROVED);
+        member = members.saveAndFlush(member);
+        jdbc.update("""
+                INSERT INTO artists (member_id, artist_name, follower_count, is_verified, created_at, updated_at)
+                VALUES (?, ?, 0, true, ?, ?)
+                """, member.getId(), member.getNickname(), CREATED_AT, CREATED_AT);
+        return member;
+    }
+
+    private String admin() {
+        Member member = saveMember(MemberType.FAN);
+        ReflectionTestUtils.setField(member, "role", MemberRole.ADMIN);
+        return bearer(members.saveAndFlush(member));
+    }
+
+    private long upload(String token) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", bytes);
+        var file = new MockMultipartFile("file", "test.png", "image/png", bytes.toByteArray());
+        var response = mvc.perform(multipart("/api/v1/files").file(file).param("purpose", "PROJECT_IMAGE")
+                        .header("Authorization", token))
+                .andExpect(status().isCreated()).andReturn();
+        return json.readTree(response.getResponse().getContentAsString()).at("/data/fileId").asLong();
+    }
+
+    private MockHttpServletRequestBuilder request(String token, Map<String, Object> body) throws Exception {
+        return post(PROJECTS).header("Authorization", token).header("Idempotency-Key", "register-test")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+
+    private static Map<String, Object> projectBody(long image) {
+        return new HashMap<>(Map.of("title", "토끼 키링", "goodsType", "KEYRING", "imageFileIds", List.of(image),
+                "unitPrice", 12000, "goalAmount", 360001, "fundingEndDate", LocalDate.now().plusDays(30).toString(),
+                "shipCountryCodes", List.of("JP"), "goodsInfo", Map.of("size", "5cm", "material", "종이", "composition", "키링"),
+                "kStory", "달토끼 이야기", "introTexts", Map.of("ko", "소개")));
+    }
+
+    private long projectId(String response) throws Exception {
+        return json.readTree(response).at("/data/projectId").asLong();
+    }
+}

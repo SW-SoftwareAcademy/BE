@@ -12,6 +12,13 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ArtistFollowRepository extends Repository<ArtistFollow, Long> {
+    @Query("""
+            select f.memberId from ArtistFollow f, Member m
+            where f.memberId = m.id and f.artistId = :artistId and f.notifyNewProject = true
+              and m.notificationSettings.newProjectAlert = true and m.role = USER and m.status = ACTIVE
+            """)
+    List<Long> findNewProjectRecipientIds(Long artistId);
+
     List<ArtistFollow> findAllByMemberIdAndArtistIdIn(Long memberId, Collection<Long> artistIds);
 
     String PUBLIC_FOLLOWINGS = """

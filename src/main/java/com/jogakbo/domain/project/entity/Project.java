@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,11 +29,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Getter
 @Entity
-@Table(name = "projects")
+@Table(name = "projects", uniqueConstraints = @UniqueConstraint(
+        name = "uk_project_registration", columnNames = {"artist_id", "registration_key"}))
 @Check(name = "ck_projects_price_tiers_nonempty", constraints =
         Project.PRICE_TIERS_OPTIONAL + " OR (price_tiers IS JSON ARRAY AND price_tiers <> JSON '[]')")
 @DialectOverride.Check(dialect = MySQLDialect.class, override = @Check(name = "ck_projects_price_tiers_nonempty",
@@ -103,6 +106,39 @@ public class Project extends BaseTimeEntity {
     private int likeCount;
     @Column(length = 30)
     private String failureReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Map<String, String> introTexts;
+    private Long operationPolicyVersion;
+    @Column(length = 128)
+    private String registrationKey;
+    @Column(length = 64)
+    private String registrationHash;
+
+    public static Project recruit(Artist artist, Offer offer, Schedule schedule, Goods goods,
+                                  long policyVersion, String key, String hash) {
+        Project project = new Project();
+        project.artist = artist;
+        project.title = goods.title();
+        project.goodsType = goods.type();
+        project.status = ProjectStatus.RECRUITING;
+        project.goalAmount = offer.goalAmount();
+        project.goalQuantity = Math.toIntExact(Math.ceilDiv(offer.goalAmount(), offer.unitPrice()));
+        project.maxQuantityPerPerson = offer.maxQuantityPerPerson();
+        project.priceTiers = List.of(new PriceTier(1, offer.unitPrice()));
+        project.imageUrls = List.copyOf(goods.images());
+        project.fundingStartAt = schedule.start();
+        project.fundingEndAt = schedule.end();
+        project.goodsSize = goods.size();
+        project.goodsMaterial = goods.material();
+        project.goodsComposition = goods.composition();
+        project.kStory = goods.story();
+        project.introTexts = goods.introductions();
+        project.operationPolicyVersion = policyVersion;
+        project.registrationKey = key;
+        project.registrationHash = hash;
+        return project;
+    }
 
     public void adjustBoardedQuantity(int delta) {
         currentQuantity = Math.addExact(currentQuantity, delta);
@@ -198,4 +234,8 @@ public class Project extends BaseTimeEntity {
     }
 
     public record PriceTier(int fromQuantity, int unitPrice) {}
+    public record Offer(int unitPrice, long goalAmount, Integer maxQuantityPerPerson) {}
+    public record Schedule(LocalDateTime start, LocalDateTime end) {}
+    public record Goods(String title, String type, List<String> images, String size, String material,
+                        String composition, String story, Map<String, String> introductions) {}
 }

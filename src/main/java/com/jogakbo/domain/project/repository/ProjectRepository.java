@@ -16,6 +16,12 @@ import java.util.List;
 import java.time.LocalDateTime;
 
 public interface ProjectRepository extends Repository<Project, Long> {
+    long count();
+
+    Project save(Project project);
+
+    Optional<Project> findByArtistIdAndRegistrationKey(Long artistId, String registrationKey);
+
     @EntityGraph(attributePaths = "artist")
     @Query("""
             select p from Project p
