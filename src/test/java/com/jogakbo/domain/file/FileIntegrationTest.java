@@ -3,9 +3,12 @@ package com.jogakbo.domain.file;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SessionService;
+import com.jogakbo.domain.file.repository.StoredFileRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +26,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -65,6 +69,7 @@ class FileIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired MemberRepository members;
     @Autowired SessionService sessions;
+    @Autowired StoredFileRepository storedFiles;
 
     @Test
     void documentsTheProfileImagePurposeAsAnUploadOption() throws Exception {
@@ -75,7 +80,8 @@ class FileIntegrationTest {
         JsonNode purposeSchema = StreamSupport.stream(parameters.spliterator(), false)
                 .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
                 .findFirst().orElseThrow().path("schema");
-        assertThat(purposeSchema.path("enum").toString()).isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"PROJECT_IMAGE\"]");
+        assertThat(purposeSchema.path("enum").toString())
+                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"PROJECT_IMAGE\",\"ARTIST_PORTFOLIO\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
     }
 
@@ -107,6 +113,33 @@ class FileIntegrationTest {
         mvc.perform(multipart(FILES).file(picture).file(picture).param("purpose", "PROFILE_IMAGE")
                         .header("Authorization", token))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+    }
+
+    @Test
+    void keepsPortfolioFilesPrivateAndValidatesPdfContent() throws Exception {
+        String token = bearer("portfan");
+        var output = new ByteArrayOutputStream();
+        try (var pdf = new PDDocument()) {
+            pdf.addPage(new PDPage());
+            pdf.save(output);
+        }
+        var document = new MockMultipartFile("file", "portfolio.pdf", "application/octet-stream", output.toByteArray());
+        var result = mvc.perform(multipart(FILES).file(document).param("purpose", "ARTIST_PORTFOLIO")
+                        .header("Authorization", token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.contentType").value("application/pdf"))
+                .andExpect(jsonPath("$.data.url").value(nullValue())).andReturn();
+        long fileId = json.readTree(result.getResponse().getContentAsString()).at("/data/fileId").asLong();
+        String key = storedFiles.findById(fileId).orElseThrow().getStorageKey();
+        mvc.perform(get(FILES + "/" + key)).andExpect(status().isNotFound());
+        mvc.perform(get(FILES + "/" + key).header("Authorization", token)).andExpect(status().isNotFound());
+
+        var corrupt = new MockMultipartFile("file", "portfolio.pdf", "application/pdf",
+                "%PDF-1.7".getBytes(StandardCharsets.US_ASCII));
+        mvc.perform(multipart(FILES).file(corrupt).param("purpose", "ARTIST_PORTFOLIO")
+                        .header("Authorization", token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("FILE400_01"));
+        upload(token, document).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("FILE400_01"));
     }
 
     @Test

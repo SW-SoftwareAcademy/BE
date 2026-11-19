@@ -29,10 +29,21 @@ public class MemberAccess {
         return requireMember(members.findById(memberId), MemberType.ARTIST);
     }
 
+    public Member findUser(Long memberId) {
+        return requireUser(members.findById(memberId));
+    }
+
     private Member requireMember(Optional<Member> result, MemberType memberType) {
+        Member member = requireUser(result);
+        if (member.getMemberType() != memberType) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
+    }
+
+    private static Member requireUser(Optional<Member> result) {
         Member member = result.orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
-        if (member.getRole() != MemberRole.USER || member.getMemberType() != memberType
-                || member.getStatus() != MemberStatus.ACTIVE) {
+        if (member.getRole() != MemberRole.USER || member.getStatus() != MemberStatus.ACTIVE) {
             throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
         }
         return member;

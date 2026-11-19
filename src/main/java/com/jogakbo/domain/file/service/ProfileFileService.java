@@ -8,6 +8,8 @@ import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -27,8 +29,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,8 +43,11 @@ import static java.nio.file.StandardOpenOption.WRITE;
 @Slf4j
 @Service
 public class ProfileFileService {
+    public static final String ARTIST_PORTFOLIO = "ARTIST_PORTFOLIO";
     private static final String PROFILE_IMAGE = "PROFILE_IMAGE";
     private static final long MAX_BYTES = 10L * 1024 * 1024;
+    private static final long MAX_PORTFOLIO_BYTES = 50L * 1024 * 1024;
+    private static final byte[] PDF_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final int MAX_PNG_DIMENSION = 4096;
 
     private final MemberAccess memberAccess;
@@ -56,31 +63,40 @@ public class ProfileFileService {
 
     @Transactional
     public FileUploadResponse upload(Long memberId, String purpose, MultipartFile file) {
+        boolean portfolio = ARTIST_PORTFOLIO.equals(purpose);
         switch (purpose) {
             case PROFILE_IMAGE -> memberAccess.findFan(memberId);
             case "ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE" -> memberAccess.findArtist(memberId);
-            default -> throw new InvalidInputException("purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, PROJECT_IMAGE 중 선택해 주세요.");
+            case ARTIST_PORTFOLIO -> memberAccess.findUser(memberId);
+            default -> throw new InvalidInputException(
+                    "purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, PROJECT_IMAGE, ARTIST_PORTFOLIO 중 선택해 주세요.");
         }
         if (file.isEmpty()) {
             throw new InvalidInputException("file: 파일을 첨부해 주세요.");
         }
-        if (file.getSize() > MAX_BYTES) {
+        if (file.getSize() > (portfolio ? MAX_PORTFOLIO_BYTES : MAX_BYTES)) {
             throw new CustomException(FileErrorCode.FILE_TOO_LARGE);
         }
-        MediaType contentType = detectImageType(file);
-        String suffix = MediaType.IMAGE_PNG.equals(contentType) ? ".png" : ".jpg";
+        boolean pdf = portfolio && hasPdfHeader(file);
+        MediaType contentType = pdf ? MediaType.APPLICATION_PDF : detectImageType(file);
+        String suffix = pdf ? ".pdf" : MediaType.IMAGE_PNG.equals(contentType) ? ".png" : ".jpg";
         String originalName = originalName(file, suffix);
         String key = UUID.randomUUID() + suffix;
-        writeFile(file, storedPath(key));
+        Path path = storedPath(key);
+        writeFile(file, path);
+        if (pdf) {
+            validatePdf(path);
+        }
         StoredFile saved = files.save(new StoredFile(memberId, purpose, originalName, key,
                 contentType.toString(), file.getSize()));
         return new FileUploadResponse(saved.getId(), originalName, saved.getContentType(), saved.getSizeBytes(),
-                publicUrl(key));
+                portfolio ? null : publicUrl(key));
     }
 
     @Transactional(readOnly = true)
     public ImageContent read(String key) {
         StoredFile file = files.findByStorageKey(key)
+                .filter(stored -> !ARTIST_PORTFOLIO.equals(stored.getPurpose()))
                 .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
         Path path = storedPath(file.getStorageKey());
         if (!Files.isRegularFile(path)) {
@@ -154,6 +170,24 @@ public class ProfileFileService {
                 return type;
             } finally {
                 reader.dispose();
+            }
+        } catch (IOException exception) {
+            throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+        }
+    }
+
+    private static boolean hasPdfHeader(MultipartFile file) {
+        try (InputStream input = file.getInputStream()) {
+            return Arrays.equals(input.readNBytes(PDF_HEADER.length), PDF_HEADER);
+        } catch (IOException exception) {
+            throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+        }
+    }
+
+    private static void validatePdf(Path path) {
+        try (var pdf = Loader.loadPDF(path.toFile(), IOUtils.createTempFileOnlyStreamCache())) {
+            if (pdf.isEncrypted() || pdf.getNumberOfPages() == 0) {
+                throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
             }
         } catch (IOException exception) {
             throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
