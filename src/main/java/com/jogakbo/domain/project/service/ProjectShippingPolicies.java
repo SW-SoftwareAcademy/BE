@@ -9,6 +9,7 @@ import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.project.repository.ProjectShippingPolicyRepository;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -86,7 +87,12 @@ public class ProjectShippingPolicies {
     }
 
     record Snapshot(long version, Map<String, List<ShippingTier>> shipping, LocalDateTime savedAt) {}
-    public record Country(String countryCode, List<ShippingTier> tiers) {}
-    public record View(long version, List<Country> shipping, String effectiveScope, LocalDateTime updatedAt) {}
-    public record Saved(long version, String effectiveScope, long existingProjectCountUnchanged, LocalDateTime savedAt) {}
+    @Schema(name = "ShippingPolicyCountry")
+    public record Country(@Schema(example = "JP") String countryCode, List<ShippingTier> tiers) {}
+    public record View(@Schema(example = "4") long version, List<Country> shipping,
+                       @Schema(example = "NEW_PROJECTS") String effectiveScope,
+                       @Schema(example = "2026-11-19T14:20:00") LocalDateTime updatedAt) {}
+    public record Saved(@Schema(example = "5") long version, @Schema(example = "NEW_PROJECTS") String effectiveScope,
+                        @Schema(example = "9") long existingProjectCountUnchanged,
+                        @Schema(example = "2026-11-19T14:30:00") LocalDateTime savedAt) {}
 }

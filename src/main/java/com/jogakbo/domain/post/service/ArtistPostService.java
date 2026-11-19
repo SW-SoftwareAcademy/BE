@@ -18,6 +18,7 @@ import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -90,5 +91,7 @@ public class ArtistPostService {
         return new CustomException(ProjectErrorCode.STUDIO_CONFLICT);
     }
 
-    public record Created(Long postId, LocalDateTime createdAt, long notifiedCount) {}
+    public record Created(@Schema(example = "501") Long postId,
+                          @Schema(example = "2027-01-08T12:30:00") LocalDateTime createdAt,
+                          @Schema(example = "13") long notifiedCount) {}
 }

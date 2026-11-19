@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -275,8 +276,36 @@ class ProjectQueryIntegrationTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/projects'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/projects'].get.parameters[?(@.name == 'countryCode')].schema.enum[*]")
+                        .value(hasItem("US")))
                 .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}'].get.security[1]['Bearer Authentication']")
-                        .isArray());
+                        .isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/projects'].post.summary").value("공동제작 등록"))
+                .andExpect(jsonPath("$.paths['/api/v1/projects'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'sort')].schema.enum[0]")
+                        .value(hasItem("LATEST")))
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'displayState')].schema.enum[*]")
+                        .value(hasItem("PAYMENT_COMPLETE")))
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'goodsType')].schema.enum[*]")
+                        .value(hasItem("KEYRING")))
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/projects/{projectId}/participations'].get.parameters[?(@.name == 'paymentFilter')].schema.enum[*]")
+                        .value(hasItem("PAID")))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/studio-items'].get.parameters[?(@.name == 'onlyAttention')].schema.type")
+                        .value(hasItem("boolean")))
+                .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/countries/{countryCode}/shipment'].post.parameters[?(@.name == 'countryCode')].schema.enum[*]")
+                        .value(hasItem("JP")))
+                .andExpect(jsonPath("$.components.schemas.ProjectRegistration.properties.shipCountryCodes.items.enum")
+                        .value(hasItem("PH")))
+                .andExpect(jsonPath("$.components.schemas.ProjectRegistrationGoodsInfo.properties.material.example")
+                        .value("아크릴"))
+                .andExpect(jsonPath("$.components.schemas.ProjectRegistered.properties.goalAmount.example").value(360000))
+                .andExpect(jsonPath("$.components.schemas.StudioProjectCountry.properties.trackingNumber.example")
+                        .value("EG12345678JP"))
+                .andExpect(jsonPath("$.components.schemas.ShippingPolicyCountryUpdate.properties.countryCode.enum")
+                        .value(hasItem("US")))
+                .andExpect(jsonPath("$.components.schemas.PostCreateRequest.properties.notifyParticipants.default").value(false))
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].post.requestBody.content['application/json'].examples.sampleCompleted.value.productionMilestone")
+                        .value("SAMPLE_COMPLETED"));
     }
 
     @BeforeEach

@@ -16,6 +16,7 @@ import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -120,6 +121,10 @@ public class ProjectShipmentService {
         return new CustomException(ProjectErrorCode.STUDIO_CONFLICT);
     }
 
-    public record Result(Long projectId, String countryCode, String shipmentStatus, LocalDateTime shippedAt,
-                         ProjectStatus projectStatus, int affectedParticipationCount, boolean allCountriesShipped) {}
+    public record Result(@Schema(example = "21") Long projectId, @Schema(example = "JP") String countryCode,
+                         @Schema(example = "SHIPPED") String shipmentStatus,
+                         @Schema(example = "2027-01-12T14:20:00") LocalDateTime shippedAt,
+                         @Schema(example = "PRODUCTION") ProjectStatus projectStatus,
+                         @Schema(example = "13") int affectedParticipationCount,
+                         @Schema(example = "false") boolean allCountriesShipped) {}
 }

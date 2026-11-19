@@ -1,5 +1,7 @@
 package com.jogakbo.domain.project.dto.request;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
@@ -8,24 +10,38 @@ import java.util.List;
 import java.util.Map;
 
 public record ProjectRegistration(
-        @NotBlank @Size(max = 100) String title,
-        @NotNull GoodsType goodsType,
+        @Schema(example = "달토끼 아크릴 키링") @NotBlank @Size(max = 100) String title,
+        @Schema(example = "KEYRING") @NotNull GoodsType goodsType,
+        @Schema(description = "본인이 업로드한 PROJECT_IMAGE 파일 ID 목록")
         @NotNull @Size(min = 1, max = 10) List<@NotNull @Positive Long> imageFileIds,
+        @Schema(description = "상품 한 개의 단가. 단위는 원입니다.", example = "12000")
         @NotNull @Positive Integer unitPrice,
+        @Schema(description = "모든 국가의 상품대금 목표 합계. 단위는 원입니다.", example = "360000")
         @NotNull @Positive Long goalAmount,
+        @Schema(description = "한 사람이 구매할 수 있는 최대 수량입니다. 생략하면 수량 제한을 설정하지 않습니다.", example = "5")
         @Positive Integer maxQuantityPerPerson,
+        @Schema(description = "모집이 마감되는 미래 날짜", example = "2026-12-31")
         @NotNull LocalDate fundingEndDate,
+        @ArraySchema(arraySchema = @Schema(description = "운영 배송비 정책이 설정된 발송 국가 목록"),
+                schema = @Schema(type = "string", allowableValues = {"JP", "US", "PH"}))
         @NotEmpty List<@NotBlank String> shipCountryCodes,
         @NotNull @Valid GoodsInfo goodsInfo,
-        @NotBlank String kStory,
+        @Schema(example = "달토끼 설화에서 온 키링이에요.") @NotBlank String kStory,
+        @Schema(description = "언어별 소개 문구. ko, ja, en 키를 사용할 수 있습니다.")
         Map<String, @Size(max = 2000) String> introTexts,
+        @Schema(description = "수요조사 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
         @Positive Long sourceSurveyId,
+        @Schema(description = "제안 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
         @Positive Long sourceProposalId,
+        @Schema(description = "분석 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
         @Positive Long sourceAnalysisId
 ) {
     public enum GoodsType { KEYRING, STICKER, POSTCARD, ACRYLIC_STAND, OTHER }
 
-    public record GoodsInfo(@NotBlank @Size(max = 100) String size,
-                            @NotBlank @Size(max = 100) String material,
-                            @NotBlank @Size(max = 255) String composition) {}
+    @Schema(name = "ProjectRegistrationGoodsInfo")
+    public record GoodsInfo(
+            @Schema(example = "5 × 7cm") @NotBlank @Size(max = 100) String size,
+            @Schema(example = "아크릴") @NotBlank @Size(max = 100) String material,
+            @Schema(example = "키링 1개") @NotBlank @Size(max = 255) String composition
+    ) {}
 }

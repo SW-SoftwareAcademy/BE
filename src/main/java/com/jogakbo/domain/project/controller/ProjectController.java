@@ -42,17 +42,20 @@ public class ProjectController {
             응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
             비로그인 상태로 나라를 생략하면 전체 나라를 조회합니다. 지원 국가 확정 전에는 JP, US, PH를 받습니다.
-            결제 인원 집계는 결제 도메인 연동 후 제공됩니다.
+            저장된 결제 완료 인원과 모집 현황을 반환합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 조건")
     @GetMapping
     public BaseResponse<PageResponse<ProjectListItem>> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(allowableValues = {"RECRUITING", "PAYMENT", "PRODUCTION", "SHIPPED"}))
+            @Parameter(schema = @Schema(allowableValues = {"RECRUITING", "PAYMENT", "PRODUCTION", "SHIPPED"}),
+                    example = "RECRUITING")
             @RequestParam(required = false) String status,
+            @Parameter(schema = @Schema(allowableValues = {"DEADLINE"}, defaultValue = "DEADLINE"))
             @RequestParam(defaultValue = "DEADLINE") String sort,
-            @Parameter(example = "JP") @RequestParam(required = false) String countryCode,
+            @Parameter(schema = @Schema(allowableValues = {"JP", "US", "PH"}), example = "JP")
+            @RequestParam(required = false) String countryCode,
             @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
             @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
