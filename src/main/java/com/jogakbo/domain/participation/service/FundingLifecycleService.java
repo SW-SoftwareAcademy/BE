@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,12 +30,22 @@ public class FundingLifecycleService {
     private final PaymentLifecycleService paymentLifecycle;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void advance(long projectId) {
+        advance(projectId, LocalDateTime::now);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void advance(long projectId, LocalDateTime now) {
+        advance(projectId, () -> now);
+    }
+
+    private void advance(long projectId, Supplier<LocalDateTime> currentTime) {
         Project project = projects.findLockedByIdAndStatusIn(projectId,
                 Set.of(ProjectStatus.RECRUITING, ProjectStatus.PAYMENT)).orElse(null);
         if (project == null) {
             return;
         }
+        LocalDateTime now = currentTime.get();
         if (project.getStatus() == ProjectStatus.RECRUITING && !now.isBefore(project.getFundingEndAt())) {
             closeRecruitment(project, now);
         }

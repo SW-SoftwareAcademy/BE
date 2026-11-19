@@ -33,7 +33,7 @@ public class FundingLifecycleScheduler {
             }
             for (Long id : ids) {
                 try {
-                    lifecycle.advance(id, now);
+                    lifecycle.advance(id);
                 } catch (RuntimeException exception) {
                     log.error("공동제작 자동 전환 실패. projectId={}", id, exception);
                 }

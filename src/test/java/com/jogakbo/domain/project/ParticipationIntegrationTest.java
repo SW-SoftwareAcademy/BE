@@ -585,6 +585,10 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                 .isEqualTo(ParticipationStatus.PAYMENT_PENDING);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, waitingId))
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM notifications WHERE target_type = 'PARTICIPATION'
+                    AND target_id = ? AND notification_type = 'PAYMENT_REQUEST'
+                """, Long.class, waitingId)).isEqualTo(1);
         verifyCounters(project, 1, 1);
     }
 
