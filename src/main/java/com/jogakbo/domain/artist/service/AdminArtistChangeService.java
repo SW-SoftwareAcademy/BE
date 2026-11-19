@@ -133,7 +133,7 @@ public class AdminArtistChangeService {
             throw conflict();
         }
         String name = SignupNames.normalize(request.getArtistName(), MemberType.ARTIST);
-        names.requireAvailable(name, member.getId());
+        names.lockAndRequireAvailable(name, member.getId());
         artist.changeDisplayName(name, request.getRomanizedName());
         if (member.getMemberType() == MemberType.ARTIST) {
             member.updateNickname(name);

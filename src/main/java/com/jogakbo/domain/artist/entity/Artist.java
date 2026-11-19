@@ -18,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
@@ -70,6 +71,7 @@ public class Artist extends BaseTimeEntity {
     @ColumnDefault("false")
     private boolean verified;
 
+    @OptimisticLock(excluded = true)
     @Column(nullable = false)
     @ColumnDefault("0")
     private int followerCount;

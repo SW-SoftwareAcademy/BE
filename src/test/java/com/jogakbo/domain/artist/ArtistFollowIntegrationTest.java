@@ -59,6 +59,7 @@ class ArtistFollowIntegrationTest {
         Member fan = saveMember(MemberType.FAN, null);
         String token = bearer(fan);
         long artist = saveArtist("하린", ArtistStatus.APPROVED, 8);
+        Long version = jdbc.queryForObject("SELECT version FROM artists WHERE id = ?", Long.class, artist);
 
         mvc.perform(put(FOLLOW, artist).header("Authorization", token))
                 .andExpect(status().isOk())
@@ -67,6 +68,8 @@ class ArtistFollowIntegrationTest {
                 .andExpect(jsonPath("$.data.followerCount").value(9))
                 .andExpect(jsonPath("$.data.followNotification.newProject").value(true))
                 .andExpect(jsonPath("$.data.followNotification.productionUpdate").value(true));
+        assertThat(jdbc.queryForObject("SELECT version FROM artists WHERE id = ?", Long.class, artist))
+                .isEqualTo(version);
         jdbc.update("""
                 UPDATE artist_follows SET notify_new_project = false, notify_production_update = false,
                                           created_at = ?, last_checked_at = ?
@@ -92,6 +95,8 @@ class ArtistFollowIntegrationTest {
                     .andExpect(jsonPath("$.data.followNotification").doesNotHaveJsonPath());
         }
         assertThat(followCount(artist)).isZero();
+        assertThat(jdbc.queryForObject("SELECT version FROM artists WHERE id = ?", Long.class, artist))
+                .isEqualTo(version);
 
         mvc.perform(put(FOLLOW, artist).header("Authorization", token))
                 .andExpect(status().isOk())

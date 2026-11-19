@@ -12,6 +12,7 @@ import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Locale;
@@ -24,7 +25,7 @@ public class SignupService {
     private final SessionService sessionService;
     private final ArtistNames artistNames;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Member createMember(String email, String subject, String encodedPassword, MemberType type,
                                String nickname, String artistName, AgeGroup ageGroup, String countryCode,
                                String preferredLanguage, List<AgreementRequest> agreements) {
@@ -35,10 +36,10 @@ public class SignupService {
         if (memberRepository.existsByEmail(email) || (subject != null && memberRepository.findByGoogleSubject(subject).isPresent())) {
             throw new CustomException(AuthErrorCode.EMAIL_ALREADY_EXISTS);
         }
-        boolean taken = type == MemberType.ARTIST ? artistNames.isTaken(name)
-                : memberRepository.existsByMemberTypeAndNameKey(type, SignupNames.key(name));
-        if (taken) {
-            throw new CustomException(nameConflict(type));
+        if (type == MemberType.ARTIST) {
+            artistNames.lockAndRequireAvailable(name, null);
+        } else if (memberRepository.existsByMemberTypeAndNameKey(type, SignupNames.key(name))) {
+            throw new CustomException(AuthErrorCode.NICKNAME_ALREADY_EXISTS);
         }
         Member member = subject == null
                 ? Member.createLocal(email, encodedPassword, name, normalize(countryCode, true), normalize(preferredLanguage, false))

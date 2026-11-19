@@ -10,6 +10,7 @@ import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
@@ -20,7 +21,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final SignupService signupService;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SessionResponse signUp(SignUpRequest request) {
         if (!request.password().equals(request.passwordConfirm())) {
             throw new CustomException(AuthErrorCode.PASSWORD_MISMATCH);

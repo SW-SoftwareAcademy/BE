@@ -76,7 +76,7 @@ public class ArtistApplicationReviewService {
         if (request.getPortfolioUrl() == null && request.getVerificationCode() != null && !snsChecked) {
             throw new InvalidInputException("snsVerificationChecked: 발급된 SNS 인증 코드의 확인이 필요합니다.");
         }
-        names.requireAvailable(request.getArtistName(), member.getId());
+        names.lockAndRequireAvailable(request.getArtistName(), member.getId());
         Artist artist = artists.findByMemberId(member.getId()).orElseGet(() -> Artist.forMember(member));
         artist.approve(request, now);
         if (member.getMemberType() == MemberType.ARTIST) {

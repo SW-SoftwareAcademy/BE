@@ -56,6 +56,12 @@ public class ArtistProfileEditor {
 
         String romanizedName = value(body, "romanizedName", input.romanizedName(), artist.getRomanizedName());
         ArtistRequest pending = queueNameChange(artist, input.artistName(), romanizedName);
+        if (pending == null && !Objects.equals(romanizedName, artist.getRomanizedName())) {
+            requests.findFirstByMemberIdAndTypeAndStatusOrderByIdDesc(
+                            memberId, ArtistRequest.Type.NAME_CHANGE, ArtistRequest.Status.PENDING)
+                    .filter(request -> Objects.equals(request.getBeforeValue(), artist.getArtistName()))
+                    .ifPresent(request -> request.refreshRomanizedNameBeforeChange(romanizedName));
+        }
         String genres = input.genres() == null ? null
                 : input.genres().stream().distinct().map(Enum::name).collect(Collectors.joining(","));
         artist.updateProfile(pending == null ? romanizedName : artist.getRomanizedName(),

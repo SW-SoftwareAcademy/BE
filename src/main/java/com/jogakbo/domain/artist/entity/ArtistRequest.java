@@ -10,6 +10,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Getter
 @Entity
@@ -109,6 +110,13 @@ public class ArtistRequest {
 
     public List<String> genreCodes() {
         return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
+    }
+
+    public void refreshRomanizedNameBeforeChange(String currentRomanizedName) {
+        if (Objects.equals(romanizedName, beforeRomanizedName)) {
+            romanizedName = currentRomanizedName;
+        }
+        beforeRomanizedName = currentRomanizedName;
     }
 
     public String afterValue() {

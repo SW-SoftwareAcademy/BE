@@ -1,6 +1,12 @@
 package com.jogakbo.domain.artist;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.artist.service.ArtistNames;
+import com.jogakbo.domain.auth.entity.EmailVerification;
+import com.jogakbo.domain.auth.entity.GoogleSignupToken;
+import com.jogakbo.domain.auth.repository.EmailVerificationRepository;
+import com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository;
+import com.jogakbo.domain.auth.service.SecretTokens;
 import com.jogakbo.domain.auth.service.SessionService;
 import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
@@ -15,6 +21,8 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +32,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -31,7 +41,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -39,6 +52,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -75,6 +91,9 @@ class ArtistApplicationIntegrationTest {
     @Autowired PublishedTermsRepository published;
     @Autowired MemberAgreementRepository agreements;
     @Autowired JdbcTemplate jdbc;
+    @Autowired EmailVerificationRepository emailVerifications;
+    @Autowired GoogleSignupTokenRepository googleSignupTokens;
+    @MockitoSpyBean ArtistNames artistNames;
 
     @BeforeEach
     void publishArtistTerms() {
@@ -328,6 +347,117 @@ class ArtistApplicationIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM notifications WHERE notification_type = 'ARTIST_CHANGE_RESULT' AND member_id = ?
                 """, Long.class, member.getId())).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void keepsPendingNameReviewConsistentAfterAnImmediateRomanizedNameEdit(boolean hasProposedRomanizedName) throws Exception {
+        Member member = member(MemberType.FAN);
+        String fan = bearer(member);
+        String admin = adminToken();
+        String original = "원래" + member.getNickname();
+        String updated = "새로" + member.getNickname();
+        long artistId = approveProfile(fan, admin, original);
+        mvc.perform(edit(fan, Map.of("expectedVersion", 0, "romanizedName", "published-before")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1));
+        var nameUpdate = new java.util.HashMap<String, Object>(Map.of("expectedVersion", 1, "artistName", updated));
+        if (hasProposedRomanizedName) nameUpdate.put("romanizedName", "submitted-together");
+        var queued = mvc.perform(edit(fan, nameUpdate)).andExpect(status().isOk()).andReturn();
+        long requestId = json.readTree(queued.getResponse().getContentAsString()).at("/data/pendingChangeRequest/requestId").asLong();
+
+        mvc.perform(edit(fan, Map.of("expectedVersion", 1, "romanizedName", "published-after")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.romanizedName").value("published-after"))
+                .andExpect(jsonPath("$.data.version").value(2));
+        mvc.perform(edit(fan, Map.of("expectedVersion", 1, "introduction", "stale")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_50"));
+        mvc.perform(changeDecision(admin, requestId, Map.of("decision", "APPROVED", "expectedVersion", 0)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("APPLICATION409_50"));
+
+        String expected = hasProposedRomanizedName ? "submitted-together" : "published-after";
+        mvc.perform(get(CHANGES + "/{id}", requestId).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.before.romanizedName").value("published-after"))
+                .andExpect(jsonPath("$.data.after.romanizedName").value(expected));
+        mvc.perform(changeDecision(admin, requestId, Map.of("decision", "APPROVED", "expectedVersion", 1)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(updated))
+                .andExpect(jsonPath("$.data.romanizedName").value(expected));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void serializesSignupAgainstApprovalOfTheSameNormalizedArtistName(boolean googleAndNameChange) throws Exception {
+        Member member = member(MemberType.FAN);
+        String name = "N" + UUID.randomUUID().toString().substring(0, 4) + " Art";
+        String fan = bearer(member);
+        String admin = adminToken();
+        MockHttpServletRequestBuilder approval;
+        if (googleAndNameChange) {
+            approveProfile(fan, admin, member.getNickname());
+            var queued = mvc.perform(edit(fan, Map.of("expectedVersion", 0, "artistName", name)))
+                    .andExpect(status().isOk()).andReturn();
+            long id = json.readTree(queued.getResponse().getContentAsString()).at("/data/pendingChangeRequest/requestId").asLong();
+            approval = changeDecision(admin, id, Map.of("decision", "APPROVED", "expectedVersion", 0));
+        } else {
+            long id = applicationId(fan, application(name, "https://example.test/portfolio", List.of()));
+            approval = decide(admin, id, "APPROVED", 0, Map.of());
+        }
+        String signupName = name.toLowerCase(Locale.ROOT).replace(" ", "   ");
+        var signup = artistSignup(signupName, googleAndNameChange);
+
+        var approvalCheckedName = new CountDownLatch(1);
+        var signupReachedNameCheck = new CountDownLatch(1);
+        doAnswer(call -> {
+            if (call.getArgument(1) == null) {
+                signupReachedNameCheck.countDown();
+                return call.callRealMethod();
+            }
+            call.callRealMethod();
+            approvalCheckedName.countDown();
+            assertThat(signupReachedNameCheck.await(20, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(AopTestUtils.<ArtistNames>getUltimateTargetObject(artistNames))
+                .lockAndRequireAvailable(anyString(), nullable(Long.class));
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var approved = pool.submit(() -> mvc.perform(approval).andExpect(status().isOk()).andReturn());
+            assertThat(approvalCheckedName.await(20, TimeUnit.SECONDS)).isTrue();
+            var rejected = pool.submit(() -> mvc.perform(signup).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("AUTH409_04")).andReturn());
+            approved.get(30, TimeUnit.SECONDS);
+            rejected.get(30, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM artists WHERE LOWER(artist_name) = ?", Long.class,
+                name.toLowerCase(Locale.ROOT))).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM members WHERE member_type = 'ARTIST' AND name_key = ?",
+                Long.class, name.toLowerCase(Locale.ROOT))).isZero();
+    }
+
+    private MockHttpServletRequestBuilder artistSignup(String name, boolean google) throws Exception {
+        List<String> signupTerms = List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", "MARKETING");
+        published.saveAll(signupTerms.stream()
+                .map(id -> PublishedTerms.publish(id, id, !id.equals("MARKETING"), false, null)).toList());
+        String fixture = UUID.randomUUID().toString();
+        String email = fixture + "@example.test";
+        var body = new HashMap<String, Object>(Map.of("memberType", "ARTIST", "artistName", name,
+                "countryCode", "KR", "agreements", signupTerms.stream()
+                        .map(id -> Map.of("termsId", id, "agreed", true)).toList()));
+        if (google) {
+            googleSignupTokens.save(GoogleSignupToken.create(SecretTokens.hash(fixture), fixture, email));
+            body.put("signupToken", fixture);
+        } else {
+            LocalDateTime now = LocalDateTime.now();
+            var proof = EmailVerification.create(email, "unused", now.plusMinutes(5));
+            proof.issueProof(SecretTokens.hash(fixture), now);
+            emailVerifications.save(proof);
+            body.put("email", email);
+            body.put("verificationToken", fixture);
+            body.put("password", "testPassword1");
+            body.put("passwordConfirm", "testPassword1");
+        }
+        return post(google ? "/api/v1/auth/google/signup" : "/api/v1/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
     }
 
     @Test
