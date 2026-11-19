@@ -422,6 +422,26 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void withdrawnAccountGetsTheSameResetRequestResponseWithoutSendingAnotherLink() throws Exception {
+        String email = "user@example.com";
+        String body = json.writeValueAsString(Map.of("email", email));
+        var active = mvc.perform(post("/api/v1/auth/password-reset-requests")
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+
+        Member member = members.findByEmail(email).orElseThrow();
+        member.withdraw();
+        members.saveAndFlush(member);
+        var withdrawn = mvc.perform(post("/api/v1/auth/password-reset-requests")
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+
+        assertThat(json.readTree(withdrawn.getContentAsByteArray())).isEqualTo(json.readTree(active.getContentAsByteArray()));
+        org.mockito.Mockito.verify(resetMail).send(org.mockito.ArgumentMatchers.eq(email), org.mockito.ArgumentMatchers.anyString());
+        assertThat(resetTokens.findAll()).singleElement().satisfies(token -> assertThat(token.getInvalidatedAt()).isNull());
+    }
+
+    @Test
     void resetMailFailurePreservesOldLinkAndDoesNotStartCooldown() throws Exception {
         String old = requestReset();
         allowResetResend();

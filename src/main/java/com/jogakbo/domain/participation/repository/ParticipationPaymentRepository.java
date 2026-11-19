@@ -1,9 +1,11 @@
 package com.jogakbo.domain.participation.repository;
 
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +16,20 @@ public interface ParticipationPaymentRepository extends Repository<Participation
     Optional<ParticipationPayment> findByParticipationId(Long participationId);
 
     List<ParticipationPayment> findByParticipationIdIn(Collection<Long> participationIds);
+
+    @Query("""
+            select p.id as participationId, project.title as projectTitle,
+                   least(pay.paymentDeadline, project.paymentDeadline) as paymentDeadline
+            from ParticipationPayment pay, Participation p
+            join p.project project
+            where pay.participationId = p.id and p.memberId = :memberId
+                and p.status = PAYMENT_PENDING and project.status = PAYMENT
+                and project.paymentCompletedAt is null and pay.paidAt is null
+                and pay.status in (WAITING, ACTION_REQUIRED, FAILED)
+                and pay.paymentDeadline > :now and project.paymentDeadline > :now
+            order by paymentDeadline, p.id
+            """)
+    List<PendingPayment> findPendingForMember(Long memberId, LocalDateTime now, Pageable pageable);
 
     @Query("""
             select count(pay) from ParticipationPayment pay, Participation p
@@ -36,6 +52,12 @@ public interface ParticipationPaymentRepository extends Repository<Participation
                 and pay.status = com.jogakbo.domain.participation.entity.ParticipationPayment.Status.PAID
             """)
     PaidTotal findPaidTotal(Long projectId);
+
+    interface PendingPayment {
+        Long getParticipationId();
+        String getProjectTitle();
+        LocalDateTime getPaymentDeadline();
+    }
 
     interface PaidTotal {
         long getPaidAmount();

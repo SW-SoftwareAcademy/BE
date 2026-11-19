@@ -35,4 +35,7 @@ public interface ArtistFollowRepository extends Repository<ArtistFollow, Long> {
             """ + PUBLIC_FOLLOWINGS + " order by f.createdAt desc, f.id desc",
             countQuery = "select count(f) " + PUBLIC_FOLLOWINGS)
     Page<FollowedArtistResponse> findPublicFollowings(Long memberId, Pageable pageable);
+
+    @Query("select count(f) " + PUBLIC_FOLLOWINGS)
+    long countPublicFollowings(Long memberId);
 }

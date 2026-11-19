@@ -1,23 +1,31 @@
 package com.jogakbo.domain.member.service;
 
+import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.auth.service.SignupNames;
 import com.jogakbo.domain.file.exception.FileErrorCode;
 import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse.DefaultAddress;
+import com.jogakbo.domain.member.dto.response.MemberMeResponse.PendingPayment;
+import com.jogakbo.domain.member.dto.response.MemberMeResponse.Summary;
 import com.jogakbo.domain.member.dto.response.MemberProfileResponse;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.exception.MemberErrorCode;
 import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
+import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -27,13 +35,23 @@ public class MemberProfileService {
     private final MemberRepository members;
     private final MemberAddressRepository addresses;
     private final ProfileFileService profileFiles;
+    private final ArtistFollowRepository follows;
+    private final ParticipationRepository participations;
+    private final ParticipationPaymentRepository payments;
 
     @Transactional(readOnly = true)
     public MemberMeResponse getMe(Long memberId) {
         Member member = memberAccess.findFan(memberId);
         DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
                 .map(DefaultAddress::from).orElse(null);
-        return MemberMeResponse.from(member, currentPhotoUrl(member), defaultAddress);
+        var summary = new Summary(follows.countPublicFollowings(memberId),
+                participations.countByMemberIdAndStatusIn(memberId, ParticipationStatus.PAST));
+        var pendingPayment = payments.findPendingForMember(memberId, LocalDateTime.now(), Pageable.ofSize(1)).stream()
+                .findFirst()
+                .map(payment -> new PendingPayment(payment.getParticipationId(), payment.getProjectTitle(),
+                        payment.getPaymentDeadline()))
+                .orElse(null);
+        return MemberMeResponse.from(member, currentPhotoUrl(member), defaultAddress, summary, pendingPayment);
     }
 
     @Transactional
