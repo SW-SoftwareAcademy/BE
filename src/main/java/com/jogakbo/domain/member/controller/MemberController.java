@@ -4,11 +4,14 @@ import com.jogakbo.domain.artist.dto.response.FollowedArtistResponse;
 import com.jogakbo.domain.artist.service.ArtistFollowService;
 import com.jogakbo.domain.member.dto.request.MemberLocaleUpdateRequest;
 import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
+import com.jogakbo.domain.member.dto.request.MemberWithdrawalRequest;
 import com.jogakbo.domain.member.dto.response.MemberLocaleResponse;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
 import com.jogakbo.domain.member.dto.response.MemberProfileResponse;
+import com.jogakbo.domain.member.dto.response.MemberWithdrawalCheck;
 import com.jogakbo.domain.member.service.MemberLocaleService;
 import com.jogakbo.domain.member.service.MemberProfileService;
+import com.jogakbo.domain.member.service.MemberWithdrawalService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageQuery;
 import com.jogakbo.global.common.PageResponse;
@@ -22,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController {
     private final MemberProfileService memberProfileService;
     private final MemberLocaleService memberLocaleService;
+    private final MemberWithdrawalService memberWithdrawalService;
     private final ArtistFollowService artistFollowService;
 
     @Operation(summary = "내 팔로잉 작가 목록 조회", description = """
@@ -60,6 +65,22 @@ public class MemberController {
     @GetMapping
     public BaseResponse<MemberMeResponse> getMe(@AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(memberProfileService.getMe(memberId));
+    }
+
+    @Operation(summary = "탈퇴 가능 여부 조회",
+            description = "본인의 진행 중 뱃표 또는 저장된 USDC 잔액이 있으면 탈퇴할 수 없습니다.")
+    @GetMapping("/withdrawal-check")
+    public BaseResponse<MemberWithdrawalCheck> checkWithdrawal(@AuthenticationPrincipal Long memberId) {
+        return BaseResponse.success(memberWithdrawalService.check(memberId));
+    }
+
+    @Operation(summary = "회원 탈퇴", description = "본인 계정의 상태를 탈퇴로 전환하고 세션을 종료합니다.")
+    @ApiResponse(responseCode = "409", description = "진행 중 뱃표 또는 USDC 잔액이 남아 있음")
+    @PostMapping("/withdrawal")
+    public BaseResponse<Void> withdraw(@AuthenticationPrincipal Long memberId,
+                                       @Valid @RequestBody MemberWithdrawalRequest request) {
+        memberWithdrawalService.withdraw(memberId);
+        return BaseResponse.success(null);
     }
 
     @Operation(summary = "프로필 수정", description = "닉네임과 연령대를 수정하거나 업로드한 사진 ID를 연결합니다.")

@@ -7,6 +7,7 @@ import com.jogakbo.domain.auth.exception.RetryAfterException;
 import com.jogakbo.domain.auth.mail.PasswordResetSender;
 import com.jogakbo.domain.auth.repository.PasswordResetTokenRepository;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberStatus;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ public class PasswordResetService {
     @Transactional
     public SendResponse request(String email) {
         Member member = memberRepository.findLockedByEmail(email)
+                .filter(PasswordResetService::allowsPasswordReset)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.EMAIL_NOT_FOUND));
         if (member.getPassword() == null) throw new CustomException(AuthErrorCode.GOOGLE_ONLY_ACCOUNT);
         LocalDateTime now = LocalDateTime.now();
@@ -55,6 +57,9 @@ public class PasswordResetService {
     @Transactional(readOnly = true)
     public VerifyResponse verify(String raw) {
         PasswordResetToken token = requireValid(raw, LocalDateTime.now(), false);
+        memberRepository.findById(token.getMemberId())
+                .filter(PasswordResetService::allowsPasswordReset)
+                .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         return new VerifyResponse(true, Math.max(0, Duration.between(LocalDateTime.now(), token.getExpiresAt()).toSeconds()));
     }
 
@@ -64,6 +69,7 @@ public class PasswordResetService {
         Long memberId = tokenRepository.findMemberIdByHash(SecretTokens.hash(request.token()))
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         Member member = memberRepository.findLockedById(memberId)
+                .filter(PasswordResetService::allowsPasswordReset)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         LocalDateTime now = LocalDateTime.now();
         PasswordResetToken token = requireValid(request.token(), now, true);
@@ -83,6 +89,10 @@ public class PasswordResetService {
                 .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_RESET_TOKEN));
         if (!token.getExpiresAt().isAfter(now)) throw new CustomException(AuthErrorCode.EXPIRED_RESET_TOKEN);
         return token;
+    }
+
+    private static boolean allowsPasswordReset(Member member) {
+        return member.getStatus() != MemberStatus.WITHDRAWN;
     }
 
     public record SendResponse(long expiresInSeconds, long resendAfterSeconds) {}

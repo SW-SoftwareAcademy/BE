@@ -2,7 +2,11 @@ package com.jogakbo.domain.project;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.auth.entity.PasswordResetToken;
+import com.jogakbo.domain.auth.repository.PasswordResetTokenRepository;
+import com.jogakbo.domain.auth.service.SecretTokens;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberStatus;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.domain.participation.service.FundingLifecycleService;
@@ -11,6 +15,7 @@ import com.jogakbo.domain.participation.repository.ParticipationPaymentRepositor
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -42,11 +47,15 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
     private static final String TICKET = TICKETS + "/{id}";
     private static final String PAYMENT = TICKET + "/payment";
     private static final String RECEIPT = TICKET + "/receipt";
+    private static final String WITHDRAWAL = "/api/v1/members/me/withdrawal";
+    private static final String WITHDRAWAL_CHECK = "/api/v1/members/me/withdrawal-check";
 
     @Autowired ObjectMapper mapper;
     @Autowired ParticipationRepository participations;
     @Autowired FundingLifecycleService funding;
     @Autowired ParticipationPaymentRepository paymentRecords;
+    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PasswordResetTokenRepository passwordResetTokens;
 
     @Test
     void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
@@ -699,6 +708,160 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.data.summary.followingCount").value(0))
                 .andExpect(jsonPath("$.data.summary.pastParticipationCount").value(0))
                 .andExpect(jsonPath("$.data.pendingPayment.participationId").value(otherTicket));
+    }
+
+    @Test
+    void blocksWithdrawalForEveryActiveTicketStateAndUsesOnlyTheFansData() throws Exception {
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long id = ticketId(mvc.perform(boardRequest(recruitingProject(2), token, 1, card(fan)))
+                .andExpect(status().isCreated()));
+        Map<ParticipationStatus, String> blockerFields = Map.of(
+                ParticipationStatus.BOARDING, "boardingCount",
+                ParticipationStatus.WAITING, "boardingCount",
+                ParticipationStatus.PAYMENT_PENDING, "pendingPaymentCount",
+                ParticipationStatus.DEPARTURE_PENDING, "inProgressCount",
+                ParticipationStatus.PRODUCTION, "inProgressCount",
+                ParticipationStatus.SHIPPED, "inProgressCount");
+        for (var blocker : blockerFields.entrySet()) {
+            jdbc.update("UPDATE participations SET status = ? WHERE id = ?", blocker.getKey().name(), id);
+            mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.withdrawable").value(false))
+                    .andExpect(jsonPath("$.data.blockers." + blocker.getValue()).value(1))
+                    .andExpect(jsonPath("$.data.blockers.walletBalanceUsdc").value("0"));
+            mvc.perform(withdrawalRequest(token))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMBER409_03"));
+        }
+        assertThat(members.findById(fan.getId()).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
+
+        String other = bearer(saveMember(MemberType.FAN));
+        mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", other).param("memberId", fan.getId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.withdrawable").value(true))
+                .andExpect(jsonPath("$.data.blockers.boardingCount").value(0));
+        mvc.perform(get(WITHDRAWAL_CHECK)).andExpect(status().isUnauthorized());
+        mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", bearer(saveMember(MemberType.ARTIST))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void withdrawsWithoutRemovingHistoryAndRejectsExistingCredentials() throws Exception {
+        String password = "withdraw-test1";
+        Member fan = saveMember(MemberType.FAN);
+        fan.changePassword(passwordEncoder.encode(password));
+        members.saveAndFlush(fan);
+        var session = sessions.create(fan);
+        String token = "Bearer " + session.accessToken();
+        String resetToken = "test-withdrawal-reset-token";
+        String resetHash = SecretTokens.hash(resetToken);
+        passwordResetTokens.saveAndFlush(PasswordResetToken.create(resetHash, fan.getId(), LocalDateTime.now()));
+
+        long project = recruitingProject(1);
+        long id = ticketId(mvc.perform(boardRequest(project, token, 1, card(fan))).andExpect(status().isCreated()));
+        closeRecruitment(project);
+        mvc.perform(delete(TICKET, id).header("Authorization", token)).andExpect(status().isOk());
+        wallet(fan);
+        mvc.perform(put("/api/v1/notifications/devices").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"platform\":\"ANDROID\",\"pushToken\":\"test-withdrawal-device\"}"))
+                .andExpect(status().isOk());
+
+        for (String body : List.of("{}", "{\"confirmed\":false}",
+                mapper.writeValueAsString(Map.of("confirmed", true, "detail", "a".repeat(201))))) {
+            mvc.perform(post(WITHDRAWAL).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        }
+        mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.withdrawable").value(true));
+        var result = mvc.perform(withdrawalRequest(token)).andExpect(status().isOk()).andReturn();
+        assertThat(mapper.readTree(result.getResponse().getContentAsString()).at("/data").isNull()).isTrue();
+        mvc.perform(withdrawalRequest(token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/members/me").header("Authorization", token)).andExpect(status().isUnauthorized());
+
+        var withdrawn = members.findById(fan.getId()).orElseThrow();
+        assertThat(withdrawn.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
+        assertThat(withdrawn.getActiveSessionId()).isNull();
+        assertThat(withdrawn.getEmail()).isEqualTo(fan.getEmail());
+        assertThat(participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getStatus())
+                .isEqualTo(ParticipationStatus.CANCELLED);
+        assertThat(paymentRecords.findByParticipationId(id)).isPresent();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wallets WHERE member_id = ?", Long.class, fan.getId())).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM push_devices WHERE member_id = ?", Long.class, fan.getId())).isZero();
+
+        mvc.perform(authRequest("/login", Map.of("email", fan.getEmail(), "password", password)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403_01"));
+        mvc.perform(authRequest("/tokens/refresh", Map.of("refreshToken", session.refreshToken())))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401_04"));
+        mvc.perform(authRequest("/password-reset-requests", Map.of("email", fan.getEmail())))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("AUTH404_01"));
+        mvc.perform(authRequest("/password-reset-tokens/verify", Map.of("token", resetToken)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_05"));
+        mvc.perform(authRequest("/password-resets", Map.of("token", resetToken,
+                        "password", "new-password1", "passwordConfirm", "new-password1")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_05"));
+        assertThat(passwordResetTokens.findById(resetHash).orElseThrow().getConsumedAt()).isNull();
+    }
+
+    @Test
+    void rechecksStoredUsdcBalanceBeforeWithdrawal() throws Exception {
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        wallet(fan);
+        mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.withdrawable").value(true));
+
+        jdbc.update("UPDATE wallets SET balance_usdc = 42.5 WHERE member_id = ?", fan.getId());
+        mvc.perform(withdrawalRequest(token))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMBER409_04"));
+        mvc.perform(get(WITHDRAWAL_CHECK).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.withdrawable").value(false))
+                .andExpect(jsonPath("$.data.blockers.walletBalanceUsdc").value("42.5"));
+        assertThat(members.findById(fan.getId()).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
+    }
+
+    @Test
+    void serializesWithdrawalAndNewBoardingForTheSameFan() throws Exception {
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long cardId = card(fan);
+        long project = recruitingProject(2);
+        var start = new CountDownLatch(1);
+
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var boarding = workers.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                return mvc.perform(boardRequest(project, token, 1, cardId)).andReturn().getResponse().getStatus();
+            });
+            var withdrawal = workers.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                return mvc.perform(withdrawalRequest(token)).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            int boardingStatus = boarding.get(30, TimeUnit.SECONDS);
+            int withdrawalStatus = withdrawal.get(30, TimeUnit.SECONDS);
+            MemberStatus memberStatus = members.findById(fan.getId()).orElseThrow().getStatus();
+            long activeTickets = participations.countByMemberIdAndStatusIn(fan.getId(), ParticipationStatus.ACTIVE);
+            if (withdrawalStatus == 200) {
+                assertThat(boardingStatus).isIn(401, 403);
+                assertThat(memberStatus).isEqualTo(MemberStatus.WITHDRAWN);
+                assertThat(activeTickets).isZero();
+            } else {
+                assertThat(withdrawalStatus).isEqualTo(409);
+                assertThat(boardingStatus).isEqualTo(201);
+                assertThat(memberStatus).isEqualTo(MemberStatus.ACTIVE);
+                assertThat(activeTickets).isOne();
+            }
+        }
+    }
+
+    private MockHttpServletRequestBuilder authRequest(String path, Map<String, String> body) throws Exception {
+        return post("/api/v1/auth" + path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+    }
+
+    private static MockHttpServletRequestBuilder withdrawalRequest(String token) {
+        return post(WITHDRAWAL).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"confirmed\":true,\"reason\":\"OTHER\"}");
     }
 
     private void closeRecruitment(long project) {

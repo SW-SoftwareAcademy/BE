@@ -127,6 +127,10 @@ public class Member extends BaseTimeEntity {
         activeSessionId = sessionId;
     }
 
+    public void withdraw() {
+        status = MemberStatus.WITHDRAWN;
+    }
+
     @Column(nullable = false)
     private boolean emailVerified;
 
