@@ -415,6 +415,10 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getProject().getPaymentDeadline())
                 .isEqualTo(storedDeadline);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM notifications WHERE target_type = 'PARTICIPATION'
+                    AND target_id = ? AND notification_type = 'PAYMENT_REQUEST'
+                """, Long.class, id)).isEqualTo(1);
     }
 
     @Test

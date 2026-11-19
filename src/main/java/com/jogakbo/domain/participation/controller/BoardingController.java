@@ -35,7 +35,7 @@ public class BoardingController {
                 (int) positiveNumber("quantity", quantity, Integer.MAX_VALUE)));
     }
 
-    @Operation(summary = "탑승하기", description = "목표 달성 전에는 탑승하고, 결제 가능 기간에는 대기 순번을 발급합니다.",
+    @Operation(summary = "탑승하기", description = "모집 마감 전에는 목표 금액을 넘어도 탑승하며, 결제가 열린 뒤에는 국가별 대기 순번을 발급합니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = BoardingRequest.class),
                             examples = {
