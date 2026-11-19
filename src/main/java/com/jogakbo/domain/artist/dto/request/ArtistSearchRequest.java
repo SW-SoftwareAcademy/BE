@@ -1,5 +1,6 @@
 package com.jogakbo.domain.artist.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.global.common.PageQuery;
 import com.jogakbo.global.exception.CustomException;
@@ -42,7 +43,7 @@ public record ArtistSearchRequest(String keyword, List<Genre> genres, Sort sort,
         }
     }
 
-    public enum Genre { ILLUSTRATION, WEBTOON, CHARACTER, KOREAN_TRADITIONAL, KPOP }
+    public enum Genre { ILLUSTRATION, WEBTOON, CHARACTER, @JsonAlias("K_TRADITIONAL") KOREAN_TRADITIONAL, KPOP }
 
     public enum Sort { RECOMMENDED, FOLLOWERS, NEWEST, ACTIVE_PROJECTS }
 

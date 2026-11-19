@@ -1,13 +1,16 @@
 package com.jogakbo.domain.artist.controller;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jogakbo.domain.artist.dto.request.ArtistFollowNotificationRequest;
 import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowNotificationResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistListItem;
 import com.jogakbo.domain.artist.dto.response.ArtistProfileResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistProfileUpdateResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
 import com.jogakbo.domain.artist.service.ArtistFollowService;
+import com.jogakbo.domain.artist.service.ArtistProfileEditor;
 import com.jogakbo.domain.artist.service.ArtistQueryService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageResponse;
@@ -36,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ArtistController {
     private final ArtistQueryService artists;
     private final ArtistFollowService follows;
+    private final ArtistProfileEditor profiles;
 
     @Operation(summary = "작가 목록 조회", description = """
             활동명이나 로마자 표기로 검색할 수 있습니다. 로그인하면 내 팔로우 여부가 표시됩니다.
@@ -78,6 +82,14 @@ public class ArtistController {
             @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(artists.getProfile(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "공개 작가 프로필 편집",
+            description = "공개 필드를 부분 수정하고, 새 활동명은 관리자 심사를 위해 접수합니다.")
+    @PatchMapping("/me")
+    public BaseResponse<ArtistProfileUpdateResponse> editProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @RequestBody ObjectNode request) {
+        return BaseResponse.success(profiles.update(memberId, request));
     }
 
     @Operation(summary = "작가 팔로우", description = """

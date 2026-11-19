@@ -22,7 +22,7 @@ public class NotificationPublisher {
 
     @Transactional
     public Long publish(Long memberId, Notice notice, Function<String, Text> render) {
-        String language = members.findFan(memberId).getPreferredLanguage();
+        String language = members.findUser(memberId).getPreferredLanguage();
         Text text = Objects.requireNonNull(render.apply(language));
         Notification notification = notifications.save(new Notification(memberId, notice.type(), text.title(),
                 text.body(), notice.targetType(), notice.targetId()));

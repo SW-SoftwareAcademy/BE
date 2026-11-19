@@ -12,13 +12,16 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -68,9 +71,60 @@ public class Artist extends BaseTimeEntity {
     @ColumnDefault("false")
     private boolean verified;
 
+    @OptimisticLock(excluded = true)
     @Column(nullable = false)
     @ColumnDefault("0")
     private int followerCount;
+
+    @Column(length = 255)
+    private String snsUrl;
+    private LocalDateTime verifiedAt;
+
+    @Version
+    @ColumnDefault("0")
+    private long version;
+
+    public static Artist forMember(Member member) {
+        Artist artist = new Artist();
+        artist.member = member;
+        return artist;
+    }
+
+    public void approve(ArtistRequest application, LocalDateTime now) {
+        artistName = application.getArtistName();
+        if (application.getRomanizedName() != null) romanizedName = application.getRomanizedName();
+        if (application.getIntroduction() != null) introduction = application.getIntroduction();
+        if (application.getGenres() != null) genres = application.getGenres();
+        if (application.getChannels() != null) channels = application.getChannels();
+        if (application.getSnsUrl() != null) snsUrl = application.getSnsUrl();
+        verified = true;
+        verifiedAt = now;
+    }
+
+    public List<String> genreCodes() {
+        return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
+    }
+
+    public void updateProfile(String romanizedName, String introduction, String worldview, List<CharacterProfile> characters,
+                              String genres, Channels channels, String profileImageUrl, String coverImageUrl) {
+        this.romanizedName = romanizedName;
+        this.introduction = introduction;
+        this.worldview = worldview;
+        this.characters = characters;
+        this.genres = genres;
+        this.channels = channels;
+        this.profileImageUrl = profileImageUrl;
+        this.coverImageUrl = coverImageUrl;
+    }
+
+    public void changeDisplayName(String name, String romanizedName) {
+        artistName = name;
+        this.romanizedName = romanizedName;
+    }
+
+    public void changeSnsUrl(String url) {
+        snsUrl = url;
+    }
 
     public void incrementFollowerCount() {
         followerCount++;

@@ -1,5 +1,6 @@
 package com.jogakbo.domain.member.service;
 
+import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
@@ -26,13 +27,41 @@ public class MemberAccess {
     }
 
     public Member findArtist(Long memberId) {
-        return requireMember(members.findById(memberId), MemberType.ARTIST);
+        Member member = findUser(memberId);
+        if (member.getArtistStatus() != ArtistStatus.APPROVED) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
+    }
+
+    public Member findUser(Long memberId) {
+        return requireUser(members.findById(memberId));
+    }
+
+    public Member lockUser(Long memberId) {
+        return requireUser(members.findLockedById(memberId));
+    }
+
+    public Member findAdmin(Long memberId) {
+        Member member = members.findById(memberId)
+                .orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
+        if (member.getRole() != MemberRole.ADMIN || member.getStatus() != MemberStatus.ACTIVE) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
     }
 
     private Member requireMember(Optional<Member> result, MemberType memberType) {
+        Member member = requireUser(result);
+        if (member.getMemberType() != memberType) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
+        return member;
+    }
+
+    private static Member requireUser(Optional<Member> result) {
         Member member = result.orElseThrow(() -> new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED));
-        if (member.getRole() != MemberRole.USER || member.getMemberType() != memberType
-                || member.getStatus() != MemberStatus.ACTIVE) {
+        if (member.getRole() != MemberRole.USER || member.getStatus() != MemberStatus.ACTIVE) {
             throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
         }
         return member;
