@@ -14,20 +14,22 @@ public record ProjectListItem(
         int unitPrice,
         long achievementRate,
         long fundedAmount,
+        long goalAmount,
+        int currentQuantity,
         LocalDateTime deadline,
         Long participantCount,
         Long paidCount,
         LocalDateTime paymentDeadline,
         String expectedShippingText
 ) {
-    public static ProjectListItem from(Project project, long participants) {
+    public static ProjectListItem from(Project project, long participants, long paidCount) {
         boolean payment = project.getStatus() == ProjectStatus.PAYMENT;
         boolean showShipping = project.getStatus() == ProjectStatus.PRODUCTION && project.getExpectedShippingDate() != null;
         String thumbnail = project.getImageUrls().isEmpty() ? null : project.getImageUrls().getFirst();
         return new ProjectListItem(project.getId(), project.getTitle(), project.getArtist().getArtistName(),
                 thumbnail, project.getStatus(), project.getUnitPrice(), project.getAchievementRate(),
-                project.getFundedAmount(), project.getFundingEndAt(), payment ? participants : null,
-                null, payment ? project.getPaymentDeadline() : null,
+                project.getFundedAmount(), project.getGoalAmount(), project.getCurrentQuantity(),
+                project.getFundingEndAt(), participants, payment ? paidCount : null, payment ? project.getPaymentDeadline() : null,
                 showShipping ? project.getExpectedShippingDate().getMonthValue() + "월 발송 예정" : null);
     }
 }

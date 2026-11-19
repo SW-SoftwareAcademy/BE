@@ -55,14 +55,17 @@ public class ProjectQueryService {
             countryCode = fan(memberId).map(Member::getCountryCode).orElse(null);
         }
         Page<Project> projectsPage = projects.findPublicProjects(request.statuses(), countryCode, request.pageable());
-        List<Long> paymentProjects = projectsPage.getContent().stream()
-                .filter(project -> project.getStatus() == ProjectStatus.PAYMENT).map(Project::getId).toList();
-        Map<Long, Long> participants = paymentProjects.isEmpty() ? Map.of()
-                : projectCountries.findParticipantTotals(paymentProjects).stream().collect(Collectors.toMap(
+        List<Long> projectIds = projectsPage.getContent().stream().map(Project::getId).toList();
+        Map<Long, Long> participants = projectIds.isEmpty() ? Map.of()
+                : projectCountries.findParticipantTotals(projectIds).stream().collect(Collectors.toMap(
                         ProjectCountryRepository.ParticipantTotal::getProjectId,
                         ProjectCountryRepository.ParticipantTotal::getParticipantCount));
-        return PageResponse.from(projectsPage.map(
-                project -> ProjectListItem.from(project, participants.getOrDefault(project.getId(), 0L))));
+        Map<Long, Long> paidCounts = projectIds.isEmpty() ? Map.of()
+                : payments.countInProjects(projectIds, ParticipationPayment.Status.PAID).stream().collect(Collectors.toMap(
+                        ParticipationPaymentRepository.ProjectPaymentCount::getProjectId,
+                        ParticipationPaymentRepository.ProjectPaymentCount::getPaidCount));
+        return PageResponse.from(projectsPage.map(project -> ProjectListItem.from(project,
+                participants.getOrDefault(project.getId(), 0L), paidCounts.getOrDefault(project.getId(), 0L))));
     }
 
     public ProjectDetailResponse detail(Long memberId, long projectId) {
@@ -87,7 +90,7 @@ public class ProjectQueryService {
         long participants = countries.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var recruitment = new ProjectDetailResponse.Recruitment(project.getGoalQuantity(), project.getCurrentQuantity(),
                 participants, project.getFundingEndAt(), project.getFundedAmount(),
-                (long) project.getGoalQuantity() * project.priceAt(project.getGoalQuantity()), project.getAchievementRate());
+                project.getGoalAmount(), project.getAchievementRate());
         var schedule = new ProjectDetailResponse.Schedule(project.getFundingStartAt().toLocalDate(),
                 project.getFundingEndAt().toLocalDate(),
                 Optional.ofNullable(project.getPaymentOpenedAt()).map(LocalDateTime::toLocalDate).orElse(null),

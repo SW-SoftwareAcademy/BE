@@ -78,6 +78,27 @@ class ProjectQueryIntegrationTest {
     }
 
     @Test
+    void usesStoredMoneyGoalAndExposesPeopleAndQuantitySeparately() throws Exception {
+        long artist = saveArtist();
+        long project = saveProject(artist, "money goal", "RECRUITING", 80, END);
+        saveCountry(project, "JP", 80, 40);
+        jdbc.update("UPDATE projects SET goal_amount = 1000000, goal_quantity = 1 WHERE id = ?", project);
+
+        mvc.perform(get(PROJECTS).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].goalAmount").value(1000000))
+                .andExpect(jsonPath("$.data.content[0].currentQuantity").value(80))
+                .andExpect(jsonPath("$.data.content[0].participantCount").value(40))
+                .andExpect(jsonPath("$.data.content[0].fundedAmount").value(840000))
+                .andExpect(jsonPath("$.data.content[0].achievementRate").value(84));
+        mvc.perform(get(PROJECTS + "/{id}", project))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recruitment.goalAmount").value(1000000))
+                .andExpect(jsonPath("$.data.recruitment.currentQuantity").value(80))
+                .andExpect(jsonPath("$.data.recruitment.participantCount").value(40))
+                .andExpect(jsonPath("$.data.recruitment.achievementRate").value(84));
+    }
+    @Test
     void rejectsEmptyPriceTiersForProjectsThatExposePricing() throws Exception {
         long artist = saveArtist();
         long project = saveProject(artist, "price tiers", "RECRUITING", 12, END);
@@ -162,7 +183,7 @@ class ProjectQueryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].projectId").value(payment))
                 .andExpect(jsonPath("$.data.content[0].participantCount").value(26))
-                .andExpect(jsonPath("$.data.content[0].paidCount").isEmpty())
+                .andExpect(jsonPath("$.data.content[0].paidCount").value(0))
                 .andExpect(jsonPath("$.data.content[0].unitPrice").value(9400))
                 .andExpect(jsonPath("$.data.content[0].paymentDeadline").exists())
                 .andExpect(jsonPath("$.data.content[0].expectedShippingText").isEmpty());
@@ -172,7 +193,7 @@ class ProjectQueryIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].projectId").value(production))
                 .andExpect(jsonPath("$.data.content[0].unitPrice").value(9000))
                 .andExpect(jsonPath("$.data.content[0].expectedShippingText").value("12월 발송 예정"))
-                .andExpect(jsonPath("$.data.content[0].participantCount").isEmpty());
+                .andExpect(jsonPath("$.data.content[0].participantCount").value(0));
     }
 
     @Test
@@ -194,7 +215,7 @@ class ProjectQueryIntegrationTest {
                 .andExpect(jsonPath("$.data.priceTiers[0].fromQuantity").value(1))
                 .andExpect(jsonPath("$.data.recruitment.participantCount").value(23))
                 .andExpect(jsonPath("$.data.recruitment.fundedAmount").value(472500))
-                .andExpect(jsonPath("$.data.recruitment.achievementRate").value(45))
+                .andExpect(jsonPath("$.data.recruitment.achievementRate").value(53))
                 .andExpect(jsonPath("$.data.shipping.shippableToMyCountry").value(true))
                 .andExpect(jsonPath("$.data.shipping.countries[0].countryCode").value("JP"))
                 .andExpect(jsonPath("$.data.shipping.countries[0].feePerUnit").value(1500))

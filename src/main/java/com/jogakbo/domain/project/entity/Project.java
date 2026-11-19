@@ -22,6 +22,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -60,6 +62,7 @@ public class Project extends BaseTimeEntity {
     private ProjectStatus status;
 
     private int goalQuantity;
+    private Long goalAmount;
     private int currentQuantity;
     private Integer paymentCapacityQuantity;
     private Integer maxQuantityPerPerson;
@@ -154,8 +157,17 @@ public class Project extends BaseTimeEntity {
         return (long) currentQuantity * getUnitPrice();
     }
 
+    public long getGoalAmount() {
+        return goalAmount != null ? goalAmount : (long) goalQuantity * priceAt(goalQuantity);
+    }
+
+    public boolean hasReachedGoal() {
+        return getFundedAmount() >= getGoalAmount();
+    }
+
     public long getAchievementRate() {
-        return Math.round((double) currentQuantity * 100 / goalQuantity);
+        return BigDecimal.valueOf(getFundedAmount()).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(getGoalAmount()), 0, RoundingMode.HALF_UP).longValueExact();
     }
 
     public int priceAt(int quantity) {
