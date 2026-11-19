@@ -64,6 +64,14 @@ public interface ParticipationRepository extends Repository<Participation, Long>
     List<Participation> findByProjectIdAndStatusIn(Long projectId, Collection<ParticipationStatus> statuses);
 
     @Query("""
+            select p from Participation p join ParticipationPayment pay on pay.participationId = p.id
+            where p.project.id = :projectId and pay.status = PAID
+                and p.status in (DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
+            order by p.id
+            """)
+    List<Participation> findPaidShipmentTickets(Long projectId);
+
+    @Query("""
             select p.id as participationId, m.nickname as nickname, p.countryCode as countryCode,
                    p.quantity as quantity, p.boardedAt as boardedAt, p.type as type, p.status as status,
                    pay.status as paymentStatus

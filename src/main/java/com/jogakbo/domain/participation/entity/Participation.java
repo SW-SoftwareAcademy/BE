@@ -107,6 +107,10 @@ public class Participation extends BaseTimeEntity {
         status = ParticipationStatus.PRODUCTION;
     }
 
+    public void ship() {
+        status = ParticipationStatus.SHIPPED;
+    }
+
     public void openPayment() {
         status = ParticipationStatus.PAYMENT_PENDING;
     }

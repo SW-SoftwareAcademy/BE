@@ -50,6 +50,10 @@ public class ProjectCountry {
     @Column(length = 500)
     private String trackingUrl;
     private LocalDateTime shippedAt;
+    @Column(length = 64)
+    private String shipmentKey;
+    private Integer shipmentAffectedCount;
+    private Boolean shipmentCompletedProject;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
@@ -67,6 +71,17 @@ public class ProjectCountry {
         if (paymentCapacityQuantity == null) {
             paymentCapacityQuantity = quantity;
         }
+    }
+
+    public void ship(String carrier, String number, String url, LocalDateTime now, String key,
+                     int affectedCount, boolean completedProject) {
+        this.carrier = carrier;
+        trackingNumber = number;
+        trackingUrl = url;
+        shippedAt = now;
+        shipmentKey = key;
+        shipmentAffectedCount = affectedCount;
+        shipmentCompletedProject = completedProject;
     }
 
     public void adjustBoarding(int quantityDelta, int participantDelta) {

@@ -186,6 +186,10 @@ public class Project extends BaseTimeEntity {
         sampleCompletedAt = now;
     }
 
+    public void completeShipping() {
+        status = ProjectStatus.SHIPPED;
+    }
+
     public void fail(String reason) {
         status = ProjectStatus.FAILED;
         failureReason = reason;
