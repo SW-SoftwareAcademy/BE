@@ -793,7 +793,10 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         mvc.perform(authRequest("/tokens/refresh", Map.of("refreshToken", session.refreshToken())))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401_04"));
         mvc.perform(authRequest("/password-reset-requests", Map.of("email", fan.getEmail())))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("AUTH404_01"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(1800))
+                .andExpect(jsonPath("$.data.resendAfterSeconds").value(60));
         mvc.perform(authRequest("/password-reset-tokens/verify", Map.of("token", resetToken)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("AUTH400_05"));
         mvc.perform(authRequest("/password-resets", Map.of("token", resetToken,

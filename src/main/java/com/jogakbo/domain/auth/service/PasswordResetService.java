@@ -23,6 +23,8 @@ import java.time.LocalDateTime;
 @Slf4j
 @RequiredArgsConstructor
 public class PasswordResetService {
+    private static final SendResponse REQUEST_ACCEPTED = new SendResponse(1800, 60);
+
     private final MemberRepository memberRepository;
     private final PasswordResetTokenRepository tokenRepository;
     private final PasswordResetSender sender;
@@ -32,8 +34,10 @@ public class PasswordResetService {
     @Transactional
     public SendResponse request(String email) {
         Member member = memberRepository.findLockedByEmail(email)
-                .filter(PasswordResetService::allowsPasswordReset)
                 .orElseThrow(() -> new CustomException(AuthErrorCode.EMAIL_NOT_FOUND));
+        if (!allowsPasswordReset(member)) {
+            return REQUEST_ACCEPTED;
+        }
         if (member.getPassword() == null) throw new CustomException(AuthErrorCode.GOOGLE_ONLY_ACCOUNT);
         LocalDateTime now = LocalDateTime.now();
         if (member.getPasswordResetSentAt() != null && member.getPasswordResetSentAt().plusSeconds(60).isAfter(now)) {
@@ -51,7 +55,7 @@ public class PasswordResetService {
                 .forEach(token -> token.invalidate(now));
         tokenRepository.save(PasswordResetToken.create(SecretTokens.hash(raw), member.getId(), now));
         member.recordPasswordResetSent(now);
-        return new SendResponse(1800, 60);
+        return REQUEST_ACCEPTED;
     }
 
     @Transactional(readOnly = true)
