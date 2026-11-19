@@ -55,6 +55,8 @@ public class ArtistRequest {
     private String beforeValue;
     @Column(length = 50)
     private String beforeRomanizedName;
+    @Column(length = 500)
+    private String changeReason;
     @JdbcTypeCode(SqlTypes.JSON)
     private List<Long> portfolioFileIds;
     @Column(length = 20)
@@ -107,6 +109,10 @@ public class ArtistRequest {
 
     public List<String> genreCodes() {
         return genres == null || genres.isBlank() ? List.of() : List.of(genres.split(","));
+    }
+
+    public String afterValue() {
+        return type == Type.SNS_CHANGE ? snsUrl : artistName;
     }
 
     public void review(Status decision, Long adminId, LocalDateTime at, boolean snsChecked,

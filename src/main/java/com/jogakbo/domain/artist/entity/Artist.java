@@ -115,6 +115,15 @@ public class Artist extends BaseTimeEntity {
         this.coverImageUrl = coverImageUrl;
     }
 
+    public void changeDisplayName(String name, String romanizedName) {
+        artistName = name;
+        this.romanizedName = romanizedName;
+    }
+
+    public void changeSnsUrl(String url) {
+        snsUrl = url;
+    }
+
     public void incrementFollowerCount() {
         followerCount++;
     }

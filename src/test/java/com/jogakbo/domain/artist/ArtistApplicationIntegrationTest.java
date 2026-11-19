@@ -58,6 +58,7 @@ class ArtistApplicationIntegrationTest {
     private static final String APPLICATIONS = "/api/v1/artist-applications";
     private static final String MINE = APPLICATIONS + "/me";
     private static final String REVIEW = "/api/v1/admin/artist-applications";
+    private static final String CHANGES = "/api/v1/admin/artist-change-requests";
     private static final List<String> TERM_IDS = List.of("ARTIST_A", "ARTIST_B", "ARTIST_C", "ARTIST_D");
 
     @TempDir static Path uploads;
@@ -275,6 +276,107 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(edit(fan, Map.of("expectedVersion", version, "romanizedName", "edited-pronunciation")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.romanizedName").value("edited-pronunciation"));
+    }
+
+    @Test
+    void reviewsNameChangesAndPublishesTheNameOnlyAfterAValidApproval() throws Exception {
+        Member member = member(MemberType.FAN);
+        String fan = bearer(member);
+        String admin = adminToken();
+        String original = "기존" + member.getNickname();
+        String updated = "변경" + member.getNickname();
+        long artistId = approveProfile(fan, admin, original);
+        var requested = mvc.perform(edit(fan, Map.of("expectedVersion", 0, "artistName", updated,
+                        "romanizedName", "changed-name")))
+                .andExpect(status().isOk()).andReturn();
+        long requestId = json.readTree(requested.getResponse().getContentAsString()).at("/data/pendingChangeRequest/requestId").asLong();
+        mvc.perform(get(CHANGES).header("Authorization", fan)).andExpect(status().isForbidden());
+        mvc.perform(get(CHANGES).header("Authorization", admin).param("keyword", original).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].requestId").value(requestId))
+                .andExpect(jsonPath("$.data.content[0].beforeValue").value(original))
+                .andExpect(jsonPath("$.data.counts.PENDING").value(1))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1));
+        mvc.perform(get(CHANGES + "/{id}", requestId).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.before.artistName").value(original))
+                .andExpect(jsonPath("$.data.after.artistName").value(updated))
+                .andExpect(jsonPath("$.data.after.romanizedName").value("changed-name"));
+        mvc.perform(changeDecision(admin, requestId, Map.of("decision", "APPROVED", "expectedVersion", 2)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("APPLICATION409_50"));
+
+        var payload = Map.<String, Object>of("decision", "APPROVED", "expectedVersion", 0);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var calls = List.of(1, 2).stream().map(index -> pool.submit(() -> {
+                assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                return mvc.perform(changeDecision(admin, requestId, payload)).andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            assertThat(List.of(calls.get(0).get(30, TimeUnit.SECONDS), calls.get(1).get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        var published = mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value(updated))
+                .andExpect(jsonPath("$.data.romanizedName").value("changed-name")).andReturn();
+        long version = json.readTree(published.getResponse().getContentAsString()).at("/data/version").asLong();
+        mvc.perform(edit(fan, Map.of("expectedVersion", version, "artistName", original)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_50"));
+        mvc.perform(get("/api/v1/members/me").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nickname").value(member.getNickname()));
+        mvc.perform(get(CHANGES + "/{id}", requestId).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.lastApprovedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.nextChangeAvailableAt").isNotEmpty());
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM notifications WHERE notification_type = 'ARTIST_CHANGE_RESULT' AND member_id = ?
+                """, Long.class, member.getId())).isOne();
+    }
+
+    @Test
+    void reviewsExistingSnsChangesAndRequiresTheVerificationCodeCheck() throws Exception {
+        Member member = member(MemberType.FAN);
+        String fan = bearer(member);
+        String admin = adminToken();
+        long artistId = approveProfile(fan, admin, "SNS" + member.getNickname().substring(0, 7));
+        long id = addSnsChange(member.getId(), null, "https://example.test/new-social");
+        mvc.perform(get(CHANGES + "/{id}", id).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.after.snsUrl").value("https://example.test/new-social"))
+                .andExpect(jsonPath("$.data.verificationCode").value("DEMO-CHECK"));
+        mvc.perform(changeDecision(admin, id, Map.of("decision", "APPROVED", "expectedVersion", 0)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(changeDecision(admin, id, Map.of("decision", "APPROVED", "expectedVersion", 0,
+                        "snsVerificationChecked", true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
+
+        long another = addSnsChange(member.getId(), "https://example.test/new-social", "https://example.test/other");
+        mvc.perform(changeDecision(admin, another, Map.of("decision", "REJECTED", "expectedVersion", 0,
+                        "rejection", Map.of("description", "본인 계정을 확인할 수 없어요."))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("REJECTED"));
+        mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.snsUrl").value("https://example.test/new-social"));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", fan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].body").value("본인 계정을 확인할 수 없어요."));
+    }
+
+    private long approveProfile(String fan, String admin, String originalName) throws Exception {
+        long id = applicationId(fan, application(originalName, "https://example.test/portfolio", List.of()));
+        var result = mvc.perform(decide(admin, id, "APPROVED", 0, Map.of())).andExpect(status().isOk()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).at("/data/artistId").asLong();
+    }
+
+    private long addSnsChange(Long memberId, String before, String after) {
+        jdbc.update("""
+                INSERT INTO artist_requests (member_id, request_type, status, version, before_value, sns_url,
+                    verification_code, verification_checked, created_at)
+                VALUES (?, 'SNS_CHANGE', 'PENDING', 0, ?, ?, 'DEMO-CHECK', FALSE, CURRENT_TIMESTAMP)
+                """, memberId, before, after);
+        return jdbc.queryForObject("SELECT MAX(id) FROM artist_requests WHERE member_id = ? AND request_type = 'SNS_CHANGE'",
+                Long.class, memberId);
+    }
+
+    private MockHttpServletRequestBuilder changeDecision(String token, long id, Map<String, Object> body) throws Exception {
+        return post(CHANGES + "/{id}/decision", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
     }
 
     private MockHttpServletRequestBuilder edit(String token, Map<String, Object> body) throws Exception {

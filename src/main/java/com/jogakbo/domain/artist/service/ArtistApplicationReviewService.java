@@ -8,7 +8,6 @@ import com.jogakbo.domain.artist.entity.ArtistRequest;
 import com.jogakbo.domain.artist.exception.ArtistApplicationErrorCode;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.artist.repository.ArtistRequestRepository;
-import com.jogakbo.domain.auth.exception.AuthErrorCode;
 import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
@@ -21,13 +20,11 @@ import com.jogakbo.domain.notification.service.NotificationPublisher;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -85,18 +82,7 @@ public class ArtistApplicationReviewService {
         if (member.getMemberType() == MemberType.ARTIST) {
             member.updateNickname(request.getArtistName());
         }
-        try {
-            return artists.saveAndFlush(artist).getId();
-        } catch (DataIntegrityViolationException exception) {
-            String message = exception.getMostSpecificCause().getMessage();
-            if (message != null) {
-                String detail = message.toLowerCase(Locale.ROOT);
-                if (detail.contains("uk_artists_artist_name") || detail.contains("uk_members_type_name")) {
-                    throw new CustomException(AuthErrorCode.ARTIST_NAME_ALREADY_EXISTS);
-                }
-            }
-            throw exception;
-        }
+        return names.saveProfile(artist).getId();
     }
 
     private static Rejection rejectionOf(ArtistApplicationDecision.Rejection input) {
