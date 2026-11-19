@@ -22,6 +22,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -60,7 +62,9 @@ public class Project extends BaseTimeEntity {
     private ProjectStatus status;
 
     private int goalQuantity;
+    private Long goalAmount;
     private int currentQuantity;
+    private Integer paymentCapacityQuantity;
     private Integer maxQuantityPerPerson;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -78,7 +82,10 @@ public class Project extends BaseTimeEntity {
     private LocalDateTime fundingEndAt;
 
     private LocalDateTime paymentOpenedAt;
+    private LocalDateTime paymentCompletedAt;
     private LocalDateTime paymentDeadline;
+    private LocalDateTime departedAt;
+    private LocalDateTime productionStartedAt;
     private LocalDate expectedShippingDate;
 
     @Column(length = 100)
@@ -96,6 +103,45 @@ public class Project extends BaseTimeEntity {
     private int likeCount;
     @Column(length = 30)
     private String failureReason;
+
+    public void adjustBoardedQuantity(int delta) {
+        currentQuantity = Math.addExact(currentQuantity, delta);
+        if (currentQuantity < 0) {
+            throw new IllegalStateException("공동제작 탑승 수량이 음수가 될 수 없습니다.");
+        }
+    }
+
+    public void openPayment(LocalDateTime now) {
+        finalUnitPrice = priceAt(currentQuantity);
+        paymentCapacityQuantity = currentQuantity;
+        status = ProjectStatus.PAYMENT;
+        paymentOpenedAt = now;
+        if (paymentDeadline == null) {
+            paymentDeadline = now.plusHours(48);
+        }
+        if (!paymentDeadline.isAfter(now)) {
+            throw new IllegalStateException("전체 결제 기한은 모집 마감 이후여야 합니다.");
+        }
+    }
+
+    public void completePayment(LocalDateTime now) {
+        paymentCompletedAt = now;
+    }
+
+    public void fail(String reason) {
+        status = ProjectStatus.FAILED;
+        failureReason = reason;
+    }
+
+    public boolean isAcceptingWaitlist(LocalDateTime now) {
+        return status == ProjectStatus.PAYMENT && paymentCompletedAt == null && paymentDeadline != null && now.isBefore(paymentDeadline);
+    }
+
+    public void capturePaymentCapacity() {
+        if (paymentCapacityQuantity == null) {
+            paymentCapacityQuantity = currentQuantity;
+        }
+    }
 
     public void incrementLikeCount() {
         likeCount++;
@@ -126,8 +172,17 @@ public class Project extends BaseTimeEntity {
         return (long) currentQuantity * getUnitPrice();
     }
 
+    public long getGoalAmount() {
+        return goalAmount != null ? goalAmount : (long) goalQuantity * priceAt(goalQuantity);
+    }
+
+    public boolean hasReachedGoal() {
+        return getFundedAmount() >= getGoalAmount();
+    }
+
     public long getAchievementRate() {
-        return Math.round((double) currentQuantity * 100 / goalQuantity);
+        return BigDecimal.valueOf(getFundedAmount()).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(getGoalAmount()), 0, RoundingMode.HALF_UP).longValueExact();
     }
 
     public int priceAt(int quantity) {

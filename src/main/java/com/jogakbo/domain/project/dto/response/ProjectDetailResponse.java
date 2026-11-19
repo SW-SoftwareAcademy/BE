@@ -26,8 +26,8 @@ public record ProjectDetailResponse(
         Boolean liked,
         Long inquiryCount,
         PaymentProgress paymentProgress,
-        @Schema(description = "대기 탑승 연동 전에는 null을 반환합니다.")
-        Integer waitingCount,
+        @Schema(description = "결제 진행 중 대기 인원입니다.")
+        Long waitingCount,
         Participation myParticipation,
         Failure failure
 ) {
@@ -45,9 +45,13 @@ public record ProjectDetailResponse(
     public record ShippingCountry(String countryCode, int participantCount, int quantity, int feePerUnit,
                                   boolean isMyCountry) {}
     public record GoodsInfo(String summary, String size, String material, String composition) {}
-    public record PaymentProgress(long participantCount, Long paidCount, LocalDateTime paymentDeadline) {}
-    public record Participation(Long participationId, String type, Integer boardingNumber, Integer waitingNumber,
-                                Integer quantity, String status) {}
+    public record PaymentProgress(long participantCount, Long paidCount, LocalDateTime paymentDeadline,
+                                  long paidAmount, LocalDateTime paymentCompletedAt) {}
+    public record Participation(Long participationId,
+                                @Schema(allowableValues = {"BOARDING", "WAITING"}) String type,
+                                Integer boardingNumber, Integer waitingNumber, Integer quantity,
+                                @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
+                                        "DEPARTURE_PENDING", "PRODUCTION", "SHIPPED"}) String status) {}
     public record Failure(String reason, int currentQuantity, int goalQuantity, Long paidCount,
                           long participantCount, Long myRefundAmount) {}
 }

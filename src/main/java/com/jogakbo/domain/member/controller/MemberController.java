@@ -68,7 +68,7 @@ public class MemberController {
         return BaseResponse.success(memberProfileService.updateProfile(memberId, request));
     }
 
-    @Operation(summary = "언어·표시 통화 변경", description = "언어와 표시 통화 설정을 저장합니다. 국가 변경은 탑승 상태 검증 연동 후 지원합니다.")
+    @Operation(summary = "국가·언어·표시 통화 변경", description = "국가·언어·표시 통화를 저장합니다. 대기 탑승부터 발송 후 수령 완료 전까지 국가를 바꿀 수 없습니다.")
     @PatchMapping("/locale")
     public BaseResponse<MemberLocaleResponse> updateLocale(@AuthenticationPrincipal Long memberId,
                                                            @Valid @RequestBody MemberLocaleUpdateRequest request) {

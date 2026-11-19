@@ -1,0 +1,26 @@
+package com.jogakbo.domain.participation.exception;
+
+import com.jogakbo.global.exception.BaseErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum ParticipationErrorCode implements BaseErrorCode {
+    QUANTITY_LIMIT(HttpStatus.BAD_REQUEST, "PARTICIPATION400_01", "1인 최대 수량을 넘었습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "PARTICIPATION404_01", "뱃표를 찾을 수 없습니다."),
+    ALREADY_PARTICIPATING(HttpStatus.CONFLICT, "PARTICIPATION409_01", "이미 탑승한 공동제작입니다."),
+    COUNTRY_UNAVAILABLE(HttpStatus.CONFLICT, "PARTICIPATION409_02", "현재 위치로는 갈 수 없는 공동제작입니다."),
+    BOARDING_UNAVAILABLE(HttpStatus.CONFLICT, "PARTICIPATION409_03", "지금은 탑승할 수 없는 공동제작입니다."),
+    ALREADY_PAID(HttpStatus.CONFLICT, "PARTICIPATION409_04", "결제한 뒤에는 탑승을 취소할 수 없습니다."),
+    CANCELLATION_UNAVAILABLE(HttpStatus.CONFLICT, "PARTICIPATION409_04", "지금은 탑승을 취소할 수 없습니다."),
+    RECEIPT_UNAVAILABLE(HttpStatus.CONFLICT, "PARTICIPATION409_05", "아직 수령 확인을 할 수 없는 뱃표입니다."),
+    PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT404_01", "결제 수단을 찾을 수 없습니다."),
+    PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT404_02", "결제 정보를 찾을 수 없습니다."),
+    USDC_UNAVAILABLE(HttpStatus.CONFLICT, "PAYMENT409_05", "현재 위치에서는 USDC로 결제할 수 없습니다.");
+
+    private final HttpStatus httpStatus;
+    private final String code;
+    private final String message;
+}

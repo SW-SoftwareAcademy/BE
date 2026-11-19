@@ -10,9 +10,12 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 
@@ -35,22 +38,54 @@ public class ProjectCountry {
 
     private int quantity;
     private int participantCount;
+    private Integer paymentCapacityQuantity;
+    @ColumnDefault("0")
+    private int domesticShippingFee;
+    @Column(precision = 5, scale = 4)
+    private BigDecimal dutiesTaxRate;
+    @Column(length = 50)
+    private String carrier;
+    @Column(length = 50)
+    private String trackingNumber;
+    @Column(length = 500)
+    private String trackingUrl;
+    private LocalDateTime shippedAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     private List<ShippingTier> shippingTiers;
 
+    public void capturePaymentCapacity() {
+        if (paymentCapacityQuantity == null) {
+            paymentCapacityQuantity = quantity;
+        }
+    }
+
+    public void adjustBoarding(int quantityDelta, int participantDelta) {
+        quantity = Math.addExact(quantity, quantityDelta);
+        participantCount = Math.addExact(participantCount, participantDelta);
+        if (quantity < 0 || participantCount < 0) {
+            throw new IllegalStateException("나라별 탑승 수량과 인원이 음수가 될 수 없습니다.");
+        }
+    }
+
+    public List<ShippingTier> getSortedShippingTiers() {
+        return shippingTiers.stream().sorted(Comparator.comparingInt(ShippingTier::fromQuantity)).toList();
+    }
+
     public int getFeePerUnit() {
-        List<ShippingTier> tiers = shippingTiers.stream()
-                .sorted(Comparator.comparingInt(ShippingTier::fromQuantity)).toList();
-        int fee = tiers.getFirst().feePerUnit();
+        return shippingTierAt(quantity, getSortedShippingTiers()).feePerUnit();
+    }
+
+    public ShippingTier shippingTierAt(long quantity, List<ShippingTier> tiers) {
+        ShippingTier applied = tiers.getFirst();
         for (ShippingTier tier : tiers) {
             if (tier.fromQuantity() > quantity) {
                 break;
             }
-            fee = tier.feePerUnit();
+            applied = tier;
         }
-        return fee;
+        return applied;
     }
 
     public record ShippingTier(int fromQuantity, int feePerUnit) {}

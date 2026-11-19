@@ -12,6 +12,8 @@ import org.springframework.data.repository.Repository;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.List;
+import java.time.LocalDateTime;
 
 public interface ProjectRepository extends Repository<Project, Long> {
     @EntityGraph(attributePaths = "artist")
@@ -26,6 +28,15 @@ public interface ProjectRepository extends Repository<Project, Long> {
 
     @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);
+
+    @Query("""
+            select p.id from Project p where p.id > :afterId
+                and ((p.status = com.jogakbo.domain.project.entity.ProjectStatus.RECRUITING and p.fundingEndAt <= :now)
+                    or (p.status = com.jogakbo.domain.project.entity.ProjectStatus.PAYMENT
+                        and p.paymentCompletedAt is null))
+                order by p.id
+            """)
+    List<Long> findLifecycleCandidates(long afterId, LocalDateTime now, Pageable pageable);
 
     boolean existsByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);
 

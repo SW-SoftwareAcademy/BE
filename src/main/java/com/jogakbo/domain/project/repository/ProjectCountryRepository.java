@@ -6,9 +6,12 @@ import org.springframework.data.repository.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface ProjectCountryRepository extends Repository<ProjectCountry, Long> {
     List<ProjectCountry> findAllByProjectIdOrderByCountryCode(Long projectId);
+
+    Optional<ProjectCountry> findByProjectIdAndCountryCode(Long projectId, String countryCode);
 
     @Query("""
             select c.projectId as projectId, sum(c.participantCount) as participantCount

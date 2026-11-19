@@ -211,12 +211,21 @@ class AuthIntegrationTest {
                         .content(json.writeValueAsString(body)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         body.put("countryCode", "jp");
+        body.put("artistName", "조각보 ART 공방A");
+        mvc.perform(post("/api/v1/auth/signup").contentType("application/json")
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        body.put("artistName", " 조각보  ART 공방 ");
         JsonNode response = postJson("/signup", body, 201);
+        assertThat(response.path("member").path("displayName").asText()).isEqualTo("조각보 ART 공방");
         assertThat(response.path("member").path("role").asText()).isEqualTo("USER");
         assertThat(response.path("member").path("artistStatus").asText()).isEqualTo("NOT_SUBMITTED");
         assertThat(members.findByEmail("artist@example.com").orElseThrow().getCountryCode()).isEqualTo("JP");
-        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보  ART 공방"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.name").value("조각보 ART 공방"));
+        mvc.perform(get("/api/v1/auth/check-name").param("memberType", "ARTIST").param("name", "조각보 ART 공방A"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         Map<String, Object> duplicate = signupBody("dup@example.com", proof("dup@example.com"), "조각보");
         mvc.perform(post("/api/v1/auth/signup").contentType("application/json").content(json.writeValueAsString(duplicate)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_02"));
@@ -615,7 +624,7 @@ class AuthIntegrationTest {
         String artistToken = beginGoogle("artist-subject", "artist-google@example.com").path("signupToken").asText();
         Map<String, Object> artistBody = googleSignupBody(artistToken);
         artistBody.put("memberType", "ARTIST");
-        artistBody.put("artistName", "Google Artist");
+        artistBody.put("artistName", "Google Art");
         artistBody.remove("nickname");
         artistBody.remove("ageGroup");
         artistBody.remove("countryCode");
@@ -623,7 +632,13 @@ class AuthIntegrationTest {
                         .content(json.writeValueAsString(artistBody)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         artistBody.put("countryCode", "US");
-        postJson("/google/signup", artistBody, 201);
+        artistBody.put("artistName", "Google Arts");
+        mvc.perform(post("/api/v1/auth/google/signup").contentType("application/json")
+                        .content(json.writeValueAsString(artistBody)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        artistBody.put("artistName", "Google Art");
+        JsonNode artist = postJson("/google/signup", artistBody, 201);
+        assertThat(artist.path("member").path("displayName").asText()).isEqualTo("Google Art");
     }
 
     @Test
@@ -854,7 +869,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void adminLoginReturnsRemainingAttemptsAndLocksForTenMinutes() throws Exception {
+    void adminLoginReturnsRemainingAttemptsAndLocksForThirtyMinutes() throws Exception {
         Member admin = Member.createLocal("admin@example.com", passwords.encode("password1"), "관리자", null, null);
         ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
         members.save(admin);
@@ -867,7 +882,7 @@ class AuthIntegrationTest {
         }
         mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
                         .content(json.writeValueAsString(wrong)))
-                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "600"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "1800"))
                 .andExpect(jsonPath("$.code").value("AUTH429_01"));
         postJson("/admin/login", Map.of("email", "admin@example.com", "password", "password1"), 429);
     }

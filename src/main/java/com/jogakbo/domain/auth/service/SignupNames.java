@@ -12,9 +12,13 @@ public final class SignupNames {
     public static String normalize(String value, MemberType type) {
         if (value == null) throw new InvalidInputException("displayName: 이름은 필수입니다.");
         String name = Normalizer.normalize(value.trim(), Normalizer.Form.NFC);
-        if (type == MemberType.ARTIST) name = name.replaceAll(" +", " ");
-        String regex = type == MemberType.FAN ? "[가-힣A-Za-z0-9]{2,10}" : "[가-힣A-Za-z0-9]+(?: [가-힣A-Za-z0-9]+)*";
-        if (!name.matches(regex) || name.length() < 2 || name.length() > (type == MemberType.FAN ? 10 : 30)) {
+        if (type == MemberType.ARTIST) {
+            name = name.replaceAll(" +", " ");
+        }
+        String regex = type == MemberType.FAN
+                ? "[가-힣A-Za-z0-9]+"
+                : "[가-힣A-Za-z0-9]+(?: [가-힣A-Za-z0-9]+)*";
+        if (name.length() < 2 || name.length() > 10 || !name.matches(regex)) {
             throw new InvalidInputException("displayName: 가입 유형의 이름 형식이 올바르지 않습니다.");
         }
         return name;

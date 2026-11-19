@@ -1,0 +1,85 @@
+package com.jogakbo.domain.participation.controller;
+
+import com.jogakbo.domain.participation.dto.request.TicketListRequest;
+import com.jogakbo.domain.participation.dto.response.TicketCancellation;
+import com.jogakbo.domain.participation.dto.response.TicketDetails;
+import com.jogakbo.domain.participation.dto.response.TicketList;
+import com.jogakbo.domain.participation.dto.response.TicketPaymentDetails;
+import com.jogakbo.domain.participation.dto.response.TicketReceipt;
+import com.jogakbo.domain.participation.service.TicketLifecycleService;
+import com.jogakbo.domain.participation.service.TicketQueryService;
+import com.jogakbo.global.common.BaseResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import static com.jogakbo.domain.participation.controller.BoardingController.positiveId;
+
+@RestController
+@RequestMapping("/api/v1/participations")
+@Tag(name = "BoatTicket", description = "뱃표")
+@RequiredArgsConstructor
+public class TicketController {
+    private final TicketLifecycleService lifecycle;
+    private final TicketQueryService queries;
+
+    @Operation(summary = "내 뱃표 목록 조회", description = "본인 뱃표를 상태별로 필터링합니다. size를 생략하면 20개씩 조회합니다.")
+    @GetMapping("/me")
+    public BaseResponse<TicketList> list(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "`ACTIVE`는 진행 중, `PAST`는 지난 뱃표를 조회합니다.",
+                    schema = @Schema(allowableValues = {"ACTIVE", "PAST"}, defaultValue = "ACTIVE"))
+            @RequestParam(defaultValue = "ACTIVE") String tab,
+            @Parameter(description = """
+                    생략하면 선택한 탭의 전체 뱃표를 조회합니다. 탭과 맞지 않는 상태를 선택하면 400을 반환합니다.
+
+                    - `ACTIVE`: `BOARDING`(탑승 중), `WAITING`(대기 중), `PAYMENT_PENDING`(결제 대기),
+                      `DEPARTURE_PENDING`(출항 대기), `PRODUCTION`(제작 중), `SHIPPED`(발송 완료)
+                    - `PAST`: `RECEIVED`(수령 완료), `CANCELLED_OR_FAILED`(취소·마감·실패)
+                    """,
+                    schema = @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
+                            "DEPARTURE_PENDING", "PRODUCTION", "SHIPPED", "RECEIVED", "CANCELLED_OR_FAILED"}))
+            @RequestParam(required = false) String status,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
+    }
+
+    @Operation(summary = "뱃표 상세 조회")
+    @GetMapping("/{participationId}")
+    public BaseResponse<TicketDetails> detail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(queries.detail(memberId, positiveId("participationId", participationId)));
+    }
+
+    @Operation(summary = "탑승 취소", description = "결제 전의 탑승 또는 대기를 취소합니다.")
+    @DeleteMapping("/{participationId}")
+    public BaseResponse<TicketCancellation> cancel(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
+    }
+
+    @Operation(summary = "수령 확인", description = "발송 완료된 뱃표를 수령 완료 처리합니다.")
+    @PostMapping("/{participationId}/receipt")
+    public BaseResponse<TicketReceipt> receive(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(lifecycle.receive(memberId, positiveId("participationId", participationId)));
+    }
+
+    @Operation(summary = "결제 정보 조회", description = "본인 뱃표에 저장된 결제 금액과 상태를 조회합니다.")
+    @GetMapping("/{participationId}/payment")
+    public BaseResponse<TicketPaymentDetails> payment(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+        return BaseResponse.success(queries.payment(memberId, positiveId("participationId", participationId)));
+    }
+}
