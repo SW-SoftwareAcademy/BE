@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.service.FundingLifecycleService;
 import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,6 +41,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
 
     @Autowired ObjectMapper mapper;
     @Autowired ParticipationRepository participations;
+    @Autowired FundingLifecycleService funding;
 
     @Test
     void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
@@ -85,9 +88,10 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         wallet(first);
 
         long accepted = ticketId(mvc.perform(boardRequest(project, ownerToken, 2, card))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("BOARDING"))
                 .andExpect(jsonPath("$.data.boardingNumber").value(1))
                 .andExpect(jsonPath("$.data.quantityToNextShippingTier").value(3)));
+        closeRecruitment(project);
         mvc.perform(get(TICKET, accepted).header("Authorization", ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAYMENT_PENDING"))
@@ -141,6 +145,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         String thirdToken = bearer(third);
         long accepted = ticketId(mvc.perform(boardRequest(project, ownerToken, 3, card(owner)))
                 .andExpect(status().isCreated()));
+        closeRecruitment(project);
         long firstWaiting = ticketId(mvc.perform(boardRequest(project, firstToken, 1, card(first)))
                 .andExpect(status().isCreated()));
         long secondWaiting = ticketId(mvc.perform(boardRequest(project, secondToken, 1, card(second)))
@@ -173,19 +178,19 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         long firstTicket = ticketId(mvc.perform(boardRequest(project, firstToken, 1, card(first)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("BOARDING")));
 
+        long secondTicket = ticketId(mvc.perform(boardRequest(project, secondToken, 1, secondCard))
+                .andExpect(status().isCreated()));
         jdbc.update("UPDATE project_countries SET duties_tax_rate = NULL WHERE project_id = ?", project);
-        mvc.perform(boardRequest(project, secondToken, 1, secondCard))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("GLOBAL500"));
+        assertThatThrownBy(() -> closeRecruitment(project)).isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id = ?", String.class, project))
                 .isEqualTo("RECRUITING");
         assertThat(jdbc.queryForList("SELECT status FROM participations WHERE project_id = ?", String.class, project))
-                .containsExactly("BOARDING");
+                .containsExactly("BOARDING", "BOARDING");
         mvc.perform(get(PAYMENT, firstTicket).header("Authorization", firstToken)).andExpect(status().isNotFound());
-        verifyCounters(project, 1, 1);
+        verifyCounters(project, 2, 2);
 
         jdbc.update("UPDATE project_countries SET duties_tax_rate = 0.1000 WHERE project_id = ?", project);
-        long secondTicket = ticketId(mvc.perform(boardRequest(project, secondToken, 1, secondCard))
-                .andExpect(status().isCreated()));
+        closeRecruitment(project);
         long waitingTicket = ticketId(mvc.perform(boardRequest(project, waitingToken, 1, card(waiting)))
                 .andExpect(status().isCreated()));
         jdbc.update("UPDATE project_countries SET duties_tax_rate = NULL WHERE project_id = ?", project);
@@ -214,6 +219,8 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         mvc.perform(boardRequest(firstProject, bearer(other), 1, card(other))).andExpect(status().isCreated());
         long second = ticketId(mvc.perform(boardRequest(secondProject, token, 1, fanCard))
                 .andExpect(status().isCreated()));
+        closeRecruitment(firstProject);
+        closeRecruitment(secondProject);
         jdbc.update("UPDATE payments SET status = 'PAID' WHERE participation_id = ?", first);
         jdbc.update("UPDATE participations SET status = 'DEPARTURE_PENDING' WHERE id IN (?, ?)", first, second);
 
@@ -282,6 +289,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
 
         Member other = saveMember(MemberType.FAN);
         mvc.perform(boardRequest(project, bearer(other), 1, card(other))).andExpect(status().isCreated());
+        closeRecruitment(project);
         mvc.perform(get(PAYMENT, id).header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("WAITING"))
                 .andExpect(jsonPath("$.data.amounts.shippingTierQuantity").value(2))
@@ -290,6 +298,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
 
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         jdbc.update("UPDATE payments SET status = 'PAID', paid_at = ? WHERE participation_id = ?", now, id);
+        closeRecruitment(project);
         mvc.perform(get(PAYMENT, id).header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
                 .andExpect(jsonPath("$.data.method.card.cardId").value(card))
@@ -335,9 +344,9 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
                     responses.get(2).get(30, TimeUnit.SECONDS));
             assertThat(statuses).containsExactlyInAnyOrder(201, 201, 409);
         }
-        verifyCounters(project, 1, 1);
+        verifyCounters(project, 2, 2);
         assertThat(jdbc.queryForList("SELECT status FROM participations WHERE project_id = ?", String.class, project))
-                .containsExactlyInAnyOrder("PAYMENT_PENDING", "WAITING");
+                .containsExactlyInAnyOrder("BOARDING", "BOARDING");
     }
 
     @Test
@@ -375,6 +384,55 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(spec.at("/components/schemas/Participation/properties/status/enum"))
                 .extracting(JsonNode::asText).containsExactlyInAnyOrderElementsOf(
                         ParticipationStatus.ACTIVE.stream().map(Enum::name).toList());
+    }
+
+    @Test
+    void waitsUntilRecruitmentDeadlineThenEvaluatesMoneyGoalAndKeepsArtistDeadline() throws Exception {
+        long project = recruitingProject(1);
+        jdbc.update("UPDATE projects SET goal_amount = 30000 WHERE id = ?", project);
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long id = ticketId(mvc.perform(boardRequest(project, token, 3, card(fan)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("BOARDING")));
+        funding.advance(project, LocalDateTime.now());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isZero();
+
+        LocalDateTime cutoff = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime artistDeadline = cutoff.plusHours(72);
+        jdbc.update("UPDATE projects SET funding_end_at = ?, payment_deadline = ? WHERE id = ?", cutoff, artistDeadline, project);
+        var configured = participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getProject();
+        LocalDateTime storedCutoff = configured.getFundingEndAt();
+        LocalDateTime storedDeadline = configured.getPaymentDeadline();
+        funding.advance(project, storedCutoff);
+        funding.advance(project, storedCutoff);
+        var response = mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(LocalDateTime.parse(mapper.readTree(response.getResponse().getContentAsString())
+                .at("/data/paymentDeadline").asText())).isEqualTo(storedCutoff.plusHours(24));
+        assertThat(participations.findByIdAndMemberId(id, fan.getId()).orElseThrow().getProject().getPaymentDeadline())
+                .isEqualTo(storedDeadline);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    void failsMoneyGoalAtDeadlineEvenWhenLegacyQuantityGoalWasMet() throws Exception {
+        long project = recruitingProject(1);
+        jdbc.update("UPDATE projects SET goal_amount = 50000 WHERE id = ?", project);
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long id = ticketId(mvc.perform(boardRequest(project, token, 2, card(fan))).andExpect(status().isCreated()));
+        closeRecruitment(project);
+        mvc.perform(get(TICKET, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RECRUIT_FAILED"));
+        assertThat(jdbc.queryForObject("SELECT failure_reason FROM projects WHERE id = ?", String.class, project))
+                .isEqualTo("GOAL_NOT_REACHED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isZero();
+    }
+
+    private void closeRecruitment(long project) {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        jdbc.update("UPDATE projects SET funding_end_at = ? WHERE id = ?", now, project);
+        funding.advance(project, now);
     }
 
     private void verifyCounters(long project, int quantity, int fans) {

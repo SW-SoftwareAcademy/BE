@@ -29,12 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import static com.jogakbo.domain.participation.entity.ParticipationStatus.BOARDING;
 
 import static com.jogakbo.domain.participation.entity.ParticipationStatus.WAITING;
 
@@ -50,7 +46,6 @@ public class BoardingService {
     private final ParticipationRepository tickets;
     private final ParticipationCardRepository cards;
     private final ParticipationWalletRepository wallets;
-    private final TicketPaymentOpening paymentOpening;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardingQuote quote(Long memberId, long projectId, int quantity) {
@@ -97,23 +92,10 @@ public class BoardingService {
         if (!waiting) {
             project.adjustBoardedQuantity(quantity);
             country.adjustBoarding(quantity, 1);
-            if (project.getCurrentQuantity() >= project.getGoalQuantity()) {
-                project.openPayment(now);
-                openPayments(project);
-            }
         }
         return new BoardingResponse(ticket.getId(), ticket.getType(), ticket.getStatus(),
                 boardingNumber, waitingNumber, projectId, project.getTitle(), project.getArtist().getArtistName(),
                 country.getCountryCode(), quantity, now, pricing.estimate().totalAmount(), nextTier);
-    }
-
-    private void openPayments(Project project) {
-        Map<String, ProjectCountry> byCountry = countries.findAllByProjectIdOrderByCountryCode(project.getId()).stream()
-                .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
-        for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), BOARDING)) {
-            ticket.openPayment();
-            paymentOpening.open(ticket, byCountry.get(ticket.getCountryCode()), project.getPaymentDeadline());
-        }
     }
 
     private ProjectCountry destination(long projectId, String countryCode) {

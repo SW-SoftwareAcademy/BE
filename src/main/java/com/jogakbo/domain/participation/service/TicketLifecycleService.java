@@ -52,7 +52,9 @@ public class TicketLifecycleService {
             throw new CustomException(ParticipationErrorCode.ALREADY_PAID);
         }
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        if (!CANCELLABLE.contains(ticket.getStatus())
+        if ((project.getStatus() == ProjectStatus.RECRUITING && !now.isBefore(project.getFundingEndAt()))
+                || (project.getStatus() == ProjectStatus.PAYMENT && !project.isAcceptingWaitlist(now))
+                || !CANCELLABLE.contains(ticket.getStatus())
                 || (project.getStatus() != ProjectStatus.RECRUITING && project.getStatus() != ProjectStatus.PAYMENT)
                 || payment.filter(record -> record.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED).isPresent()) {
             throw new CustomException(ParticipationErrorCode.CANCELLATION_UNAVAILABLE);

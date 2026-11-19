@@ -104,10 +104,14 @@ public class Participation extends BaseTimeEntity {
     }
 
     public LocalDateTime defaultPaymentDeadline() {
-        if (promotedAt != null && paymentMethodType == PaymentMethodType.USDC) {
-            return promotedAt.plusHours(24);
+        LocalDateTime assignedAt = promotedAt == null ? project.getPaymentOpenedAt() : promotedAt;
+        LocalDateTime overallDeadline = project.getPaymentDeadline();
+        if (assignedAt == null) {
+            return overallDeadline;
         }
-        return project.getPaymentDeadline();
+        LocalDateTime personalDeadline = assignedAt.plusHours(24);
+        return overallDeadline != null && overallDeadline.isBefore(personalDeadline)
+                ? overallDeadline : personalDeadline;
     }
 
     public void promote(int number, LocalDateTime now) {
@@ -120,6 +124,12 @@ public class Participation extends BaseTimeEntity {
     public void cancel(LocalDateTime now) {
         status = ParticipationStatus.CANCELLED;
         closureReason = ClosureReason.USER_CANCELLED;
+        closedAt = now;
+    }
+
+    public void close(ParticipationStatus state, ClosureReason reason, LocalDateTime now) {
+        status = state;
+        closureReason = reason;
         closedAt = now;
     }
 

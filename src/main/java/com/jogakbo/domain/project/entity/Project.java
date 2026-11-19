@@ -115,7 +115,17 @@ public class Project extends BaseTimeEntity {
         paymentCapacityQuantity = currentQuantity;
         status = ProjectStatus.PAYMENT;
         paymentOpenedAt = now;
-        paymentDeadline = now.plusHours(48);
+        if (paymentDeadline == null) {
+            paymentDeadline = now.plusHours(48);
+        }
+        if (!paymentDeadline.isAfter(now)) {
+            throw new IllegalStateException("전체 결제 기한은 모집 마감 이후여야 합니다.");
+        }
+    }
+
+    public void fail(String reason) {
+        status = ProjectStatus.FAILED;
+        failureReason = reason;
     }
 
     public boolean isAcceptingWaitlist(LocalDateTime now) {
