@@ -137,18 +137,20 @@ public class TicketQueryService {
     }
 
     private Map<String, Long> counts(Long memberId, TicketListRequest request) {
-        var grouped = new EnumMap<ParticipationStatus, Long>(ParticipationStatus.class);
-        tickets.findTicketStatusCounts(memberId, request.tabStatuses())
-                .forEach(entry -> grouped.put(entry.getStatus(), entry.getTotal()));
+        var grouped = new EnumMap<TicketDisplayState, Long>(TicketDisplayState.class);
+        for (var entry : tickets.findTicketStatusCounts(memberId, request.tabStatuses())) {
+            long departed = entry.getDeparted();
+            grouped.merge(TicketDisplayState.from(entry.getStatus(), true), departed, Long::sum);
+            grouped.merge(TicketDisplayState.from(entry.getStatus(), false), entry.getTotal() - departed, Long::sum);
+        }
+
+        long total = grouped.values().stream().mapToLong(Long::longValue).sum();
         Map<String, Long> counts = new LinkedHashMap<>();
-        counts.put("total", grouped.values().stream().mapToLong(Long::longValue).sum());
-        if (request.active()) {
-            Arrays.stream(ParticipationStatus.values()).filter(ParticipationStatus.ACTIVE::contains)
-                    .forEach(state -> counts.put(state.name(), grouped.getOrDefault(state, 0L)));
-        } else {
-            counts.put("RECEIVED", grouped.getOrDefault(ParticipationStatus.RECEIVED, 0L));
-            counts.put("CANCELLED_OR_FAILED", ParticipationStatus.CANCELLED_OR_FAILED.stream()
-                    .mapToLong(state -> grouped.getOrDefault(state, 0L)).sum());
+        counts.put("total", total);
+        var states = request.active() ? TicketDisplayState.ACTIVE : TicketDisplayState.PAST;
+        states.forEach(state -> counts.put(state.name(), grouped.getOrDefault(state, 0L)));
+        if (!request.active()) {
+            counts.put("CANCELLED_OR_FAILED", total - counts.get("RECEIVED"));
         }
         return counts;
     }

@@ -37,6 +37,11 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get("/api/v1/participations/{id}", unpaidTicket).header("Authorization", unpaidToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PRODUCTION"))
                 .andExpect(jsonPath("$.data.delivery").isEmpty());
+        mvc.perform(get("/api/v1/participations/me").header("Authorization", unpaidToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTURE_PENDING"))
+                .andExpect(jsonPath("$.data.counts.DEPARTURE_PENDING").value(1))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(0));
         mvc.perform(get("/api/v1/notifications").header("Authorization", unpaidToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
         mvc.perform(get("/api/v1/artists/me/studio-items").header("Authorization", owner))
@@ -46,6 +51,10 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get("/api/v1/participations/{id}", jpTicket).header("Authorization", bearer(japan)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("SHIPPED"))
                 .andExpect(jsonPath("$.data.delivery.trackingNumber").value("JP-TRACK"));
+        mvc.perform(get("/api/v1/participations/me").header("Authorization", bearer(japan)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTED"))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(1));
         mvc.perform(get("/api/v1/participations/{id}", usTicket).header("Authorization", bearer(usa)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PRODUCTION"));
         mvc.perform(ship(owner, id, "US", "second", version, "US-TRACK"))

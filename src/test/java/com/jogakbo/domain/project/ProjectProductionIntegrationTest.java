@@ -90,15 +90,24 @@ class ProjectProductionIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PRODUCTION"));
         mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", initialVersion)).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/participations/me").header("Authorization", paidFan))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTURE_PENDING"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTURE_PENDING"))
+                .andExpect(jsonPath("$.data.counts.DEPARTURE_PENDING").value(1))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(0));
         mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", version(id)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PRODUCTION_COMPLETE"));
         mvc.perform(get(PROJECTS + "/{id}", id).header("Authorization", paidFan))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PRODUCTION_COMPLETE"));
         mvc.perform(get("/api/v1/participations/me").param("status", "DEPARTED").header("Authorization", paidFan))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTED"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTED"))
+                .andExpect(jsonPath("$.data.counts.DEPARTURE_PENDING").value(0))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(1))
+                .andExpect(jsonPath("$.data.counts.total").value(1));
         mvc.perform(get("/api/v1/participations/me").param("status", "DEPARTURE_PENDING").header("Authorization", paidFan))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(1));
     }
 
     private com.jogakbo.domain.member.entity.Member savePaidFan(long projectId) {

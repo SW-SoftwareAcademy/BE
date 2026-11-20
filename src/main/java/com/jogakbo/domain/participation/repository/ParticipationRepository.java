@@ -53,9 +53,10 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             + " or (:departed = false and not " + SHIPMENT_MILESTONE + ")) order by p.id desc")
     Page<Participation> findTicketPage(Long memberId, Collection<ParticipationStatus> statuses, Boolean departed, Pageable pageable);
 
-    @Query("select " + TICKET_STATUS + " as status, count(p) as total from Participation p"
+    @Query("select " + TICKET_STATUS + " as status, count(p) as total, "
+            + "sum(case when " + SHIPMENT_MILESTONE + " then 1 else 0 end) as departed from Participation p"
             + " where p.memberId = :memberId and " + TICKET_STATUS + " in :statuses group by " + TICKET_STATUS)
-    List<StatusCount> findTicketStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
+    List<TicketStatusCount> findTicketStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
 
     @EntityGraph(attributePaths = "project")
     List<Participation> findByMemberIdAndStatus(Long memberId, ParticipationStatus status);
@@ -138,5 +139,9 @@ public interface ParticipationRepository extends Repository<Participation, Long>
     interface StatusCount {
         ParticipationStatus getStatus();
         long getTotal();
+    }
+
+    interface TicketStatusCount extends StatusCount {
+        long getDeparted();
     }
 }

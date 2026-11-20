@@ -488,7 +488,9 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         funding.advance(project, now);
         mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "PAYMENT_EXPIRED")
                         .header("Authorization", bearer(unpaid))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content[0].displayState").value("PAYMENT_EXPIRED"));
+                .andExpect(jsonPath("$.data.content[0].displayState").value("PAYMENT_EXPIRED"))
+                .andExpect(jsonPath("$.data.counts.PAYMENT_EXPIRED").value(1))
+                .andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1));
         var newDeadline = now.plusDays(2);
         mvc.perform(extend(owner(project), project, "EXTEND_PAYMENT", newDeadline))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PAYMENT"));
@@ -601,7 +603,9 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
                 .isEqualTo("PAYMENT_INCOMPLETE");
         mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "RECRUIT_FAILED")
                         .header("Authorization", bearer(paid))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content[0].displayState").value("RECRUIT_FAILED"));
+                .andExpect(jsonPath("$.data.content[0].displayState").value("RECRUIT_FAILED"))
+                .andExpect(jsonPath("$.data.counts.RECRUIT_FAILED").value(1))
+                .andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1));
         mvc.perform(updateStatus(owner(project), project, "CONFIRM_FAILURE", version(project))).andExpect(status().isOk());
         assertThat(participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getStatus())
                 .isEqualTo(ParticipationStatus.RECRUIT_FAILED);

@@ -27,7 +27,10 @@ public class TicketController {
     private final TicketLifecycleService lifecycle;
     private final TicketQueryService queries;
 
-    @Operation(summary = "내 뱃표 목록 조회", description = "본인 뱃표를 상태별로 필터링합니다. 화면의 상태 표시는 displayState를 사용합니다.")
+    @Operation(summary = "내 뱃표 목록 조회", description = """
+            본인 뱃표를 상태별로 필터링합니다. 화면의 상태 표시는 displayState를 사용합니다.
+            counts는 선택한 탭 전체를 화면 표시 상태별로 집계합니다.
+            """)
     @GetMapping("/me")
     public BaseResponse<TicketList> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
