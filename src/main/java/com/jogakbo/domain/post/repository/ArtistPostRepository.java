@@ -2,8 +2,10 @@ package com.jogakbo.domain.post.repository;
 
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.post.entity.ArtistPost;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -27,6 +29,10 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
 
     @Query("select p " + PUBLIC_POST + " and p.id = :id")
     Optional<ArtistPost> findPublicById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p " + PUBLIC_POST + " and p.id = :id")
+    Optional<ArtistPost> findLockedPublicById(Long id);
 
     @Query(value = "select p " + FOLLOWED_RECENT_POSTS + " order by p.createdAt desc, p.id desc",
             countQuery = "select count(p) " + FOLLOWED_RECENT_POSTS)

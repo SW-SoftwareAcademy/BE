@@ -13,6 +13,11 @@ import org.springframework.http.MediaType;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -136,6 +141,57 @@ class ArtistPostReadIntegrationTest extends ProjectLifecycleTestSupport {
             }
             jdbc.update("UPDATE projects SET status = 'TAKEN_DOWN' WHERE id = ?", project);
         }
+    }
+
+    @Test
+    void likeAndUnlikeAreIdempotentUnderConcurrentRequestsAndSeparateFromProjectLikes() throws Exception {
+        Member author = saveMember(MemberType.ARTIST);
+        long artistId = saveArtist(author);
+        long postId = posts.save(new ArtistPost(artistId, "좋아요 테스트", null, List.of())).getId();
+        Member fan = saveMember(MemberType.FAN);
+        String first = bearer(fan);
+        String second = bearer(saveMember(MemberType.FAN));
+        jdbc.update("INSERT INTO likes (member_id, target_type, target_id, created_at) VALUES (?, 'PROJECT', ?, ?)",
+                fan.getId(), postId, CREATED_AT);
+        mvc.perform(put(POSTS + "/{id}/like", postId)).andExpect(status().isUnauthorized());
+        mvc.perform(put(POSTS + "/{id}/like", postId).header("Authorization", bearer(author))).andExpect(status().isForbidden());
+        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.likeCount").value(0));
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            var calls = List.of(first, first, second).stream().map(token -> pool.submit(() -> {
+                start.await();
+                return mvc.perform(put(POSTS + "/{id}/like", postId).header("Authorization", token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.liked").value(true)).andReturn();
+            })).toList();
+            start.countDown();
+            for (var call : calls) call.get(15, TimeUnit.SECONDS);
+        }
+        mvc.perform(get(POSTS + "/{id}", postId).header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(true)).andExpect(jsonPath("$.data.likeCount").value(2));
+        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.liked").value(false)).andExpect(jsonPath("$.data.likeCount").value(1));
+        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.likeCount").value(1));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM likes WHERE member_id = ? AND target_type = 'PROJECT' AND target_id = ?",
+                Long.class, fan.getId(), postId)).isEqualTo(1);
+        mvc.perform(get("/api/v1/artists/{id}/posts", artistId).header("Authorization", second)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].liked").value(true)).andExpect(jsonPath("$.data.content[0].likeCount").value(1));
+        jdbc.update("UPDATE members SET status = 'WITHDRAWN' WHERE id = ?", author.getId());
+        mvc.perform(put(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("POST404_01"));
+    }
+
+    @Test
+    void documentsPublicReadsFeedAndLikeOperationsInSwagger() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/{artistId}/posts'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/feed'].get.responses['401']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].put.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.responses['404']").exists())
+                .andExpect(jsonPath("$.components.schemas.PostLikeResponse.properties.likeCount.example").value(12))
+                .andExpect(jsonPath("$.components.schemas.PostFeedOpenProject.properties.myParticipation").exists());
     }
 
     private long saveArtist(Member member) {

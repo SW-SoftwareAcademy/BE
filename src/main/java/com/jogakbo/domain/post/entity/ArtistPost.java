@@ -38,4 +38,12 @@ public class ArtistPost extends BaseTimeEntity {
         this.linkType = projectId == null ? null : "PROJECT";
         this.imageUrls = List.copyOf(images);
     }
+
+    public void incrementLikeCount() {
+        likeCount++;
+    }
+
+    public void decrementLikeCount() {
+        if (likeCount > 0) likeCount--;
+    }
 }
