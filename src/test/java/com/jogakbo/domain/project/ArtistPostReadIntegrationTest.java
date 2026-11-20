@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -169,10 +170,16 @@ class ArtistPostReadIntegrationTest extends ProjectLifecycleTestSupport {
         }
         mvc.perform(get(POSTS + "/{id}", postId).header("Authorization", first)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.liked").value(true)).andExpect(jsonPath("$.data.likeCount").value(2));
-        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.liked").value(false)).andExpect(jsonPath("$.data.likeCount").value(1));
-        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.likeCount").value(1));
+        var cancelTogether = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var cancellations = List.of(first, first).stream().map(token -> pool.submit(() -> {
+                cancelTogether.await(5, TimeUnit.SECONDS);
+                return mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.liked").value(false))
+                        .andExpect(jsonPath("$.data.likeCount").value(1)).andReturn();
+            })).toList();
+            for (var cancellation : cancellations) cancellation.get(15, TimeUnit.SECONDS);
+        }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM likes WHERE member_id = ? AND target_type = 'PROJECT' AND target_id = ?",
                 Long.class, fan.getId(), postId)).isEqualTo(1);
         mvc.perform(get("/api/v1/artists/{id}/posts", artistId).header("Authorization", second)).andExpect(status().isOk())
