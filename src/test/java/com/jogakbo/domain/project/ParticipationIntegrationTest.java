@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
+class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String QUOTE = PROJECTS + "/{id}/quote";
     private static final String BOARD = PROJECTS + "/{id}/participations";
     private static final String TICKETS = "/api/v1/participations";
@@ -383,7 +383,7 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(filters.get("tab").path("enum")).extracting(JsonNode::asText).containsExactly("ACTIVE", "PAST");
         assertThat(filters.get("tab").path("default").asText()).isEqualTo("ACTIVE");
         var validStatuses = new ArrayList<>(ParticipationStatus.ACTIVE.stream().map(Enum::name).toList());
-        validStatuses.addAll(List.of("RECEIVED", "CANCELLED_OR_FAILED"));
+        validStatuses.addAll(List.of("RECEIVED", "CANCELLED_OR_FAILED", "DEPARTED", "RECRUIT_FAILED", "PAYMENT_EXPIRED"));
         assertThat(filters.get("status").path("enum")).extracting(JsonNode::asText)
                 .containsExactlyInAnyOrderElementsOf(validStatuses);
 
@@ -445,6 +445,67 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         assertThat(jdbc.queryForObject("SELECT failure_reason FROM projects WHERE id = ?", String.class, project))
                 .isEqualTo("GOAL_NOT_REACHED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments WHERE participation_id = ?", Long.class, id)).isZero();
+    }
+
+    @Test
+    void reopensMissedRecruitmentWithSameBoardingAfterOwnerExtends() throws Exception {
+        long project = recruitingProject(2);
+        Member first = saveMember(MemberType.FAN);
+        String token = bearer(first);
+        long firstId = ticketId(mvc.perform(boardRequest(project, token, 1, card(first))).andExpect(status().isCreated()));
+        closeRecruitment(project);
+        mvc.perform(get(PROJECTS + "/{id}", project)).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CLOSED"));
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].participationId").value(firstId));
+        String owner = owner(project);
+        mvc.perform(extend(owner, project, "EXTEND_RECRUITMENT", LocalDateTime.now().minusDays(1))).andExpect(status().isBadRequest());
+        mvc.perform(extend(owner, project, "EXTEND_RECRUITMENT", LocalDateTime.now().plusDays(1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("RECRUITING"));
+        mvc.perform(get(TICKETS + "/me").header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("BOARDING"));
+        Member second = saveMember(MemberType.FAN);
+        mvc.perform(boardRequest(project, bearer(second), 1, card(second))).andExpect(status().isCreated());
+        closeRecruitment(project);
+        assertThat(paymentRecords.findByParticipationId(firstId)).isPresent();
+    }
+
+    @Test
+    void extendsOverallPaymentWithoutResettingPersonalLimitsOrPaidRecords() throws Exception {
+        long project = recruitingProject(2);
+        Member paid = saveMember(MemberType.FAN);
+        Member unpaid = saveMember(MemberType.FAN);
+        Member queued = saveMember(MemberType.FAN);
+        long paidId = ticketId(mvc.perform(boardRequest(project, bearer(paid), 1, card(paid))).andExpect(status().isCreated()));
+        long unpaidId = ticketId(mvc.perform(boardRequest(project, bearer(unpaid), 1, card(unpaid))).andExpect(status().isCreated()));
+        closeRecruitment(project);
+        long queuedId = ticketId(mvc.perform(boardRequest(project, bearer(queued), 1, card(queued))).andExpect(status().isCreated()));
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        var oldDeadline = now.minusMinutes(1);
+        var opened = now.minusHours(1);
+        jdbc.update("UPDATE projects SET payment_opened_at = ?, payment_deadline = ? WHERE id = ?", opened, oldDeadline, project);
+        jdbc.update("UPDATE payments SET status = 'PAID', paid_at = ? WHERE participation_id = ?", opened, paidId);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", oldDeadline, unpaidId);
+        funding.advance(project, now);
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "PAYMENT_EXPIRED")
+                        .header("Authorization", bearer(unpaid))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("PAYMENT_EXPIRED"))
+                .andExpect(jsonPath("$.data.counts.PAYMENT_EXPIRED").value(1))
+                .andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1));
+        var newDeadline = now.plusDays(2);
+        mvc.perform(extend(owner(project), project, "EXTEND_PAYMENT", newDeadline))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PAYMENT"));
+        var storedOpened = participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getProject().getPaymentOpenedAt();
+        assertThat(paymentRecords.findByParticipationId(paidId).orElseThrow().getPaidAt()).isEqualTo(storedOpened);
+        assertThat(paymentRecords.findByParticipationId(unpaidId).orElseThrow().getPaymentDeadline()).isEqualTo(storedOpened.plusHours(24));
+        assertThat(paymentRecords.findByParticipationId(queuedId)).isEmpty();
+        funding.advance(project, storedOpened.plusHours(24));
+        assertThat(paymentRecords.findByParticipationId(queuedId).orElseThrow().getPaymentDeadline()).isEqualTo(storedOpened.plusHours(48));
+    }
+
+    private MockHttpServletRequestBuilder extend(String owner, long project, String action, LocalDateTime deadline) throws Exception {
+        return patch("/api/v1/artists/me/projects/{id}/status", project).header("Authorization", owner)
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of(
+                        "action", action, "expectedVersion", version(project), "deadline", deadline.toString())));
     }
 
     @Test
@@ -540,6 +601,12 @@ class ParticipationIntegrationTest extends ProjectFeatureTestSupport {
         funding.advance(project, overall);
         assertThat(jdbc.queryForObject("SELECT failure_reason FROM projects WHERE id = ?", String.class, project))
                 .isEqualTo("PAYMENT_INCOMPLETE");
+        mvc.perform(get(TICKETS + "/me").param("tab", "PAST").param("status", "RECRUIT_FAILED")
+                        .header("Authorization", bearer(paid))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("RECRUIT_FAILED"))
+                .andExpect(jsonPath("$.data.counts.RECRUIT_FAILED").value(1))
+                .andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1));
+        mvc.perform(updateStatus(owner(project), project, "CONFIRM_FAILURE", version(project))).andExpect(status().isOk());
         assertThat(participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getStatus())
                 .isEqualTo(ParticipationStatus.RECRUIT_FAILED);
         assertThat(participations.findByIdAndMemberId(unpaidId, unpaid.getId()).orElseThrow().getStatus())

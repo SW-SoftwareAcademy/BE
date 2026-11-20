@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -40,6 +39,9 @@ class PaymentLifecycleService {
         Map<Long, ParticipationPayment> records = pending.isEmpty() ? Map.of()
                 : payments.findByParticipationIdIn(pending.stream().map(Participation::getId).toList()).stream()
                 .collect(Collectors.toMap(ParticipationPayment::getParticipationId, Function.identity()));
+        var paid = payments.findPaidTotal(project.getId());
+        boolean overallExpired = !now.isBefore(project.getPaymentDeadline());
+        boolean canExtend = overallExpired && paid.getPaidAmount() < project.getGoalAmount();
         for (Participation ticket : pending) {
             ParticipationPayment payment = records.get(ticket.getId());
             if (payment == null) {
@@ -47,35 +49,60 @@ class PaymentLifecycleService {
             }
             if (payment.getStatus() == ParticipationPayment.Status.PAID) {
                 ticket.acknowledgePayment();
-            } else if (!payment.hasBeenPaid() && (!now.isBefore(payment.getPaymentDeadline())
-                    || !now.isBefore(project.getPaymentDeadline()))) {
-                payment.expire(now);
-                ticket.close(ParticipationStatus.EXPIRED, Participation.ClosureReason.PAYMENT_EXPIRED, now);
-                project.adjustBoardedQuantity(-ticket.getQuantity());
-                byCountry.get(ticket.getCountryCode()).adjustBoarding(-ticket.getQuantity(), -1);
+            } else if (!payment.hasBeenPaid()) {
+                LocalDateTime personalLimit = ticket.maximumPersonalPaymentDeadline();
+                LocalDateTime expiry = canExtend && personalLimit != null ? personalLimit : payment.getPaymentDeadline();
+                if ((overallExpired && !canExtend) || !now.isBefore(expiry)) {
+                    expire(ticket, payment, byCountry.get(ticket.getCountryCode()), now);
+                }
             }
         }
 
-        var paid = payments.findPaidTotal(project.getId());
-        if (!now.isBefore(project.getPaymentDeadline())) {
-            if (paid.getPaidAmount() < project.getGoalAmount()) {
-                project.fail("PAYMENT_INCOMPLETE");
-                tickets.findByProjectIdAndStatusIn(project.getId(),
-                        Set.of(ParticipationStatus.PAYMENT_PENDING, ParticipationStatus.DEPARTURE_PENDING)).forEach(ticket ->
-                        ticket.close(ParticipationStatus.RECRUIT_FAILED, Participation.ClosureReason.RECRUIT_FAILED, now));
-            } else {
-                project.completePayment(now);
-            }
-            endWaiting(project, now);
+        if (canExtend) {
+            project.awaitFailureDecision("PAYMENT_INCOMPLETE", now);
             return;
         }
-        if (paid.getPaidQuantity() >= project.getPaymentCapacityQuantity()
-                && paid.getPaidAmount() >= project.getGoalAmount()) {
+        if (overallExpired || (paid.getPaidQuantity() >= project.getPaymentCapacityQuantity()
+                && paid.getPaidAmount() >= project.getGoalAmount())) {
             project.completePayment(now);
             endWaiting(project, now);
             return;
         }
         promote(project, destinations, now);
+    }
+
+    void resume(Project project, LocalDateTime now) {
+        for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
+            var payment = payments.findByParticipationId(ticket.getId()).orElseThrow();
+            if (!payment.hasBeenPaid() && ticket.maximumPersonalPaymentDeadline() != null
+                    && now.isBefore(ticket.maximumPersonalPaymentDeadline())) {
+                payment.extendDeadline(ticket.defaultPaymentDeadline(), now);
+            }
+        }
+        advance(project, now);
+    }
+
+    void closeAfterFailure(Project project, LocalDateTime now) {
+        var destinations = captureCapacities(project).stream()
+                .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
+        for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
+            var payment = payments.findByParticipationId(ticket.getId()).orElseThrow();
+            if (payment.hasBeenPaid()) {
+                ticket.close(ParticipationStatus.RECRUIT_FAILED, Participation.ClosureReason.RECRUIT_FAILED, now);
+            } else {
+                expire(ticket, payment, destinations.get(ticket.getCountryCode()), now);
+            }
+        }
+        tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.DEPARTURE_PENDING).forEach(ticket ->
+                ticket.close(ParticipationStatus.RECRUIT_FAILED, Participation.ClosureReason.RECRUIT_FAILED, now));
+        endWaiting(project, now);
+    }
+
+    private static void expire(Participation ticket, ParticipationPayment payment, ProjectCountry country, LocalDateTime now) {
+        payment.expire(now);
+        ticket.close(ParticipationStatus.EXPIRED, Participation.ClosureReason.PAYMENT_EXPIRED, now);
+        ticket.getProject().adjustBoardedQuantity(-ticket.getQuantity());
+        country.adjustBoarding(-ticket.getQuantity(), -1);
     }
 
     List<ProjectCountry> captureCapacities(Project project) {

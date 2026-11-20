@@ -19,6 +19,8 @@ import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
+import com.jogakbo.domain.survey.entity.Survey;
+import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,7 @@ public class ProjectRegistrationService {
     private final MemberAccess access;
     private final ArtistRepository artists;
     private final ProjectRepository projects;
+    private final SurveyRepository surveys;
     private final ProjectCountryRepository countries;
     private final ProjectShippingPolicies policies;
     private final ProfileFileService files;
@@ -64,17 +67,28 @@ public class ProjectRegistrationService {
                 return ProjectRegistered.from(saved.get());
             }
         }
-        if (input.sourceSurveyId() != null || input.sourceProposalId() != null || input.sourceAnalysisId() != null) {
+        if (input.sourceProposalId() != null || input.sourceAnalysisId() != null) {
             throw new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE);
         }
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         if (!input.fundingEndDate().isAfter(now.toLocalDate()) || input.fundingEndDate().getYear() > 9999) {
             throw new InvalidInputException("fundingEndDate: 모집 마감일은 미래 날짜여야 합니다.");
         }
+        var fundingEnd = input.fundingEndDate().atTime(23, 59, 59);
+        var paymentDeadline = input.paymentDeadline() == null ? null : input.paymentDeadline().truncatedTo(ChronoUnit.SECONDS);
+        if (paymentDeadline != null && (!paymentDeadline.isAfter(fundingEnd) || paymentDeadline.getYear() > 9999)) {
+            throw new InvalidInputException("paymentDeadline: 전체 결제 마감은 모집 마감 이후여야 합니다.");
+        }
+        if (paymentDeadline == null && fundingEnd.plusHours(48).getYear() > 9999) {
+            throw new InvalidInputException("fundingEndDate: 기본 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");
+        }
         if (Math.ceilDiv(input.goalAmount(), input.unitPrice()) > Integer.MAX_VALUE
                 || input.goalAmount() > Long.MAX_VALUE / 100) {
             throw new InvalidInputException("goalAmount: 계산 가능한 목표 금액을 초과합니다.");
         }
+        Survey source = input.sourceSurveyId() == null ? null : surveys.findByIdAndArtistId(input.sourceSurveyId(), artist.getId())
+                .filter(survey -> survey.getStatus() == Survey.Status.OPEN && survey.isClosed(now))
+                .orElseThrow(() -> new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE));
         var policy = policies.current();
         var destinations = new LinkedHashSet<>(input.shipCountryCodes());
         if (destinations.size() != input.shipCountryCodes().size() || !policy.shipping().keySet().containsAll(destinations)) {
@@ -88,12 +102,13 @@ public class ProjectRegistrationService {
         var goods = input.goodsInfo();
         var project = projects.save(Project.recruit(artist,
                 new Project.Offer(input.unitPrice(), input.goalAmount(), input.maxQuantityPerPerson()),
-                new Project.Schedule(now, input.fundingEndDate().atTime(23, 59, 59)),
+                new Project.Schedule(now, fundingEnd, paymentDeadline),
                 new Project.Goods(input.title().strip(), input.goodsType().name(), imageUrls, goods.size().strip(),
                         goods.material().strip(), goods.composition().strip(), input.kStory().strip(), introductions(input)),
                 policy.version(), key, hash));
         countries.saveAll(destinations.stream()
                 .map(code -> ProjectCountry.forProject(project.getId(), code, policy.shipping().get(code))).toList());
+        if (source != null) source.openAsProject(project);
         notifyFollowers(project);
         return ProjectRegistered.from(project);
     }

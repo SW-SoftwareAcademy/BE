@@ -1,7 +1,7 @@
 package com.jogakbo.domain.project.dto.response;
 
 import com.jogakbo.domain.project.entity.Project;
-import com.jogakbo.domain.project.entity.ProjectStatus;
+import com.jogakbo.domain.project.entity.ProjectDisplayState;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDate;
@@ -11,7 +11,7 @@ import java.util.List;
 public record ProjectDetailResponse(
         Long projectId,
         String title,
-        ProjectStatus status,
+        ProjectDisplayState status,
         ArtistSummary artist,
         List<String> imageUrls,
         Integer unitPrice,
@@ -32,7 +32,7 @@ public record ProjectDetailResponse(
         Failure failure
 ) {
     public static ProjectDetailResponse takenDown(Project project) {
-        return new ProjectDetailResponse(project.getId(), project.getTitle(), project.getStatus(), null, null,
+        return new ProjectDetailResponse(project.getId(), project.getTitle(), ProjectDisplayState.TAKEN_DOWN, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 

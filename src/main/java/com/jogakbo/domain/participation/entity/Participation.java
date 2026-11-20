@@ -116,14 +116,30 @@ public class Participation extends BaseTimeEntity {
     }
 
     public LocalDateTime defaultPaymentDeadline() {
-        LocalDateTime assignedAt = promotedAt == null ? project.getPaymentOpenedAt() : promotedAt;
+        LocalDateTime personalDeadline = maximumPersonalPaymentDeadline();
         LocalDateTime overallDeadline = project.getPaymentDeadline();
-        if (assignedAt == null) {
+        if (personalDeadline == null) {
             return overallDeadline;
         }
-        LocalDateTime personalDeadline = assignedAt.plusHours(24);
         return overallDeadline != null && overallDeadline.isBefore(personalDeadline)
                 ? overallDeadline : personalDeadline;
+    }
+
+    public LocalDateTime maximumPersonalPaymentDeadline() {
+        LocalDateTime assignedAt = promotedAt == null ? project.getPaymentOpenedAt() : promotedAt;
+        return assignedAt == null ? null : assignedAt.plusHours(24);
+    }
+
+    public ParticipationStatus displaySourceStatus() {
+        if (project.getFailureDecisionPendingAt() != null) {
+            return switch (status) {
+                case BOARDING, DEPARTURE_PENDING -> ParticipationStatus.RECRUIT_FAILED;
+                case PAYMENT_PENDING -> ParticipationStatus.EXPIRED;
+                case WAITING -> ParticipationStatus.WAITING_ENDED;
+                default -> status;
+            };
+        }
+        return status;
     }
 
     public void promote(int number, LocalDateTime now) {

@@ -28,7 +28,8 @@ public class ProjectRegistrationController {
             승인된 작가가 공동제작을 모집 중 상태로 등록합니다.
             본인이 올린 PROJECT_IMAGE 파일 ID와 배송비 정책이 설정된 국가를 입력합니다.
             목표 금액은 모든 국가의 상품대금 합계이며 배송비와 세금은 제외합니다.
-            모집 마감은 선택한 날짜의 23:59:59로 저장합니다. 결제가 열릴 때 전체 결제 기한의 기본값은 48시간입니다.
+            모집 마감은 날짜의 23:59:59입니다. paymentDeadline을 생략하면 모집 마감 후 48시간까지 결제할 수 있습니다.
+            본인의 마감된 수요조사는 sourceSurveyId로 연결할 수 있습니다.
             같은 Idempotency-Key와 본문을 다시 보내면 처음 등록한 결과를 반환합니다.
             """,
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -44,6 +45,7 @@ public class ProjectRegistrationController {
                                               "goalAmount": 360000,
                                               "maxQuantityPerPerson": 5,
                                               "fundingEndDate": "2026-12-31",
+                                              "paymentDeadline": "2027-01-02T20:00:00",
                                               "shipCountryCodes": ["JP"],
                                               "goodsInfo": {"size": "5 × 7cm", "material": "아크릴", "composition": "키링 1개"},
                                               "kStory": "달토끼 설화에서 온 키링이에요."

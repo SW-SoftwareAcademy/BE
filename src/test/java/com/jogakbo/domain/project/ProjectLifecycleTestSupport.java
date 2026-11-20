@@ -3,6 +3,12 @@ package com.jogakbo.domain.project;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.member.entity.Member;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.Map;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 abstract class ProjectLifecycleTestSupport extends ProjectFeatureTestSupport {
     @Autowired ObjectMapper json;
@@ -12,6 +18,16 @@ abstract class ProjectLifecycleTestSupport extends ProjectFeatureTestSupport {
                 SELECT a.member_id FROM artists a JOIN projects p ON p.artist_id = a.id WHERE p.id = ?
                 """, Long.class, projectId);
         return bearer(members.findById(ownerId).orElseThrow());
+    }
+
+    long version(long projectId) {
+        return jdbc.queryForObject("SELECT version FROM projects WHERE id = ?", Long.class, projectId);
+    }
+
+    MockHttpServletRequestBuilder updateStatus(String token, long id, String action, long version) throws Exception {
+        return patch("/api/v1/artists/me/projects/{id}/status", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("action", action, "expectedVersion", version)));
     }
 
     void destination(long projectId, String countryCode, int quantity) {

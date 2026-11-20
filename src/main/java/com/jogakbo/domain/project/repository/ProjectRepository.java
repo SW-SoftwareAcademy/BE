@@ -27,6 +27,60 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     Optional<Project> findById(Long id);
 
     @EntityGraph(attributePaths = "artist")
+    List<Project> findAllByIdIn(Collection<Long> ids);
+
+    String PUBLIC_FEED = """
+            select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering
+            from projects p
+            where :includeProjects = true and p.status in ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')
+                and (:countryCode is null or exists (select 1 from project_countries c
+                    where c.project_id = p.id and c.country_code = :countryCode))
+            union all
+            select s.id as id, 'SURVEY' as kind, s.deadline as ordering
+            from surveys s where s.status = 'OPEN' and s.deadline > :now
+            """;
+
+    @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by ordering asc, id desc, kind",
+            countQuery = "select count(*) from (" + PUBLIC_FEED + ") feed", nativeQuery = true)
+    Page<FeedRow> findPublicFeed(boolean includeProjects, String countryCode, LocalDateTime now, Pageable pageable);
+
+    String STUDIO_SURVEYS = """
+            from surveys s join artists a on s.artist_id = a.id
+            where ((:closedSurveys = false and s.status = 'OPEN' and s.deadline > :now)
+                    or (:closedSurveys = true and (s.status <> 'OPEN' or s.deadline <= :now)))
+                and (:artistId is null or s.artist_id = :artistId)
+                and (:goodsType is null or s.goods_type = :goodsType)
+                and (:term = '' or locate(:term, lower(s.title)) > 0
+                    or (:artistId is null and locate(:term, lower(a.artist_name)) > 0))
+            """;
+    String STUDIO_FEED = """
+            select p.id as id, 'PROJECT' as kind, p.created_at as ordering
+            from projects p join artists a on p.artist_id = a.id
+            where :includeProjects = true and p.status in ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED', 'TAKEN_DOWN')
+                and (:artistId is null or p.artist_id = :artistId)
+                and (:goodsType is null or p.goods_type = :goodsType)
+                and (:term = '' or locate(:term, lower(p.title)) > 0
+                    or (:artistId is null and locate(:term, lower(a.artist_name)) > 0))
+            union all
+            select s.id as id, 'SURVEY' as kind, s.created_at as ordering
+            """ + STUDIO_SURVEYS;
+
+    @Query(value = "select id, kind from (" + STUDIO_FEED + ") feed order by ordering desc, id desc, kind",
+            countQuery = "select count(*) from (" + STUDIO_FEED + ") feed", nativeQuery = true)
+    Page<FeedRow> findStudioFeed(boolean includeProjects, boolean closedSurveys, Long artistId, String goodsType, String term,
+                                 LocalDateTime now, Pageable pageable);
+
+    @Query(value = "select count(*) " + STUDIO_SURVEYS, nativeQuery = true)
+    long countStudioSurveys(boolean closedSurveys, Long artistId, String goodsType, String term, LocalDateTime now);
+
+    interface FeedRow {
+        Long getId();
+        String getKind();
+
+        default boolean isSurvey() { return "SURVEY".equals(getKind()); }
+    }
+
+    @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndArtistId(Long id, Long artistId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -36,12 +90,17 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     @EntityGraph(attributePaths = "artist")
     @Query("""
             select p from Project p
-            where p.status in :statuses
+            where ((:filter = 'CLOSED' and (p.status in (PRODUCTION, SHIPPED, FAILED)
+                        or (p.status = PAYMENT and p.paymentCompletedAt is not null)))
+                    or (:filter = 'RECRUITING' and p.status = RECRUITING)
+                    or (:filter = 'PAYMENT' and p.status = PAYMENT and p.paymentCompletedAt is null)
+                    or (:filter = 'PRODUCTION' and p.status = PRODUCTION)
+                    or (:filter = 'SHIPPED' and p.status = SHIPPED))
                 and (:countryCode is null or exists (
                     select 1 from ProjectCountry c where c.projectId = p.id and c.countryCode = :countryCode))
             order by p.fundingEndAt asc, p.id desc
             """)
-    Page<Project> findPublicProjects(Collection<ProjectStatus> statuses, String countryCode, Pageable pageable);
+    Page<Project> findPublicProjects(String filter, String countryCode, Pageable pageable);
 
     @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);

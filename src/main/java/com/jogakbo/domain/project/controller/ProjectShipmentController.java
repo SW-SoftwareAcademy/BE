@@ -23,7 +23,7 @@ public class ProjectShipmentController {
     private final ProjectShipmentService shipments;
 
     @Operation(summary = "나라별 발송 완료 처리", description = """
-            본인 공동제작이 제작 중이고 샘플 등록이 완료됐을 때 해당 국가의 결제된 뱃표를 발송 완료 처리합니다.
+            본인 공동제작을 제작 완료 처리한 뒤 해당 국가의 결제된 뱃표를 발송 완료 처리합니다.
             운송장 정보가 팬의 뱃표에 표시되고 해당 탑승자에게 알림을 보냅니다.
             결제된 발송 대상이 있는 모든 국가를 처리하면 공동제작도 발송 완료로 바뀝니다.
             같은 Idempotency-Key로 같은 발송 정보를 다시 보내면 처음 처리한 결과를 반환합니다.

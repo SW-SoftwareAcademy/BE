@@ -5,6 +5,7 @@ import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
+import com.jogakbo.domain.participation.dto.response.TicketDisplayState;
 import com.jogakbo.domain.participation.dto.response.TicketDetails.Step;
 import com.jogakbo.domain.participation.dto.response.TicketList;
 import com.jogakbo.domain.participation.dto.response.TicketPaymentDetails;
@@ -54,7 +55,7 @@ public class TicketQueryService {
 
     public TicketList list(Long memberId, TicketListRequest request) {
         members.findFan(memberId);
-        var page = tickets.findByMemberIdAndStatusInOrderByIdDesc(memberId, request.statuses(), request.page());
+        var page = tickets.findTicketPage(memberId, request.statuses(), request.departed(), request.page());
         List<Participation> pending = request.active() ? tickets.findByMemberIdAndStatus(memberId, PAYMENT_PENDING)
                 : List.of();
         Map<Long, ParticipationPayment> paymentRecords = paymentRecords(page.getContent(), pending);
@@ -74,16 +75,26 @@ public class TicketQueryService {
         long participantCount = destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var summary = new TicketDetails.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
                 project.getArtist().getId(), project.getArtist().getArtistName());
-        var progress = ticket.getStatus() == PAYMENT_PENDING
+        var effectiveStatus = ticket.displaySourceStatus();
+        var progress = effectiveStatus == PAYMENT_PENDING
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
         var paid = payment != null && payment.getPaidAt() != null
                 ? new TicketDetails.Payment(payment.getId(), payment.getPaymentMethodType(), payment.getPaidAt()) : null;
         var closure = ticket.getClosureReason() == null ? null
                 : new TicketDetails.Closure(ticket.getClosureReason(), ticket.getClosedAt(), refund(payment));
-        return new TicketDetails(id, ticket.getType(), ticket.getStatus(), ticket.visibleBoardingNumber(),
+        if (effectiveStatus != ticket.getStatus()) {
+            var reason = switch (effectiveStatus) {
+                case EXPIRED -> Participation.ClosureReason.PAYMENT_EXPIRED;
+                case WAITING_ENDED -> Participation.ClosureReason.WAITING_ENDED;
+                default -> Participation.ClosureReason.RECRUIT_FAILED;
+            };
+            closure = new TicketDetails.Closure(reason, project.getFailureDecisionPendingAt(), refund(payment));
+        }
+        return new TicketDetails(id, ticket.getType(), effectiveStatus, ticket.visibleBoardingNumber(),
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
                 timeline(ticket, payment, country), progress, destination(ticket), amounts(ticket, payment), paid,
-                delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount));
+                delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount),
+                TicketDisplayState.from(ticket, payment));
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
@@ -126,18 +137,20 @@ public class TicketQueryService {
     }
 
     private Map<String, Long> counts(Long memberId, TicketListRequest request) {
-        var grouped = new EnumMap<ParticipationStatus, Long>(ParticipationStatus.class);
-        tickets.findStatusCounts(memberId, request.tabStatuses())
-                .forEach(entry -> grouped.put(entry.getStatus(), entry.getTotal()));
+        var grouped = new EnumMap<TicketDisplayState, Long>(TicketDisplayState.class);
+        for (var entry : tickets.findTicketStatusCounts(memberId, request.tabStatuses())) {
+            long departed = entry.getDeparted();
+            grouped.merge(TicketDisplayState.from(entry.getStatus(), true), departed, Long::sum);
+            grouped.merge(TicketDisplayState.from(entry.getStatus(), false), entry.getTotal() - departed, Long::sum);
+        }
+
+        long total = grouped.values().stream().mapToLong(Long::longValue).sum();
         Map<String, Long> counts = new LinkedHashMap<>();
-        counts.put("total", grouped.values().stream().mapToLong(Long::longValue).sum());
-        if (request.active()) {
-            Arrays.stream(ParticipationStatus.values()).filter(ParticipationStatus.ACTIVE::contains)
-                    .forEach(state -> counts.put(state.name(), grouped.getOrDefault(state, 0L)));
-        } else {
-            counts.put("RECEIVED", grouped.getOrDefault(ParticipationStatus.RECEIVED, 0L));
-            counts.put("CANCELLED_OR_FAILED", ParticipationStatus.CANCELLED_OR_FAILED.stream()
-                    .mapToLong(state -> grouped.getOrDefault(state, 0L)).sum());
+        counts.put("total", total);
+        var states = request.active() ? TicketDisplayState.ACTIVE : TicketDisplayState.PAST;
+        states.forEach(state -> counts.put(state.name(), grouped.getOrDefault(state, 0L)));
+        if (!request.active()) {
+            counts.put("CANCELLED_OR_FAILED", total - counts.get("RECEIVED"));
         }
         return counts;
     }
@@ -149,16 +162,17 @@ public class TicketQueryService {
     }
 
     private static TicketList.PendingPayment pendingPayment(List<Participation> pending, Map<Long, ParticipationPayment> records) {
-        var candidates = pending.stream().map(ticket -> new PaymentDeadline(ticket.getId(),
+        var now = LocalDateTime.now();
+        var candidates = pending.stream().filter(ticket -> ticket.getProject().isAcceptingWaitlist(now)).map(ticket -> new PaymentDeadline(ticket.getId(),
                         deadline(ticket, records.get(ticket.getId()))))
-                .filter(candidate -> candidate.at() != null).toList();
+                .filter(candidate -> candidate.at() != null && candidate.at().isAfter(now)).toList();
         return candidates.stream().min(Comparator.comparing(PaymentDeadline::at).thenComparing(PaymentDeadline::id))
                 .map(first -> new TicketList.PendingPayment(candidates.size(), first.at(), first.id())).orElse(null);
     }
 
     private TicketList.Item listItem(Participation ticket, ParticipationPayment payment, Map<Long, Progress> progressByProject) {
         Project project = ticket.getProject();
-        ParticipationStatus status = ticket.getStatus();
+        ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
                 project.getArtist().getArtistName());
@@ -171,7 +185,9 @@ public class TicketQueryService {
                 boarding ? project.getCurrentQuantity() : null, boarding ? project.getGoalQuantity() : null,
                 boarding ? project.getFundingEndAt() : null, progress == null ? null : progress.paid(),
                 progress == null ? null : progress.total(), null,
-                ticket.getReceivedAt() == null ? ticket.getClosedAt() : ticket.getReceivedAt(), refund(payment));
+                status != ticket.getStatus() ? project.getFailureDecisionPendingAt()
+                        : ticket.getReceivedAt() == null ? ticket.getClosedAt() : ticket.getReceivedAt(),
+                refund(payment), TicketDisplayState.from(ticket, payment));
     }
 
     private Map<Long, Progress> progressByProject(List<Participation> page) {
@@ -233,11 +249,11 @@ public class TicketQueryService {
     private static List<TicketDetails.TimelineStep> timeline(
             Participation ticket, ParticipationPayment payment, ProjectCountry country) {
         Project project = ticket.getProject();
-        Step current = switch (ticket.getStatus()) {
+        Step current = switch (ticket.displaySourceStatus()) {
             case BOARDING -> Step.BOARDED;
             case PAYMENT_PENDING -> Step.PAYMENT;
-            case DEPARTURE_PENDING -> Step.DEPARTED;
-            case PRODUCTION -> Step.PRODUCTION;
+            case DEPARTURE_PENDING -> Step.PAYMENT;
+            case PRODUCTION -> TicketDisplayState.from(ticket, payment) == TicketDisplayState.DEPARTED ? Step.DEPARTED : Step.PRODUCTION;
             case SHIPPED -> Step.SHIPPED;
             default -> null;
         };
@@ -248,7 +264,10 @@ public class TicketQueryService {
             dates.put(Step.PAYMENT, payment == null ? null : payment.getPaidAt());
             if (ticket.getStatus() == ParticipationStatus.PRODUCTION || ticket.getStatus() == ParticipationStatus.SHIPPED
                     || ticket.getStatus() == ParticipationStatus.RECEIVED) {
-                dates.put(Step.DEPARTED, project.getDepartedAt());
+                if (TicketDisplayState.from(ticket, payment) == TicketDisplayState.DEPARTED
+                        || ticket.getStatus() == ParticipationStatus.RECEIVED) {
+                    dates.put(Step.DEPARTED, project.getDepartedAt());
+                }
                 dates.put(Step.PRODUCTION, project.getProductionStartedAt());
                 dates.put(Step.SHIPPED, country == null ? null : country.getShippedAt());
             }
@@ -260,10 +279,9 @@ public class TicketQueryService {
     }
 
     private static LocalDateTime deadline(Participation ticket, ParticipationPayment payment) {
-        if (payment != null) {
-            return payment.getPaymentDeadline();
-        }
-        return ticket.defaultPaymentDeadline();
+        if (payment == null) return ticket.defaultPaymentDeadline();
+        LocalDateTime overall = ticket.getProject().getPaymentDeadline();
+        return overall != null && overall.isBefore(payment.getPaymentDeadline()) ? overall : payment.getPaymentDeadline();
     }
 
     private static Integer refund(ParticipationPayment payment) {

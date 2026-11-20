@@ -56,8 +56,64 @@ class ProjectProductionIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.notifiedCount").value(1));
         mvc.perform(postJson(owner, sample)).andExpect(status().isConflict());
         mvc.perform(get("/api/v1/artists/me/projects/{id}", id).header("Authorization", owner))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.production.canShip").value(true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.production.canShip").value(false))
                 .andExpect(jsonPath("$.data.production.sampleCompletedAt").isNotEmpty());
+        mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", version(id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayState").value("PRODUCTION_COMPLETE"))
+                .andExpect(jsonPath("$.data.production.canShip").value(true));
+    }
+
+    @Test
+    void exposesMilestonesOnlyToPaidFansAndControlsProductionWithOwnerActions() throws Exception {
+        long id = saveProject("PAYMENT", 0);
+        String owner = owner(id);
+        String paidFan = bearer(savePaidFan(id));
+        String unpaidFan = bearer(saveMember(MemberType.FAN));
+        destination(id, "JP", 1);
+        jdbc.update("UPDATE projects SET payment_completed_at = ?, payment_deadline = ? WHERE id = ?",
+                CREATED_AT, CREATED_AT.plusHours(48), id);
+
+        mvc.perform(get(PROJECTS + "/{id}", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"));
+        mvc.perform(get(PROJECTS + "/{id}", id).header("Authorization", unpaidFan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"));
+        mvc.perform(get(PROJECTS + "/{id}", id).header("Authorization", paidFan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAYMENT_COMPLETE"));
+        mvc.perform(get(PROJECTS).param("status", "CLOSED").header("Authorization", paidFan))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].status").value("PAYMENT_COMPLETE"));
+
+        long initialVersion = version(id);
+        mvc.perform(updateStatus(unpaidFan, id, "START_PRODUCTION", initialVersion)).andExpect(status().isForbidden());
+        mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", initialVersion)).andExpect(status().isConflict());
+        mvc.perform(updateStatus(owner, id, "START_PRODUCTION", initialVersion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PRODUCTION"));
+        mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", initialVersion)).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/participations/me").header("Authorization", paidFan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTURE_PENDING"))
+                .andExpect(jsonPath("$.data.counts.DEPARTURE_PENDING").value(1))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(0));
+        mvc.perform(updateStatus(owner, id, "COMPLETE_PRODUCTION", version(id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PRODUCTION_COMPLETE"));
+        mvc.perform(get(PROJECTS + "/{id}", id).header("Authorization", paidFan))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PRODUCTION_COMPLETE"));
+        mvc.perform(get("/api/v1/participations/me").param("status", "DEPARTED").header("Authorization", paidFan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayState").value("DEPARTED"))
+                .andExpect(jsonPath("$.data.counts.DEPARTURE_PENDING").value(0))
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(1))
+                .andExpect(jsonPath("$.data.counts.total").value(1));
+        mvc.perform(get("/api/v1/participations/me").param("status", "DEPARTURE_PENDING").header("Authorization", paidFan))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.counts.DEPARTED").value(1));
+    }
+
+    private com.jogakbo.domain.member.entity.Member savePaidFan(long projectId) {
+        var fan = saveMember(MemberType.FAN);
+        paidTicket(projectId, fan, "JP", 1, "DEPARTURE_PENDING");
+        return fan;
     }
 
     private long upload(String owner) throws Exception {

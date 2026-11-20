@@ -61,8 +61,7 @@ public class ProjectShipmentService {
             }
             return result(country);
         }
-        if (project.getStatus() != ProjectStatus.PRODUCTION || project.getSampleCompletedAt() == null
-                || project.getVersion() != input.expectedVersion()) throw conflict();
+        if (!project.canShip() || project.getVersion() != input.expectedVersion()) throw conflict();
 
         var paid = tickets.findPaidShipmentTickets(projectId);
         var targets = paid.stream().filter(ticket -> countryCode.equals(ticket.getCountryCode())

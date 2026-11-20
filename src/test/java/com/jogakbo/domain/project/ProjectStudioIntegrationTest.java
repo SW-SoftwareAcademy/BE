@@ -87,6 +87,53 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void hidesExpiredSurveysFromBothFeedsAndOpensAnOwnedSurveyAsAProject() throws Exception {
+        String admin = admin();
+        String owner = bearer(approvedFan());
+        String other = bearer(approvedFan());
+        long image = upload(owner);
+        var surveyBody = Map.of("title", "달토끼 수요조사", "goodsType", "KEYRING", "imageFileIds", List.of(image),
+                "priceTiers", List.of(Map.of("minQuantity", 30, "unitPrice", 11000)),
+                "deadline", LocalDate.now().plusDays(1).toString(), "goalAmount", 330000);
+        String surveyPath = "/api/v1/surveys";
+        var create = post(surveyPath).header("Authorization", owner).header("Idempotency-Key", "moon-survey")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(surveyBody));
+        mvc.perform(post(surveyPath).header("Authorization", other).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(surveyBody))).andExpect(status().isNotFound());
+        var response = mvc.perform(create).andExpect(status().isCreated()).andReturn();
+        long survey = json.readTree(response.getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        mvc.perform(create).andExpect(status().isCreated()).andExpect(jsonPath("$.data.surveyId").value(survey));
+        mvc.perform(get(PROJECTS).param("status", "SURVEY").param("size", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].surveyId").value(survey))
+                .andExpect(jsonPath("$.data.content[0].status").value("SURVEY"))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1));
+        mvc.perform(get("/api/v1/artists/me/studio-items").param("displayState", "ALL").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(survey))
+                .andExpect(jsonPath("$.data.content[0].type").value("SURVEY"));
+
+        setShipping(admin, 2300);
+        var project = projectBody(image);
+        project.put("sourceSurveyId", survey);
+        mvc.perform(request(owner, project)).andExpect(status().isConflict());
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusDays(1), survey);
+        mvc.perform(get(PROJECTS).param("status", "SURVEY")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get("/api/v1/artists/me/studio-items").param("displayState", "SURVEY").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get(surveyPath + "/{id}", survey)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.closed").value(true)).andExpect(jsonPath("$.data.status").value("OPEN"));
+
+        var paymentDeadline = LocalDate.now().plusDays(34).atTime(20, 30);
+        project.put("paymentDeadline", paymentDeadline.toString());
+        long projectId = projectId(mvc.perform(request(owner, project)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.paymentDeadline").value(paymentDeadline + ":00"))
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(get(surveyPath + "/{id}", survey)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("OPENED_AS_PROJECT"))
+                .andExpect(jsonPath("$.data.result.projectId").value(projectId));
+    }
+
+    @Test
     void exposesOwnedProjectAndFilteredParticipantsToTheArtistAndOperationalSummaryToTheAdmin() throws Exception {
         String admin = admin();
         String owner = bearer(approvedFan());

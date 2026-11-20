@@ -28,6 +28,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -92,6 +93,8 @@ public class Project extends BaseTimeEntity {
     private LocalDateTime paymentDeadline;
     private LocalDateTime departedAt;
     private LocalDateTime productionStartedAt;
+    private LocalDateTime productionCompletedAt;
+    private LocalDateTime failureDecisionPendingAt;
     private LocalDateTime sampleCompletedAt;
     private LocalDate expectedShippingDate;
 
@@ -137,6 +140,7 @@ public class Project extends BaseTimeEntity {
         project.imageUrls = List.copyOf(goods.images());
         project.fundingStartAt = schedule.start();
         project.fundingEndAt = schedule.end();
+        project.paymentDeadline = schedule.paymentDeadline();
         project.goodsSize = goods.size();
         project.goodsMaterial = goods.material();
         project.goodsComposition = goods.composition();
@@ -178,7 +182,6 @@ public class Project extends BaseTimeEntity {
 
     public void startProduction(LocalDateTime now) {
         status = ProjectStatus.PRODUCTION;
-        if (departedAt == null) departedAt = now;
         productionStartedAt = now;
     }
 
@@ -186,13 +189,46 @@ public class Project extends BaseTimeEntity {
         sampleCompletedAt = now;
     }
 
+    public void completeProduction(LocalDateTime now) {
+        productionCompletedAt = now;
+        departedAt = now;
+    }
+
+    public boolean canShip() {
+        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null;
+    }
+
     public void completeShipping() {
         status = ProjectStatus.SHIPPED;
     }
 
-    public void fail(String reason) {
+    public void awaitFailureDecision(String reason, LocalDateTime now) {
         status = ProjectStatus.FAILED;
         failureReason = reason;
+        failureDecisionPendingAt = now;
+    }
+
+    public void confirmFailure() {
+        failureDecisionPendingAt = null;
+    }
+
+    public void extendRecruitment(LocalDateTime deadline) {
+        if (paymentDeadline != null) {
+            paymentDeadline = deadline.plus(Duration.between(fundingEndAt, paymentDeadline));
+        }
+        fundingEndAt = deadline;
+        reopen(ProjectStatus.RECRUITING);
+    }
+
+    public void extendPayment(LocalDateTime deadline) {
+        paymentDeadline = deadline;
+        reopen(ProjectStatus.PAYMENT);
+    }
+
+    private void reopen(ProjectStatus reopenedStatus) {
+        status = reopenedStatus;
+        failureReason = null;
+        failureDecisionPendingAt = null;
     }
 
     public boolean isAcceptingWaitlist(LocalDateTime now) {
@@ -261,7 +297,7 @@ public class Project extends BaseTimeEntity {
 
     public record PriceTier(int fromQuantity, int unitPrice) {}
     public record Offer(int unitPrice, long goalAmount, Integer maxQuantityPerPerson) {}
-    public record Schedule(LocalDateTime start, LocalDateTime end) {}
+    public record Schedule(LocalDateTime start, LocalDateTime end, LocalDateTime paymentDeadline) {}
     public record Goods(String title, String type, List<String> images, String size, String material,
                         String composition, String story, Map<String, String> introductions) {}
 }

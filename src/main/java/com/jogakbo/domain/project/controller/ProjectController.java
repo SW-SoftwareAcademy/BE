@@ -42,15 +42,15 @@ public class ProjectController {
             응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
             비로그인 상태로 나라를 생략하면 전체 나라를 조회합니다. 지원 국가 확정 전에는 JP, US, PH를 받습니다.
-            저장된 결제 완료 인원과 모집 현황을 반환합니다.
+            기본 탭은 ALL, SURVEY, PAYMENT, CLOSED입니다. 결제 이후 상세 상태는 해당 공동제작을 결제한 팬에게 표시합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 조건")
     @GetMapping
     public BaseResponse<PageResponse<ProjectListItem>> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(allowableValues = {"RECRUITING", "PAYMENT", "PRODUCTION", "SHIPPED"}),
-                    example = "RECRUITING")
+            @Parameter(schema = @Schema(allowableValues = {"ALL", "SURVEY", "PAYMENT", "CLOSED", "RECRUITING", "PRODUCTION", "SHIPPED"}),
+                    example = "CLOSED")
             @RequestParam(required = false) String status,
             @Parameter(schema = @Schema(allowableValues = {"DEADLINE"}, defaultValue = "DEADLINE"))
             @RequestParam(defaultValue = "DEADLINE") String sort,

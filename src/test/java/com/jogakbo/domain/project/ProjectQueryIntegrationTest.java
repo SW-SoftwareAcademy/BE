@@ -57,7 +57,7 @@ class ProjectQueryIntegrationTest {
         long first = saveProject(artist, "first", "RECRUITING", 41, END);
         jdbc.update("UPDATE projects SET goal_quantity = 30 WHERE id = ?", first);
         long second = saveProject(artist, "second", "RECRUITING", 20, END);
-        saveProject(artist, "failed", "FAILED", 5, END.minusDays(1));
+        long failed = saveProject(artist, "failed", "FAILED", 5, END.minusDays(1));
         saveProject(artist, "hidden", "TAKEN_DOWN", 30, END.minusDays(1));
         if (!usesH2()) {
             saveProject(artist, "draft", "DRAFT", 0, END.minusDays(1));
@@ -65,11 +65,14 @@ class ProjectQueryIntegrationTest {
 
         mvc.perform(get(PROJECTS).param("size", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content[0].projectId").value(second))
-                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
-                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
-
+                .andExpect(jsonPath("$.data.content[0].projectId").value(failed))
+                .andExpect(jsonPath("$.data.content[0].status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(3))
+                .andExpect(jsonPath("$.data.pageInfo.totalPages").value(3));
         mvc.perform(get(PROJECTS).param("page", "1").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].projectId").value(second));
+
+        mvc.perform(get(PROJECTS).param("page", "2").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].projectId").value(first))
                 .andExpect(jsonPath("$.data.content[0].thumbnailUrl").value("https://example.com/front.png"))

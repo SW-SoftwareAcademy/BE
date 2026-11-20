@@ -15,11 +15,12 @@ public record ProjectRegistered(
         @Schema(example = "360000") long goalAmount,
         @Schema(example = "30") int goalQuantity,
         @Schema(example = "2026-12-31T23:59:59") LocalDateTime fundingEndAt,
-        @Schema(example = "4") long operationPolicyVersion
+        @Schema(example = "4") long operationPolicyVersion,
+        @Schema(example = "2027-01-02T23:59:59") LocalDateTime paymentDeadline
 ) {
     public static ProjectRegistered from(Project project) {
         return new ProjectRegistered(project.getId(), ProjectStatus.RECRUITING, project.priceAt(1),
                 project.getPriceTiers(), project.getGoalAmount(), project.getGoalQuantity(), project.getFundingEndAt(),
-                project.getOperationPolicyVersion());
+                project.getOperationPolicyVersion(), project.getPaymentDeadline());
     }
 }

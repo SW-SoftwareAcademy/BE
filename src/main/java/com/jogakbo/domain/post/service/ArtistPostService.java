@@ -16,6 +16,7 @@ import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
+import com.jogakbo.domain.project.service.ProjectStudioLifecycle;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,6 +35,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ArtistPostService {
     private final ProjectStudioAccess access;
+    private final ProjectStudioLifecycle lifecycle;
     private final ArtistPostRepository posts;
     private final ProfileFileService files;
     private final ParticipationRepository tickets;
@@ -59,9 +61,7 @@ public class ArtistPostService {
             if (project.getStatus() != ProjectStatus.PRODUCTION || project.getSampleCompletedAt() != null) throw conflict();
             project.completeSample(now);
         } else if (project != null && project.isReadyForProduction() && request.notifyParticipants()) {
-            project.startProduction(now);
-            tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.DEPARTURE_PENDING)
-                    .forEach(Participation::startProduction);
+            lifecycle.startProductionLocked(project, now);
         }
         var post = posts.save(new ArtistPost(artistId, request.content().strip(), request.linkedProjectId(), images));
         long recipients = request.notifyParticipants() || sample ? notifyParticipants(project, sample) : 0;

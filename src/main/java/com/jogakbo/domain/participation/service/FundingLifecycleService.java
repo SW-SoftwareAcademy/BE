@@ -45,26 +45,42 @@ public class FundingLifecycleService {
         if (project == null) {
             return;
         }
-        LocalDateTime now = currentTime.get();
+        advanceLocked(project, currentTime.get());
+    }
+
+    public void advanceLocked(Project project, LocalDateTime now) {
         if (project.getStatus() == ProjectStatus.RECRUITING && !now.isBefore(project.getFundingEndAt())) {
             closeRecruitment(project, now);
         }
         paymentLifecycle.advance(project, now);
     }
 
+    public void extendPaymentLocked(Project project, LocalDateTime deadline, LocalDateTime now) {
+        project.extendPayment(deadline);
+        paymentLifecycle.resume(project, now);
+    }
+
+    public void confirmFailureLocked(Project project, LocalDateTime now) {
+        if ("GOAL_NOT_REACHED".equals(project.getFailureReason())) {
+            tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.BOARDING)
+                    .forEach(ticket -> ticket.close(ParticipationStatus.RECRUIT_FAILED,
+                            Participation.ClosureReason.RECRUIT_FAILED, now));
+        } else {
+            paymentLifecycle.closeAfterFailure(project, now);
+        }
+        project.confirmFailure();
+    }
+
     private void closeRecruitment(Project project, LocalDateTime now) {
-        var boarded = tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.BOARDING);
         if (!project.hasReachedGoal()) {
-            project.fail("GOAL_NOT_REACHED");
-            boarded.forEach(ticket -> ticket.close(ParticipationStatus.RECRUIT_FAILED,
-                    Participation.ClosureReason.RECRUIT_FAILED, now));
+            project.awaitFailureDecision("GOAL_NOT_REACHED", now);
             return;
         }
         project.openPayment(project.getFundingEndAt());
         Map<String, ProjectCountry> destinations = countries.findAllByProjectIdOrderByCountryCode(project.getId()).stream()
                 .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
         destinations.values().forEach(ProjectCountry::capturePaymentCapacity);
-        for (Participation ticket : boarded) {
+        for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.BOARDING)) {
             ticket.openPayment();
             paymentOpening.open(ticket, destinations.get(ticket.getCountryCode()), ticket.defaultPaymentDeadline());
         }

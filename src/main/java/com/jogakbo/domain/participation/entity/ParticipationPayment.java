@@ -90,6 +90,13 @@ public class ParticipationPayment {
         return payment;
     }
 
+    public void extendDeadline(LocalDateTime deadline, LocalDateTime now) {
+        if (deadline.isAfter(paymentDeadline)) {
+            paymentDeadline = deadline;
+            updatedAt = now;
+        }
+    }
+
     public void expire(LocalDateTime now) {
         if (!hasBeenPaid()) {
             status = Status.EXPIRED;
