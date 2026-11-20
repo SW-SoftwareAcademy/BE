@@ -4,11 +4,21 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SecretTokens;
 import com.jogakbo.domain.file.service.ProfileFileService;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.MemberRole;
+import com.jogakbo.domain.member.entity.MemberStatus;
+import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
 import com.jogakbo.domain.survey.dto.SurveyRegistration;
+import com.jogakbo.domain.survey.dto.SurveyResponses;
 import com.jogakbo.domain.survey.entity.Survey;
+import com.jogakbo.domain.survey.entity.SurveyResponse;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository.CountryTotal;
 import com.jogakbo.global.exception.BaseErrorCode;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -16,6 +26,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -28,6 +39,9 @@ import java.util.List;
 public class SurveyService {
     private final ProjectStudioAccess access;
     private final SurveyRepository surveys;
+    private final SurveyResponseRepository responses;
+    private final MemberAccess memberAccess;
+    private final MemberRepository members;
     private final ProfileFileService files;
     private final ObjectMapper mapper;
 
@@ -67,17 +81,73 @@ public class SurveyService {
     }
 
     @Transactional(readOnly = true)
-    public Detail detail(Long surveyId) {
+    public Detail detail(Long surveyId, Long memberId) {
         Survey survey = surveys.findById(surveyId).orElseThrow(() -> new CustomException(Error.NOT_FOUND));
+        Member viewer = memberId == null ? null : members.findById(memberId)
+                .filter(member -> member.getRole() == MemberRole.USER && member.getMemberType() == MemberType.FAN
+                        && member.getStatus() == MemberStatus.ACTIVE)
+                .orElse(null);
+        String country = viewer == null ? null : viewer.getCountryCode();
+        var own = viewer == null ? null : responses.findBySurveyIdAndMemberId(surveyId, viewer.getId())
+                .map(response -> new MyResponse(response.getQuantity(), response.getCountryCode())).orElse(null);
+        var totals = responses.totalsByCountry(surveyId);
+        var summary = summary(survey, totals);
+        var countries = totals.stream().map(total -> new CountryResponse(total.getCountryCode(), total.getQuantity(),
+                total.getCountryCode().equals(country))).toList();
         var project = survey.getResultProject();
         var result = project == null ? null : new Result(project.getId(), project.getGoalAmount(),
                 project.getGoalQuantity(), project.getUnitPrice());
         return new Detail(survey.getId(), survey.getSurveyType(), survey.getStatus(), survey.isClosed(LocalDateTime.now()),
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
-                survey.getImageUrls(), survey.getDeadline().toLocalDate(), 0, 0, survey.getPriceTiers().getFirst().unitPrice(),
-                survey.getPriceTiers(), List.of(), new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null),
-                null, null, result);
+                survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
+                summary.requestedQuantity(), summary.estimatedUnitPrice(), survey.getPriceTiers(), countries,
+                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), null, own, result);
     }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SurveyResponses.Saved respond(Long memberId, Long surveyId, int quantity) {
+        Member member = memberAccess.lockFan(memberId);
+        Survey survey = lockOpen(surveyId);
+        String country = member.getCountryCode();
+        if (country == null || country.isBlank()) {
+            throw new InvalidInputException("현재 위치를 설정한 후 수요조사에 응답해 주세요.");
+        }
+        Integer limit = survey.getMaxQuantityPerPerson();
+        if (limit != null && quantity > limit) throw new CustomException(Error.QUANTITY_LIMIT);
+        LocalDateTime now = LocalDateTime.now();
+        var existing = responses.findBySurveyIdAndMemberId(surveyId, memberId);
+        if (existing.isPresent()) {
+            existing.get().update(quantity, country, now);
+        } else {
+            responses.save(new SurveyResponse(survey, member, quantity, now));
+        }
+        var totals = summary(survey, responses.totalsByCountry(surveyId));
+        return new SurveyResponses.Saved(surveyId, quantity, country, totals.respondentCount(),
+                totals.requestedQuantity(), totals.estimatedUnitPrice());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SurveyResponses.Removed removeResponse(Long memberId, Long surveyId) {
+        memberAccess.lockFan(memberId);
+        Survey survey = lockOpen(surveyId);
+        responses.findBySurveyIdAndMemberId(surveyId, memberId).ifPresent(responses::delete);
+        var totals = summary(survey, responses.totalsByCountry(surveyId));
+        return new SurveyResponses.Removed(surveyId, totals.respondentCount(), totals.requestedQuantity(), totals.estimatedUnitPrice());
+    }
+
+    private Survey lockOpen(Long surveyId) {
+        Survey survey = surveys.findLockedById(surveyId).orElseThrow(() -> new CustomException(Error.NOT_FOUND));
+        if (survey.isClosed(LocalDateTime.now())) throw new CustomException(Error.CLOSED);
+        return survey;
+    }
+
+    static ResponseSummary summary(Survey survey, List<CountryTotal> totals) {
+        long count = totals.stream().mapToLong(CountryTotal::getRespondentCount).sum();
+        long quantity = totals.stream().mapToLong(CountryTotal::getQuantity).sum();
+        return new ResponseSummary(count, quantity, survey.estimatedUnitPrice(quantity));
+    }
+
+    record ResponseSummary(long respondentCount, long requestedQuantity, int estimatedUnitPrice) {}
 
     private static Created created(Survey survey) {
         return new Created(survey.getId(), Survey.Status.OPEN, null, null);
@@ -93,7 +163,7 @@ public class SurveyService {
 
     public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, String proposalStatus) {}
     public record Detail(Long surveyId, String surveyType, Survey.Status status, boolean closed, String title, ArtistSummary artist,
-                         List<String> imageUrls, LocalDate deadline, int respondentCount, long requestedQuantity, int estimatedUnitPrice,
+                         List<String> imageUrls, LocalDate deadline, long respondentCount, long requestedQuantity, int estimatedUnitPrice,
                          List<Survey.PriceTier> priceTiers, List<CountryResponse> countryResponses, Spec spec,
                          SourceProposal sourceProposal, MyResponse myResponse, Result result) {}
     public record ArtistSummary(Long artistId, String name) {}
@@ -107,6 +177,8 @@ public class SurveyService {
     @RequiredArgsConstructor
     private enum Error implements BaseErrorCode {
         NOT_FOUND(HttpStatus.NOT_FOUND, "SURVEY404_01", "수요조사를 찾을 수 없습니다."),
+        QUANTITY_LIMIT(HttpStatus.BAD_REQUEST, "SURVEY400_01", "1인 최대 수량을 넘었습니다."),
+        CLOSED(HttpStatus.CONFLICT, "SURVEY409_01", "마감된 수요조사입니다."),
         CONFLICT(HttpStatus.CONFLICT, "SURVEY409_50", "이미 다른 수요조사에 사용한 요청 키입니다.");
 
         private final HttpStatus httpStatus;

@@ -4,6 +4,7 @@ import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
@@ -22,6 +23,9 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,11 +33,91 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String SETTINGS = "/api/v1/admin/operation-settings";
+    private static final String SURVEYS = "/api/v1/surveys";
     @TempDir static Path uploads;
+    private Long responseSurvey;
 
     @DynamicPropertySource
     static void storage(DynamicPropertyRegistry registry) {
         registry.add("app.files.storage-directory", () -> uploads.toString());
+    }
+
+    @AfterEach
+    void closeResponseSurvey() {
+        if (responseSurvey != null) jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?",
+                LocalDateTime.now().minusDays(1), responseSurvey);
+    }
+
+    @Test
+    void countsOnlyCurrentResponsesAndShowsTheViewerTheirOwnResponse() throws Exception {
+        long survey = openResponseSurvey(bearer(approvedFan()));
+        String japan = bearer(saveMember(MemberType.FAN));
+        Member american = saveMember(MemberType.FAN);
+        american.updateCountryCode("US");
+        String usa = bearer(members.saveAndFlush(american));
+        mvc.perform(put(SURVEYS + "/{id}/responses/me", survey).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quantity\":2}")).andExpect(status().isUnauthorized());
+        mvc.perform(respond(bearer(saveMember(MemberType.ARTIST)), survey, 2)).andExpect(status().isForbidden());
+        mvc.perform(respond(japan, survey, 0)).andExpect(status().isBadRequest());
+        mvc.perform(respond(japan, survey, 6)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SURVEY400_01"));
+        mvc.perform(respond(japan, survey, 2)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.estimatedUnitPrice").value(12000));
+        mvc.perform(respond(usa, survey, 3)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestedQuantity").value(5))
+                .andExpect(jsonPath("$.data.estimatedUnitPrice").value(10500));
+        mvc.perform(respond(japan, survey, 4)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.respondentCount").value(2))
+                .andExpect(jsonPath("$.data.requestedQuantity").value(7));
+        mvc.perform(get(SURVEYS + "/{id}", survey)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.myResponse").isEmpty())
+                .andExpect(jsonPath("$.data.countryResponses[0].isMyCountry").value(false));
+        mvc.perform(get(SURVEYS + "/{id}", survey).header("Authorization", usa)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.myResponse.quantity").value(3))
+                .andExpect(jsonPath("$.data.countryResponses[0].quantity").value(4))
+                .andExpect(jsonPath("$.data.countryResponses[1].isMyCountry").value(true));
+
+        var remove = delete(SURVEYS + "/{id}/responses/me", survey).header("Authorization", japan);
+        mvc.perform(remove).andExpect(status().isOk()).andExpect(jsonPath("$.data.requestedQuantity").value(3));
+        mvc.perform(remove).andExpect(status().isOk()).andExpect(jsonPath("$.data.respondentCount").value(1));
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusSeconds(1), survey);
+        mvc.perform(respond(japan, survey, 2)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SURVEY409_01"));
+        mvc.perform(remove).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SURVEY409_01"));
+    }
+
+    @Test
+    void serializesParallelResponseWritesAndKeepsASingleResponsePerFan() throws Exception {
+        long survey = openResponseSurvey(bearer(approvedFan()));
+        String first = bearer(saveMember(MemberType.FAN));
+        String second = bearer(saveMember(MemberType.FAN));
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            var calls = List.of(first, first, second).stream().map(token -> pool.submit(() -> {
+                start.await();
+                return mvc.perform(respond(token, survey, 3)).andExpect(status().isOk()).andReturn();
+            })).toList();
+            start.countDown();
+            for (var call : calls) call.get(15, TimeUnit.SECONDS);
+        }
+        mvc.perform(get(SURVEYS + "/{id}", survey)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.respondentCount").value(2))
+                .andExpect(jsonPath("$.data.requestedQuantity").value(6));
+    }
+
+    private long openResponseSurvey(String owner) throws Exception {
+        var body = Map.of("title", "수요조사 응답 테스트", "goodsType", "KEYRING", "imageFileIds", List.of(upload(owner)),
+                "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000), Map.of("minQuantity", 5, "unitPrice", 10500)),
+                "deadline", LocalDate.now().plusDays(1).toString(), "goalAmount", 330000, "maxQuantityPerPerson", 5);
+        var result = mvc.perform(post(SURVEYS).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body))).andExpect(status().isCreated()).andReturn();
+        responseSurvey = json.readTree(result.getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        return responseSurvey;
+    }
+
+    private static MockHttpServletRequestBuilder respond(String token, long survey, int quantity) {
+        return put(SURVEYS + "/{id}/responses/me", survey).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":" + quantity + "}");
     }
 
     @Test

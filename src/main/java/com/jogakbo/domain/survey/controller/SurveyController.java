@@ -1,6 +1,7 @@
 package com.jogakbo.domain.survey.controller;
 
 import com.jogakbo.domain.survey.dto.SurveyRegistration;
+import com.jogakbo.domain.survey.dto.SurveyResponses;
 import com.jogakbo.domain.survey.service.SurveyService;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,11 +40,43 @@ public class SurveyController {
         return BaseResponse.success(surveys.register(memberId, key, request));
     }
 
-    @Operation(summary = "수요조사 상세 조회", description = "마감된 수요조사는 closed=true로 표시하고 전환된 공동제작이 있으면 링크를 반환합니다.")
+    @Operation(summary = "수요조사 상세 조회", description = """
+            전체 인원·수량, 예상 단가와 국가별 응답을 조회합니다. 팬으로 로그인하면 내 응답과 현재 위치 표시를 함께 반환합니다.
+            마감된 수요조사는 closed=true로 표시하고 전환된 공동제작이 있으면 링크를 반환합니다.
+            """)
     @ApiResponse(responseCode = "200", description = "수요조사 조회 성공")
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
     @GetMapping("/{surveyId}")
-    public BaseResponse<SurveyService.Detail> detail(@Parameter(example = "11") @PathVariable Long surveyId) {
-        return BaseResponse.success(surveys.detail(surveyId));
+    public BaseResponse<SurveyService.Detail> detail(@Parameter(example = "11") @PathVariable Long surveyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        return BaseResponse.success(surveys.detail(surveyId, memberId));
+    }
+
+    @Operation(summary = "내 수요조사 응답 등록·변경", description = """
+            마감 전에 팬 한 명당 한 건의 응답을 저장합니다. 현재 위치는 회원 설정에서 가져옵니다.
+            같은 요청을 반복해도 응답이 늘어나지 않으며, 저장 후 합계와 예상 단가를 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "응답 저장 완료")
+    @ApiResponse(responseCode = "400", description = "잘못된 수량, 1인 제한 초과 또는 현재 위치 미설정")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 권한 필요")
+    @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "마감된 수요조사")
+    @PutMapping("/{surveyId}/responses/me")
+    public BaseResponse<SurveyResponses.Saved> respond(@Parameter(example = "11") @PathVariable Long surveyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @Valid @RequestBody SurveyResponses.Request request) {
+        return BaseResponse.success(surveys.respond(memberId, surveyId, request.quantity()));
+    }
+
+    @Operation(summary = "내 수요조사 응답 취소", description = "마감 전에 내 응답을 취소하고 합계와 예상 단가를 반환합니다. 응답이 없어도 성공합니다.")
+    @ApiResponse(responseCode = "200", description = "응답 없음 또는 취소 완료")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 권한 필요")
+    @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "마감된 수요조사")
+    @DeleteMapping("/{surveyId}/responses/me")
+    public BaseResponse<SurveyResponses.Removed> removeResponse(@Parameter(example = "11") @PathVariable Long surveyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        return BaseResponse.success(surveys.removeResponse(memberId, surveyId));
     }
 }
