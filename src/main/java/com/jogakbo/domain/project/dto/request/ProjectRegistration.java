@@ -37,7 +37,7 @@ public record ProjectRegistration(
         Map<String, @Size(max = 2000) String> introTexts,
         @Schema(description = "공동제작으로 전환할 본인 소유의 마감된 수요조사 ID입니다.")
         @Positive Long sourceSurveyId,
-        @Schema(description = "제안 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
+        @Schema(description = "발행과 함께 수락할 본인 새 제안 ID. 원본 조사를 함께 보내면 같은 제안이어야 합니다.", example = "77")
         @Positive Long sourceProposalId,
         @Schema(description = "분석 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
         @Positive Long sourceAnalysisId
