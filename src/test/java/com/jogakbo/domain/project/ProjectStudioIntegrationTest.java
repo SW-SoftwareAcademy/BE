@@ -105,6 +105,34 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.requestedQuantity").value(6));
     }
 
+    @Test
+    void listsOnlyTheFansOwnResponsesAndKeepsTheProfileCountInSync() throws Exception {
+        long survey = openResponseSurvey(bearer(approvedFan()));
+        String first = bearer(saveMember(MemberType.FAN));
+        String second = bearer(saveMember(MemberType.FAN));
+        String history = "/api/v1/members/me/survey-responses";
+        mvc.perform(get(history)).andExpect(status().isUnauthorized());
+        mvc.perform(respond(first, survey, 3)).andExpect(status().isOk());
+        mvc.perform(respond(second, survey, 2)).andExpect(status().isOk());
+        mvc.perform(get(history).param("page", "1").param("size", "1").header("Authorization", first))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(1));
+        mvc.perform(get(history).header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].surveyId").value(survey))
+                .andExpect(jsonPath("$.data.content[0].quantity").value(3))
+                .andExpect(jsonPath("$.data.content[0].closed").value(false));
+        mvc.perform(get("/api/v1/members/me").header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.surveyResponseCount").value(1));
+        mvc.perform(delete(SURVEYS + "/{id}/responses/me", survey).header("Authorization", first)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/members/me").header("Authorization", first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.surveyResponseCount").value(0));
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusSeconds(1), survey);
+        mvc.perform(get(history).header("Authorization", second)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.content[0].status").value("OPEN"))
+                .andExpect(jsonPath("$.data.content[0].closed").value(true));
+    }
+
     private long openResponseSurvey(String owner) throws Exception {
         var body = Map.of("title", "수요조사 응답 테스트", "goodsType", "KEYRING", "imageFileIds", List.of(upload(owner)),
                 "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000), Map.of("minQuantity", 5, "unitPrice", 10500)),

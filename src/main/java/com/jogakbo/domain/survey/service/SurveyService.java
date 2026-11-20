@@ -19,11 +19,13 @@ import com.jogakbo.domain.survey.entity.SurveyResponse;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
 import com.jogakbo.domain.survey.repository.SurveyResponseRepository.CountryTotal;
+import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.BaseErrorCode;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -133,6 +135,19 @@ public class SurveyService {
         responses.findBySurveyIdAndMemberId(surveyId, memberId).ifPresent(responses::delete);
         var totals = summary(survey, responses.totalsByCountry(surveyId));
         return new SurveyResponses.Removed(surveyId, totals.respondentCount(), totals.requestedQuantity(), totals.estimatedUnitPrice());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<SurveyResponses.History> history(Long memberId, Pageable page) {
+        memberAccess.findFan(memberId);
+        LocalDateTime now = LocalDateTime.now();
+        return PageResponse.from(responses.findAllByMemberIdOrderByRespondedAtDescIdDesc(memberId, page).map(response -> {
+            Survey survey = response.getSurvey();
+            Long projectId = survey.getResultProject() == null ? null : survey.getResultProject().getId();
+            return new SurveyResponses.History(survey.getId(), survey.getSurveyType(), survey.getTitle(),
+                    survey.getArtist().getArtistName(), response.getRespondedAt(), response.getQuantity(),
+                    survey.getStatus(), survey.isClosed(now), projectId);
+        }));
     }
 
     private Survey lockOpen(Long surveyId) {

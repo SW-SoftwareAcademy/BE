@@ -1,6 +1,9 @@
 package com.jogakbo.domain.survey.repository;
 
 import com.jogakbo.domain.survey.entity.SurveyResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -11,6 +14,11 @@ public interface SurveyResponseRepository extends Repository<SurveyResponse, Lon
     SurveyResponse save(SurveyResponse response);
     void delete(SurveyResponse response);
     Optional<SurveyResponse> findBySurveyIdAndMemberId(Long surveyId, Long memberId);
+
+    @EntityGraph(attributePaths = {"survey", "survey.artist", "survey.resultProject"})
+    Page<SurveyResponse> findAllByMemberIdOrderByRespondedAtDescIdDesc(Long memberId, Pageable page);
+
+    long countByMemberId(Long memberId);
 
     @Query("""
             select r.countryCode as countryCode, count(r) as respondentCount, sum(r.quantity) as quantity

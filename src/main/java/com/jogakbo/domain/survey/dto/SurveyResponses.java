@@ -1,8 +1,11 @@
 package com.jogakbo.domain.survey.dto;
 
+import com.jogakbo.domain.survey.entity.Survey;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+
+import java.time.LocalDateTime;
 
 public final class SurveyResponses {
     private SurveyResponses() {}
@@ -18,4 +21,12 @@ public final class SurveyResponses {
     public record Removed(@Schema(example = "11") Long surveyId, @Schema(example = "42") long respondentCount,
                           @Schema(example = "68") long requestedQuantity,
                           @Schema(description = "취소 반영 후 예상 단가(원)", example = "10500") int estimatedUnitPrice) {}
+
+    public record History(@Schema(example = "11") Long surveyId,
+                          @Schema(allowableValues = {"NORMAL", "ENCORE"}, example = "NORMAL") String surveyType,
+                          @Schema(example = "단청 호랑이 키링") String title, @Schema(example = "하린") String artistName,
+                          @Schema(example = "2026-11-20T14:00:00") LocalDateTime respondedAt,
+                          @Schema(example = "2") int quantity, @Schema(example = "OPEN") Survey.Status status,
+                          @Schema(description = "기한이 지났거나 결과가 확정됐는지 여부", example = "false") boolean closed,
+                          @Schema(description = "공동제작으로 전환된 경우의 ID", example = "27") Long projectId) {}
 }
