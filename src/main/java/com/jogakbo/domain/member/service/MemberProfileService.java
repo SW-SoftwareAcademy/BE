@@ -23,6 +23,7 @@ import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
 import com.jogakbo.domain.participation.repository.ParticipationRepository;
+import com.jogakbo.domain.proposal.repository.GoodsProposalRepository;
 import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.GlobalErrorCode;
@@ -48,6 +49,7 @@ public class MemberProfileService {
     private final ArtistRequestRepository artistRequests;
     private final ArtistRepository artists;
     private final SurveyResponseRepository surveyResponses;
+    private final GoodsProposalRepository proposals;
 
     @Transactional(readOnly = true)
     public MemberMeResponse getMe(Long memberId) {
@@ -59,7 +61,8 @@ public class MemberProfileService {
         DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
                 .map(DefaultAddress::from).orElse(null);
         var summary = new Summary(follows.countPublicFollowings(memberId),
-                participations.countTickets(memberId, ParticipationStatus.PAST), surveyResponses.countByMemberId(memberId));
+                participations.countTickets(memberId, ParticipationStatus.PAST), surveyResponses.countByMemberId(memberId),
+                proposals.countByMemberId(memberId));
         var pendingPayment = payments.findPendingForMember(memberId, LocalDateTime.now(), Pageable.ofSize(1)).stream()
                 .findFirst()
                 .map(payment -> new PendingPayment(payment.getParticipationId(), payment.getProjectTitle(),

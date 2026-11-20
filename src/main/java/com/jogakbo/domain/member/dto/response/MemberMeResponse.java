@@ -25,7 +25,8 @@ public record MemberMeResponse(Long memberId, String email, MemberType memberTyp
     }
 
     public record Summary(long followingCount, long pastParticipationCount,
-                          @Schema(description = "취소한 응답을 제외한 내 수요조사 응답 수", example = "2") long surveyResponseCount) {}
+                          @Schema(description = "취소한 응답을 제외한 내 수요조사 응답 수", example = "2") long surveyResponseCount,
+                          @Schema(description = "내가 보낸 굿즈 제안 수", example = "3") long proposalCount) {}
 
     public record PendingPayment(Long participationId, String projectTitle, LocalDateTime paymentDeadline) {}
 

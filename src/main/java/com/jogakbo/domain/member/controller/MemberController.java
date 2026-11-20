@@ -64,7 +64,7 @@ public class MemberController {
     }
 
     @Operation(summary = "내 정보 조회",
-            description = "현재 로그인한 팬의 프로필, 팔로잉 작가 수, 수요조사 응답 수, 지난 뱃표 수, 가장 가까운 결제 대기 뱃표를 조회합니다.")
+            description = "현재 로그인한 팬의 프로필, 팔로잉 작가 수, 굿즈 제안·수요조사 응답 수, 지난 뱃표 수와 가장 가까운 결제 대기 뱃표를 조회합니다.")
     @GetMapping
     public BaseResponse<MemberMeResponse> getMe(@AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(memberProfileService.getMe(memberId));
