@@ -1,11 +1,13 @@
 package com.jogakbo.domain.project.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +24,10 @@ public record ProjectRegistration(
         @Positive Integer maxQuantityPerPerson,
         @Schema(description = "모집이 마감되는 미래 날짜", example = "2026-12-31")
         @NotNull LocalDate fundingEndDate,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "전체 결제 마감 시각. 모집 마감 이후로 설정합니다. 생략하면 모집 마감 후 48시간입니다.",
+                example = "2027-01-02T20:00:00")
+        LocalDateTime paymentDeadline,
         @ArraySchema(arraySchema = @Schema(description = "운영 배송비 정책이 설정된 발송 국가 목록"),
                 schema = @Schema(type = "string", allowableValues = {"JP", "US", "PH"}))
         @NotEmpty List<@NotBlank String> shipCountryCodes,
@@ -29,7 +35,7 @@ public record ProjectRegistration(
         @Schema(example = "달토끼 설화에서 온 키링이에요.") @NotBlank @Size(max = 16_000) String kStory,
         @Schema(description = "언어별 소개 문구. ko, ja, en 키를 사용할 수 있습니다.")
         Map<String, @Size(max = 2000) String> introTexts,
-        @Schema(description = "수요조사 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
+        @Schema(description = "공동제작으로 전환할 본인 소유의 마감된 수요조사 ID입니다.")
         @Positive Long sourceSurveyId,
         @Schema(description = "제안 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
         @Positive Long sourceProposalId,

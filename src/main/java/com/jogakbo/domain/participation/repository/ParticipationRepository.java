@@ -22,6 +22,19 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             pay.status = PAID and p.status in (DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
             """;
 
+    String TICKET_STATUS = """
+            (case when p.project.failureDecisionPendingAt is null then p.status
+                when p.status in (BOARDING, DEPARTURE_PENDING) then com.jogakbo.domain.participation.entity.ParticipationStatus.RECRUIT_FAILED
+                when p.status = PAYMENT_PENDING then com.jogakbo.domain.participation.entity.ParticipationStatus.EXPIRED
+                when p.status = WAITING then com.jogakbo.domain.participation.entity.ParticipationStatus.WAITING_ENDED
+                else p.status end)
+            """;
+
+    String SHIPMENT_MILESTONE = """
+            (p.status = SHIPPED or (p.project.productionCompletedAt is not null and exists (
+                select 1 from ParticipationPayment pay where pay.participationId = p.id and pay.status = PAID)))
+            """;
+
     Participation save(Participation participation);
 
     @EntityGraph(attributePaths = {"project", "project.artist"})
@@ -34,8 +47,15 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             Long memberId, Long projectId, Collection<ParticipationStatus> statuses);
 
     @EntityGraph(attributePaths = {"project", "project.artist"})
-    Page<Participation> findByMemberIdAndStatusInOrderByIdDesc(
-            Long memberId, Collection<ParticipationStatus> statuses, Pageable pageable);
+    @Query("select p from Participation p where p.memberId = :memberId and " + TICKET_STATUS
+            + " in :statuses and (:departed is null"
+            + " or (:departed = true and " + SHIPMENT_MILESTONE + ")"
+            + " or (:departed = false and not " + SHIPMENT_MILESTONE + ")) order by p.id desc")
+    Page<Participation> findTicketPage(Long memberId, Collection<ParticipationStatus> statuses, Boolean departed, Pageable pageable);
+
+    @Query("select " + TICKET_STATUS + " as status, count(p) as total from Participation p"
+            + " where p.memberId = :memberId and " + TICKET_STATUS + " in :statuses group by " + TICKET_STATUS)
+    List<StatusCount> findTicketStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
 
     @EntityGraph(attributePaths = "project")
     List<Participation> findByMemberIdAndStatus(Long memberId, ParticipationStatus status);
@@ -47,6 +67,9 @@ public interface ParticipationRepository extends Repository<Participation, Long>
     List<StatusCount> findStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
 
     long countByMemberIdAndStatusIn(Long memberId, Collection<ParticipationStatus> statuses);
+
+    @Query("select count(p) from Participation p where p.memberId = :memberId and " + TICKET_STATUS + " in :statuses")
+    long countTickets(Long memberId, Collection<ParticipationStatus> statuses);
 
     long countByProjectIdAndStatus(Long projectId, ParticipationStatus status);
 

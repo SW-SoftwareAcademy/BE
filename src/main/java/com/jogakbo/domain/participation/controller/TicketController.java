@@ -27,7 +27,7 @@ public class TicketController {
     private final TicketLifecycleService lifecycle;
     private final TicketQueryService queries;
 
-    @Operation(summary = "내 뱃표 목록 조회", description = "본인 뱃표를 상태별로 필터링합니다. size를 생략하면 20개씩 조회합니다.")
+    @Operation(summary = "내 뱃표 목록 조회", description = "본인 뱃표를 상태별로 필터링합니다. 화면의 상태 표시는 displayState를 사용합니다.")
     @GetMapping("/me")
     public BaseResponse<TicketList> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
@@ -38,11 +38,11 @@ public class TicketController {
                     생략하면 선택한 탭의 전체 뱃표를 조회합니다. 탭과 맞지 않는 상태를 선택하면 400을 반환합니다.
 
                     - `ACTIVE`: `BOARDING`(탑승 중), `WAITING`(대기 중), `PAYMENT_PENDING`(결제 대기),
-                      `DEPARTURE_PENDING`(출항 대기), `PRODUCTION`(제작 중), `SHIPPED`(발송 완료)
-                    - `PAST`: `RECEIVED`(수령 완료), `CANCELLED_OR_FAILED`(취소·마감·실패)
+                      `DEPARTURE_PENDING`(출항 대기), `DEPARTED`(출항 완료)
+                    - `PAST`: `RECEIVED`(수령 완료), `RECRUIT_FAILED`(모집 실패), `PAYMENT_EXPIRED`(결제기한 초과), `CANCELLED_OR_FAILED`(취소·마감·실패)
                     """,
                     schema = @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
-                            "DEPARTURE_PENDING", "PRODUCTION", "SHIPPED", "RECEIVED", "CANCELLED_OR_FAILED"}))
+                            "DEPARTURE_PENDING", "DEPARTED", "PRODUCTION", "SHIPPED", "RECEIVED", "RECRUIT_FAILED", "PAYMENT_EXPIRED", "CANCELLED_OR_FAILED"}), example = "DEPARTED")
             @RequestParam(required = false) String status,
             @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,

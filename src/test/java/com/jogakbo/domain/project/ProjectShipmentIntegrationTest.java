@@ -26,6 +26,8 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         destination(id, "PH", 0);
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK")).andExpect(status().isConflict());
         jdbc.update("UPDATE projects SET sample_completed_at = ? WHERE id = ?", CREATED_AT, id);
+        mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK")).andExpect(status().isConflict());
+        jdbc.update("UPDATE projects SET production_completed_at = ? WHERE id = ?", CREATED_AT, id);
         mvc.perform(ship(owner(saveProject("PRODUCTION", 0)), id, "JP", "first", 0, "JP-TRACK"))
                 .andExpect(status().isNotFound());
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK"))
@@ -54,6 +56,10 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.projectStatus").value("PRODUCTION"));
         mvc.perform(ship(owner, id, "JP", "first", 0, "CHANGED")).andExpect(status().isConflict());
+        mvc.perform(get(PROJECTS + "/{id}", id).header("Authorization", bearer(japan)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("SHIPPED"));
+        mvc.perform(get(PROJECTS + "/{id}", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"));
         mvc.perform(get("/api/v1/notifications").header("Authorization", bearer(japan)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content.length()").value(1))
                 .andExpect(jsonPath("$.data.content[0].target.id").value(jpTicket));

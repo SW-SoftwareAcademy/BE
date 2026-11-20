@@ -31,7 +31,7 @@ public final class StudioProjectResponse {
                        long fundedAmount, long goalAmount, long participantCount, long paidCount,
                        LocalDateTime paymentDeadline, boolean shipmentPending, String thumbnailUrl,
                        Long artistId, String artistName, Long achievementRate, LocalDate expectedShippingDate,
-                       List<String> attentionReasons) {}
+                       List<String> attentionReasons, LocalDateTime surveyDeadline) {}
 
     @Schema(name = "StudioProjectDetail")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -45,7 +45,8 @@ public final class StudioProjectResponse {
                          Production production, String thumbnailUrl, String goodsType, Integer maxQuantityPerPerson,
                          long fundedAmount, LocalDateTime fundingEndAt, List<Project.PriceTier> priceTiers, long paidQuantity,
                          RecruitmentDecision recruitmentDecision, Artist artist, List<String> attentionReasons,
-                         PaymentSummary paymentSummary, PageResponse<Participant> pendingParticipants, List<History> history) {}
+                         PaymentSummary paymentSummary, PageResponse<Participant> pendingParticipants, List<History> history,
+                         @Schema(example = "PRODUCTION_COMPLETE") String displayState, String failureReason) {}
 
     @Schema(name = "StudioProjectCountry")
     public record Country(@Schema(example = "JP") String countryCode, @Schema(example = "30") int quantity,
@@ -56,6 +57,7 @@ public final class StudioProjectResponse {
                           @Schema(example = "2500") int feePerUnit, ProjectCountry.ShippingTier nextShippingTier) {}
     public record Production(@Schema(example = "2027-01-04T10:00:00") LocalDateTime startedAt,
                              @Schema(example = "2027-01-08T12:30:00") LocalDateTime sampleCompletedAt,
+                             @Schema(example = "2027-01-18T13:00:00") LocalDateTime completedAt,
                              @Schema(example = "true") boolean canShip) {}
     public record RecruitmentDecision(String status, LocalDateTime decideBy) {}
     public record Artist(@Schema(example = "3") Long artistId, @Schema(example = "하린") String name) {}

@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ParticipationPaymentRepository extends Repository<ParticipationPayment, Long> {
     ParticipationPayment save(ParticipationPayment payment);
@@ -54,6 +55,14 @@ public interface ParticipationPaymentRepository extends Repository<Participation
                 and pay.status = com.jogakbo.domain.participation.entity.ParticipationPayment.Status.PAID
             """)
     PaidTotal findPaidTotal(Long projectId);
+
+    @Query("""
+            select distinct p.project.id from Participation p
+            join ParticipationPayment pay on pay.participationId = p.id
+            where p.memberId = :memberId and p.project.id in :projectIds and pay.status = PAID
+                and p.status in (PAYMENT_PENDING, DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
+            """)
+    Set<Long> findPaidProjectIds(Long memberId, Collection<Long> projectIds);
 
     @Query("""
             select pay.paymentMethodType as method, sum(pay.totalAmount) as total

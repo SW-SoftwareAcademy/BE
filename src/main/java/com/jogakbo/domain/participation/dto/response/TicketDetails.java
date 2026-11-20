@@ -12,7 +12,7 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             Integer boardingNumber, Integer waitingNumber, ProjectSummary project,
                             String countryCode, int quantity, LocalDateTime boardedAt, List<TimelineStep> timeline,
                             PaymentProgress paymentProgress, Destination destination, Amounts amounts, Payment payment,
-                            Delivery delivery, Closure closure, Share share) {
+                            Delivery delivery, Closure closure, Share share, TicketDisplayState displayState) {
     public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName) {}
     public record TimelineStep(Step step, LocalDate date, boolean current) {}
     public enum Step { BOARDED, GOAL_REACHED, PAYMENT, DEPARTED, PRODUCTION, SHIPPED, ARRIVED_AT_HUB, LOCAL_DELIVERY }

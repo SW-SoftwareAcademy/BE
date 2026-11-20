@@ -14,5 +14,5 @@ public record TicketList(Map<String, Long> counts, PendingPayment pendingPayment
                        ProjectSummary project, String countryCode, int quantity, Integer paymentAmount,
                        LocalDateTime paymentDeadline, Integer currentQuantity, Integer goalQuantity,
                        LocalDateTime recruitDeadline, Long paidCount, Long participantCount, String progressNote,
-                       LocalDateTime finishedAt, Integer refundAmount) {}
+                       LocalDateTime finishedAt, Integer refundAmount, TicketDisplayState displayState) {}
 }

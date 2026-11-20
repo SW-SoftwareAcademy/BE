@@ -1,0 +1,116 @@
+package com.jogakbo.domain.survey.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.auth.service.SecretTokens;
+import com.jogakbo.domain.file.service.ProfileFileService;
+import com.jogakbo.domain.project.exception.ProjectErrorCode;
+import com.jogakbo.domain.project.service.ProjectStudioAccess;
+import com.jogakbo.domain.survey.dto.SurveyRegistration;
+import com.jogakbo.domain.survey.entity.Survey;
+import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.global.exception.BaseErrorCode;
+import com.jogakbo.global.exception.CustomException;
+import com.jogakbo.global.exception.InvalidInputException;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class SurveyService {
+    private final ProjectStudioAccess access;
+    private final SurveyRepository surveys;
+    private final ProfileFileService files;
+    private final ObjectMapper mapper;
+
+    @Transactional
+    public Created register(Long memberId, String idempotencyKey, SurveyRegistration input) {
+        var artist = access.artist(memberId, true);
+        String key = null;
+        String hash = null;
+        if (idempotencyKey != null) {
+            if (!idempotencyKey.matches("[a-zA-Z0-9._:-]{1,128}")) {
+                throw new InvalidInputException("Idempotency-Key: 형식을 확인해 주세요.");
+            }
+            key = SecretTokens.hash(idempotencyKey);
+            hash = fingerprint(input);
+            var existing = surveys.findByArtistIdAndRegistrationKey(artist.getId(), key);
+            if (existing.isPresent()) {
+                if (!hash.equals(existing.get().getRegistrationHash())) throw new CustomException(Error.CONFLICT);
+                return created(existing.get());
+            }
+        }
+        if (input.sourceProposalId() != null) throw new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE);
+        if (!input.deadline().isAfter(LocalDate.now()) || input.deadline().getYear() > 9999) {
+            throw new InvalidInputException("deadline: 수요조사 마감일은 미래 날짜여야 합니다.");
+        }
+        int last = 0;
+        for (var tier : input.priceTiers()) {
+            if (tier.minQuantity() <= last) throw new InvalidInputException("priceTiers: 기준 수량을 중복 없이 오름차순으로 입력해 주세요.");
+            last = tier.minQuantity();
+        }
+        if (new HashSet<>(input.imageFileIds()).size() != input.imageFileIds().size()) {
+            throw new InvalidInputException("imageFileIds: 중복 사진을 등록할 수 없습니다.");
+        }
+        var images = input.imageFileIds().stream().map(id -> files.findOwnedArtistImageUrl(memberId, id, "PROJECT_IMAGE")).toList();
+        var tiers = input.priceTiers().stream().map(tier -> new Survey.PriceTier(tier.minQuantity(), tier.unitPrice())).toList();
+        return created(surveys.save(Survey.open(artist, input.title().strip(), input.goodsType().name(), images,
+                tiers, input.maxQuantityPerPerson(), input.goalAmount(), input.deadline().atTime(23, 59, 59), key, hash)));
+    }
+
+    @Transactional(readOnly = true)
+    public Detail detail(Long surveyId) {
+        Survey survey = surveys.findById(surveyId).orElseThrow(() -> new CustomException(Error.NOT_FOUND));
+        var project = survey.getResultProject();
+        var result = project == null ? null : new Result(project.getId(), project.getGoalAmount(),
+                project.getGoalQuantity(), project.getUnitPrice());
+        return new Detail(survey.getId(), survey.getSurveyType(), survey.getStatus(), survey.isClosed(LocalDateTime.now()),
+                survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
+                survey.getImageUrls(), survey.getDeadline().toLocalDate(), 0, 0, survey.getPriceTiers().getFirst().unitPrice(),
+                survey.getPriceTiers(), List.of(), new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null),
+                null, null, result);
+    }
+
+    private static Created created(Survey survey) {
+        return new Created(survey.getId(), Survey.Status.OPEN, null, null);
+    }
+
+    private String fingerprint(SurveyRegistration input) {
+        try {
+            return SecretTokens.hash(mapper.writeValueAsString(input));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("수요조사 요청을 비교할 수 없습니다.", exception);
+        }
+    }
+
+    public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, String proposalStatus) {}
+    public record Detail(Long surveyId, String surveyType, Survey.Status status, boolean closed, String title, ArtistSummary artist,
+                         List<String> imageUrls, LocalDate deadline, int respondentCount, long requestedQuantity, int estimatedUnitPrice,
+                         List<Survey.PriceTier> priceTiers, List<CountryResponse> countryResponses, Spec spec,
+                         SourceProposal sourceProposal, MyResponse myResponse, Result result) {}
+    public record ArtistSummary(Long artistId, String name) {}
+    public record CountryResponse(String countryCode, long quantity, boolean isMyCountry) {}
+    public record SourceProposal(String proposerNickname) {}
+    public record MyResponse(int quantity, String countryCode) {}
+    public record Spec(String description, Integer maxQuantityPerPerson, List<String> shipCountryCodes, String shipNote) {}
+    public record Result(Long projectId, long goalAmount, int goalQuantity, int unitPrice) {}
+
+    @Getter
+    @RequiredArgsConstructor
+    private enum Error implements BaseErrorCode {
+        NOT_FOUND(HttpStatus.NOT_FOUND, "SURVEY404_01", "수요조사를 찾을 수 없습니다."),
+        CONFLICT(HttpStatus.CONFLICT, "SURVEY409_50", "이미 다른 수요조사에 사용한 요청 키입니다.");
+
+        private final HttpStatus httpStatus;
+        private final String code;
+        private final String message;
+    }
+}
