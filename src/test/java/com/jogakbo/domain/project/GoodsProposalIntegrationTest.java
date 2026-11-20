@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -139,6 +140,18 @@ class GoodsProposalIntegrationTest extends ProjectLifecycleTestSupport {
         return post("/api/v1/proposals/{id}/decline", proposalId).header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("expectedVersion", version, "declineReason", reason)));
+    }
+
+    @Test
+    void documentsProposalFieldsAndArtistOptionsInSwagger() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/{artistId}/proposals'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/proposals/{proposalId}/decline'].post.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/proposals'].get.parameters[?(@.name == 'bucket')].schema.enum[*]")
+                        .value(hasItem("ACCEPTED")))
+                .andExpect(jsonPath("$.components.schemas.GoodsProposalRequest.properties.priceRange.example").value("FROM_5_TO_15"))
+                .andExpect(jsonPath("$.components.schemas.ArtistGoodsProposalDetail.properties.priceCurrency.example").value("USD"))
+                .andExpect(jsonPath("$.components.schemas.GoodsProposalDeclineRequest.properties.expectedVersion.example").value(0));
     }
 
     private long saveArtist(Member member) {

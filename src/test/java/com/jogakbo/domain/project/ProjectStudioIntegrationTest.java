@@ -348,6 +348,97 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void acceptsTheProposalOnSurveyPublicationAndFollowsItsLineageToAProject() throws Exception {
+        Member artist = approvedFan();
+        String owner = bearer(artist);
+        Member fanMember = saveMember(MemberType.FAN);
+        String fan = bearer(fanMember);
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE member_id = ?", Long.class, artist.getId());
+        long proposalId = sendProposal(fan, artistId);
+        mvc.perform(get("/api/v1/artists/me/proposals/{id}", proposalId).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("SENT"));
+        long image = upload(owner);
+        var survey = new HashMap<String, Object>(Map.of("title", "제안에서 열린 조사", "goodsType", "KEYRING",
+                "imageFileIds", List.of(Long.MAX_VALUE), "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000)),
+                "deadline", LocalDate.now().plusDays(1).toString(), "goalAmount", 330000, "sourceProposalId", proposalId));
+        mvc.perform(surveyRequest(bearer(approvedFan()), survey)).andExpect(status().isConflict());
+        mvc.perform(surveyRequest(owner, survey)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/artists/me/proposals/{id}", proposalId).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("SENT"));
+        survey.put("imageFileIds", List.of(image));
+        var created = mvc.perform(surveyRequest(owner, survey)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.sourceProposalId").value(proposalId))
+                .andExpect(jsonPath("$.data.proposalStatus").value("OPENED_AS_SURVEY")).andReturn();
+        long surveyId = json.readTree(created.getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        responseSurvey = surveyId;
+        mvc.perform(surveyRequest(owner, survey)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.surveyId").value(surveyId));
+        mvc.perform(get(SURVEYS + "/{id}", surveyId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceProposal.proposerNickname").value(fanMember.getNickname()));
+        mvc.perform(get("/api/v1/members/me/proposals").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].status").value("OPENED_AS_SURVEY"))
+                .andExpect(jsonPath("$.data.content[0].surveyId").value(surveyId));
+        mvc.perform(respond(fan, surveyId, 2)).andExpect(status().isOk());
+        mvc.perform(put("/api/v1/artists/{id}/follow", artistId).header("Authorization", fan)).andExpect(status().isOk());
+
+        setShipping(admin(), 2300);
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusSeconds(1), surveyId);
+        var project = projectBody(image);
+        project.put("sourceProposalId", proposalId);
+        mvc.perform(request(owner, project)).andExpect(status().isConflict());
+        project.put("sourceSurveyId", surveyId);
+        project.put("sourceProposalId", Long.MAX_VALUE);
+        mvc.perform(request(owner, project)).andExpect(status().isConflict());
+        project.remove("sourceProposalId");
+        long projectId = projectId(mvc.perform(request(owner, project)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(request(owner, project)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.projectId").value(projectId));
+        mvc.perform(surveyRequest(owner, survey)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.proposalStatus").value("OPENED_AS_SURVEY"));
+        mvc.perform(get("/api/v1/members/me/proposals").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].status").value("OPENED_AS_PROJECT"))
+                .andExpect(jsonPath("$.data.content[0].surveyId").value(surveyId))
+                .andExpect(jsonPath("$.data.content[0].projectId").value(projectId));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].type").value("PROPOSAL_RESULT"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM participations WHERE project_id = ?", Long.class, projectId)).isZero();
+    }
+
+    @Test
+    void directlyPublishesAnOwnedProposalAndCannotDeclineItAfterwards() throws Exception {
+        Member artist = approvedFan();
+        String owner = bearer(artist);
+        String fan = bearer(saveMember(MemberType.FAN));
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE member_id = ?", Long.class, artist.getId());
+        long proposalId = sendProposal(fan, artistId);
+        setShipping(admin(), 2300);
+        var project = projectBody(upload(owner));
+        project.put("sourceProposalId", proposalId);
+        long projectId = projectId(mvc.perform(request(owner, project)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(post("/api/v1/proposals/{id}/decline", proposalId).header("Authorization", owner)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":0}")).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/artists/me/proposals").param("bucket", "ACCEPTED").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.accepted").value(1))
+                .andExpect(jsonPath("$.data.content[0].projectId").value(projectId));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", fan)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].target.id").value(proposalId));
+    }
+
+    private long sendProposal(String fan, long artistId) throws Exception {
+        var response = mvc.perform(post("/api/v1/artists/{id}/proposals", artistId).header("Authorization", fan)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                        "goodsType", "KEYRING", "message", "굿즈 제안")))).andExpect(status().isCreated()).andReturn();
+        return json.readTree(response.getResponse().getContentAsString()).at("/data/proposalId").asLong();
+    }
+
+    private MockHttpServletRequestBuilder surveyRequest(String owner, Map<String, Object> body) throws Exception {
+        return post(SURVEYS).header("Authorization", owner).header("Idempotency-Key", "proposal-to-survey")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+
+    @Test
     void exposesOwnedProjectAndFilteredParticipantsToTheArtistAndOperationalSummaryToTheAdmin() throws Exception {
         String admin = admin();
         String owner = bearer(approvedFan());

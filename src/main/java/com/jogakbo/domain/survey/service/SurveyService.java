@@ -10,8 +10,10 @@ import com.jogakbo.domain.member.entity.MemberStatus;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
-import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
+import com.jogakbo.domain.proposal.entity.GoodsProposal;
+import com.jogakbo.domain.proposal.repository.GoodsProposalRepository;
+import com.jogakbo.domain.proposal.service.ProposalPublication;
 import com.jogakbo.domain.survey.dto.SurveyRegistration;
 import com.jogakbo.domain.survey.dto.SurveyResponses;
 import com.jogakbo.domain.survey.entity.Survey;
@@ -46,9 +48,11 @@ public class SurveyService {
     private final MemberAccess memberAccess;
     private final MemberRepository members;
     private final ProfileFileService files;
+    private final GoodsProposalRepository proposals;
+    private final ProposalPublication publication;
     private final ObjectMapper mapper;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Created register(Long memberId, String idempotencyKey, SurveyRegistration input) {
         var artist = access.artist(memberId, true);
         String key = null;
@@ -62,10 +66,10 @@ public class SurveyService {
             var existing = surveys.findByArtistIdAndRegistrationKey(artist.getId(), key);
             if (existing.isPresent()) {
                 if (!hash.equals(existing.get().getRegistrationHash())) throw new CustomException(Error.CONFLICT);
-                return created(existing.get());
+                return created(existing.get(), input.sourceProposalId());
             }
         }
-        if (input.sourceProposalId() != null) throw new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE);
+        var source = publication.lockSent(input.sourceProposalId(), artist.getId());
         if (!input.deadline().isAfter(LocalDate.now()) || input.deadline().getYear() > 9999) {
             throw new InvalidInputException("deadline: 수요조사 마감일은 미래 날짜여야 합니다.");
         }
@@ -79,8 +83,10 @@ public class SurveyService {
         }
         var images = input.imageFileIds().stream().map(id -> files.findOwnedArtistImageUrl(memberId, id, "PROJECT_IMAGE")).toList();
         var tiers = input.priceTiers().stream().map(tier -> new Survey.PriceTier(tier.minQuantity(), tier.unitPrice())).toList();
-        return created(surveys.save(Survey.open(artist, input.title().strip(), input.goodsType().name(), images,
-                tiers, input.maxQuantityPerPerson(), input.goalAmount(), input.deadline().atTime(23, 59, 59), key, hash)));
+        var survey = surveys.save(Survey.open(artist, input.title().strip(), input.goodsType().name(), images,
+                tiers, input.maxQuantityPerPerson(), input.goalAmount(), input.deadline().atTime(23, 59, 59), key, hash));
+        publication.openedSurvey(source, survey.getId(), LocalDateTime.now());
+        return created(survey, input.sourceProposalId());
     }
 
     @Transactional(readOnly = true)
@@ -95,6 +101,7 @@ public class SurveyService {
                 .map(response -> new MyResponse(response.getQuantity(), response.getCountryCode())).orElse(null);
         var totals = responses.totalsByCountry(surveyId);
         var summary = summary(survey, totals);
+        var sourceProposal = proposals.findProposerNicknameBySurveyId(surveyId).map(SourceProposal::new).orElse(null);
         var countries = totals.stream().map(total -> new CountryResponse(total.getCountryCode(), total.getQuantity(),
                 total.getCountryCode().equals(country))).toList();
         var project = survey.getResultProject();
@@ -108,7 +115,7 @@ public class SurveyService {
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
                 survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
                 summary.requestedQuantity(), summary.estimatedUnitPrice(), survey.getPriceTiers(), countries,
-                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), null, own, result);
+                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), sourceProposal, own, result);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -169,8 +176,9 @@ public class SurveyService {
 
     record ResponseSummary(long respondentCount, long requestedQuantity, int estimatedUnitPrice) {}
 
-    private static Created created(Survey survey) {
-        return new Created(survey.getId(), Survey.Status.OPEN, null, null);
+    private static Created created(Survey survey, Long proposalId) {
+        return new Created(survey.getId(), Survey.Status.OPEN, proposalId,
+                proposalId == null ? null : GoodsProposal.Status.OPENED_AS_SURVEY);
     }
 
     private String fingerprint(SurveyRegistration input) {
@@ -182,7 +190,7 @@ public class SurveyService {
     }
 
     @Schema(name = "SurveyCreated")
-    public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, String proposalStatus) {}
+    public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, GoodsProposal.Status proposalStatus) {}
 
     @Schema(name = "SurveyDetail")
     public record Detail(@Schema(example = "11") Long surveyId,

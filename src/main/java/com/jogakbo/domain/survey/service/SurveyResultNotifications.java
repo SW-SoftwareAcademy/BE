@@ -17,8 +17,9 @@ public class SurveyResultNotifications {
     private final SurveyResponseRepository responses;
     private final NotificationPublisher notifications;
 
-    public Set<Long> projectOpened(Survey survey, Project project) {
-        var recipients = responses.findActiveRespondents(survey.getId()).stream().map(Member::getId).toList();
+    public Set<Long> projectOpened(Survey survey, Project project, Long alreadyNotifiedMemberId) {
+        var recipients = responses.findActiveRespondents(survey.getId()).stream().map(Member::getId)
+                .filter(id -> !id.equals(alreadyNotifiedMemberId)).toList();
         var notice = new NotificationPublisher.Notice(Notification.Type.PROJECT_OPENED, Notification.TargetType.PROJECT,
                 project.getId(), NotificationPublisher.PushPreference.GENERAL, null);
         recipients.forEach(memberId -> notifications.publish(memberId, notice,

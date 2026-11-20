@@ -20,6 +20,9 @@ import java.time.LocalDateTime;
 @Table(name = "goods_proposals", indexes = {
         @Index(name = "idx_goods_proposals_member", columnList = "member_id,created_at,id"),
         @Index(name = "idx_goods_proposals_artist", columnList = "artist_id,status,created_at,id")
+}, uniqueConstraints = {
+        @UniqueConstraint(name = "uk_goods_proposal_survey", columnNames = "survey_id"),
+        @UniqueConstraint(name = "uk_goods_proposal_project", columnNames = "project_id")
 })
 public class GoodsProposal extends BaseTimeEntity {
     public enum Status { SENT, OPENED_AS_SURVEY, OPENED_AS_PROJECT, DECLINED }
@@ -95,6 +98,18 @@ public class GoodsProposal extends BaseTimeEntity {
     public void decline(DeclineReason reason, LocalDateTime now) {
         status = Status.DECLINED;
         declineReason = reason;
+        respondedAt = now;
+    }
+
+    public void openAsSurvey(Long surveyId, LocalDateTime now) {
+        status = Status.OPENED_AS_SURVEY;
+        this.surveyId = surveyId;
+        respondedAt = now;
+    }
+
+    public void openAsProject(Long projectId, LocalDateTime now) {
+        status = Status.OPENED_AS_PROJECT;
+        this.projectId = projectId;
         respondedAt = now;
     }
 

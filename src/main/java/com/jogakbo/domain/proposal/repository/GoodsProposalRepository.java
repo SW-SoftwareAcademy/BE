@@ -37,6 +37,12 @@ public interface GoodsProposalRepository extends Repository<GoodsProposal, Long>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GoodsProposal> findLockedByIdAndArtistId(Long id, Long artistId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<GoodsProposal> findLockedBySurveyIdAndArtistId(Long surveyId, Long artistId);
+
+    @Query("select p.member.nickname from GoodsProposal p where p.surveyId = :surveyId")
+    Optional<String> findProposerNicknameBySurveyId(Long surveyId);
+
     interface StatusCount {
         GoodsProposal.Status getStatus();
         long getTotal();

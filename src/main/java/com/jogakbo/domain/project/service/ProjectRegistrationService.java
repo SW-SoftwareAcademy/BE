@@ -19,6 +19,7 @@ import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
+import com.jogakbo.domain.proposal.service.ProposalPublication;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.domain.survey.service.SurveyResultNotifications;
@@ -51,6 +52,7 @@ public class ProjectRegistrationService {
     private final ArtistFollowRepository follows;
     private final NotificationPublisher notifications;
     private final SurveyResultNotifications surveyResults;
+    private final ProposalPublication publication;
     private final ObjectMapper mapper;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -70,7 +72,7 @@ public class ProjectRegistrationService {
                 return ProjectRegistered.from(saved.get());
             }
         }
-        if (input.sourceProposalId() != null || input.sourceAnalysisId() != null) {
+        if (input.sourceAnalysisId() != null) {
             throw new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE);
         }
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
@@ -92,6 +94,7 @@ public class ProjectRegistrationService {
         Survey source = input.sourceSurveyId() == null ? null : surveys.findLockedByIdAndArtistId(input.sourceSurveyId(), artist.getId())
                 .filter(survey -> survey.getStatus() == Survey.Status.OPEN && survey.isClosed(now))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE));
+        var sourceProposal = publication.lockForProject(input.sourceProposalId(), input.sourceSurveyId(), artist.getId());
         var policy = policies.current();
         var destinations = new LinkedHashSet<>(input.shipCountryCodes());
         if (destinations.size() != input.shipCountryCodes().size() || !policy.shipping().keySet().containsAll(destinations)) {
@@ -111,12 +114,14 @@ public class ProjectRegistrationService {
                 policy.version(), key, hash));
         countries.saveAll(destinations.stream()
                 .map(code -> ProjectCountry.forProject(project.getId(), code, policy.shipping().get(code))).toList());
-        Set<Long> notifiedRespondents = Set.of();
+        var notified = new LinkedHashSet<Long>();
+        Long proposerId = publication.openedProject(sourceProposal, project.getId(), now);
+        if (proposerId != null) notified.add(proposerId);
         if (source != null) {
             source.openAsProject(project);
-            notifiedRespondents = surveyResults.projectOpened(source, project);
+            notified.addAll(surveyResults.projectOpened(source, project, proposerId));
         }
-        notifyFollowers(project, notifiedRespondents);
+        notifyFollowers(project, notified);
         return ProjectRegistered.from(project);
     }
 

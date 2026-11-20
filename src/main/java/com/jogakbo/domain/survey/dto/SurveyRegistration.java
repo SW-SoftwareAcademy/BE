@@ -17,7 +17,7 @@ public record SurveyRegistration(
         @Positive @Schema(example = "5") Integer maxQuantityPerPerson,
         @NotNull @Schema(example = "2027-01-31") LocalDate deadline,
         @NotNull @Positive @Schema(example = "330000") Long goalAmount,
-        @Positive @Schema(description = "제안 도메인 연동 후 사용할 필드입니다.") Long sourceProposalId
+        @Positive @Schema(description = "수요조사 발행과 함께 수락할 본인의 새 굿즈 제안 ID", example = "77") Long sourceProposalId
 ) {
     public record PriceTier(@NotNull @Positive @Schema(example = "30") Integer minQuantity,
                             @NotNull @Positive @Schema(example = "11000") Integer unitPrice) {}
