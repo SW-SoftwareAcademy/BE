@@ -9,6 +9,7 @@ import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -58,7 +59,7 @@ class ArtistPostReadIntegrationTest extends ProjectLifecycleTestSupport {
         long project = saveProject("RECRUITING", 0);
         long artist = jdbc.queryForObject("SELECT artist_id FROM projects WHERE id = ?", Long.class, project);
         long post = posts.save(new ArtistPost(artist, "프로젝트", project, List.of())).getId();
-        long survey = survey(artist, LocalDateTime.now().plusDays(2));
+        long survey = survey(artist, LocalDateTime.now().minusDays(2));
         long surveyPost = posts.save(new ArtistPost(artist, "조사", null, List.of())).getId();
         jdbc.update("UPDATE posts SET link_type = 'SURVEY', linked_survey_id = ? WHERE id = ?", survey, surveyPost);
         mvc.perform(get(POSTS + "/{id}", surveyPost)).andExpect(status().isOk())
@@ -70,6 +71,71 @@ class ArtistPostReadIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(POSTS + "/{id}", foreign)).andExpect(status().isOk()).andExpect(jsonPath("$.data.link").isEmpty());
         jdbc.update("UPDATE projects SET status = 'TAKEN_DOWN' WHERE id = ?", project);
         mvc.perform(get(POSTS + "/{id}", post)).andExpect(status().isOk()).andExpect(jsonPath("$.data.link").isEmpty());
+    }
+
+    @Test
+    void feedFiltersFollowedRecentPostsAndReturnsTheFirstThreeOpenItemsWithOwnState() throws Exception {
+        LocalDateTime now = LocalDateTime.now();
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        String feed = POSTS + "/feed";
+        mvc.perform(get(feed)).andExpect(status().isUnauthorized());
+        mvc.perform(get(feed).header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followingCount").value(0)).andExpect(jsonPath("$.data.openItems.totalCount").value(0))
+                .andExpect(jsonPath("$.data.content").isEmpty());
+
+        long project = saveProject("RECRUITING", 0);
+        long artist = jdbc.queryForObject("SELECT artist_id FROM projects WHERE id = ?", Long.class, project);
+        long foreignArtist = saveArtist(saveMember(MemberType.ARTIST));
+        Member hiddenMember = saveMember(MemberType.ARTIST);
+        long hiddenArtist = saveArtist(hiddenMember);
+        long earlySurvey = survey(artist, now.plusDays(1));
+        long lateSurvey = survey(artist, now.plusDays(3));
+        long lastSurvey = survey(artist, now.plusDays(4));
+        long foreignSurvey = survey(foreignArtist, now.plusHours(1));
+        long hiddenSurvey = survey(hiddenArtist, now.plusHours(2));
+        long expired = survey(artist, now.minusHours(1));
+        try {
+            jdbc.update("UPDATE projects SET funding_end_at = ? WHERE id = ?", now.plusDays(2), project);
+            long old = posts.save(new ArtistPost(artist, "8일 전", null, List.of())).getId();
+            jdbc.update("UPDATE posts SET created_at = ? WHERE id = ?", now.minusDays(8), old);
+            posts.save(new ArtistPost(artist, "이전 소식", null, List.of()));
+            long newest = posts.save(new ArtistPost(artist, "최근 소식", project, List.of())).getId();
+            posts.save(new ArtistPost(foreignArtist, "팔로우하지 않는 작가", null, List.of()));
+            posts.save(new ArtistPost(hiddenArtist, "비공개 작가", null, List.of()));
+            mvc.perform(put("/api/v1/artists/{id}/follow", artist).header("Authorization", token)).andExpect(status().isOk());
+            mvc.perform(put("/api/v1/artists/{id}/follow", hiddenArtist).header("Authorization", token)).andExpect(status().isOk());
+            jdbc.update("UPDATE members SET status = 'WITHDRAWN' WHERE id = ?", hiddenMember.getId());
+            mvc.perform(put("/api/v1/surveys/{id}/responses/me", earlySurvey).header("Authorization", token)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":2}")).andExpect(status().isOk());
+            String other = bearer(saveMember(MemberType.FAN));
+            mvc.perform(put("/api/v1/surveys/{id}/responses/me", earlySurvey).header("Authorization", other)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":3}")).andExpect(status().isOk());
+            jdbc.update("""
+                    INSERT INTO participations (project_id, member_id, participation_type, status, country_code, quantity,
+                                                boarding_number, payment_method_type, boarded_at, created_at, updated_at)
+                    VALUES (?, ?, 'BOARDING', 'BOARDING', 'JP', 1, 19, 'CARD', ?, ?, ?)
+                    """, project, fan.getId(), CREATED_AT, CREATED_AT, CREATED_AT);
+            mvc.perform(get(feed).param("size", "1").header("Authorization", token)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.followingCount").value(1))
+                    .andExpect(jsonPath("$.data.content.length()").value(1))
+                    .andExpect(jsonPath("$.data.content[0].postId").value(newest))
+                    .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
+                    .andExpect(jsonPath("$.data.openItems.totalCount").value(4))
+                    .andExpect(jsonPath("$.data.openItems.items.length()").value(3))
+                    .andExpect(jsonPath("$.data.openItems.items[0].surveyId").value(earlySurvey))
+                    .andExpect(jsonPath("$.data.openItems.items[0].respondentCount").value(2))
+                    .andExpect(jsonPath("$.data.openItems.items[0].requestedQuantity").value(5))
+                    .andExpect(jsonPath("$.data.openItems.items[0].myResponseQuantity").value(2))
+                    .andExpect(jsonPath("$.data.openItems.items[1].projectId").value(project))
+                    .andExpect(jsonPath("$.data.openItems.items[1].myParticipation.boardingNumber").value(19))
+                    .andExpect(jsonPath("$.data.openItems.items[2].surveyId").value(lateSurvey));
+        } finally {
+            for (long survey : List.of(earlySurvey, lateSurvey, lastSurvey, foreignSurvey, hiddenSurvey, expired)) {
+                jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", now.minusDays(1), survey);
+            }
+            jdbc.update("UPDATE projects SET status = 'TAKEN_DOWN' WHERE id = ?", project);
+        }
     }
 
     private long saveArtist(Member member) {

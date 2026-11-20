@@ -17,6 +17,8 @@ public interface SurveyResponseRepository extends Repository<SurveyResponse, Lon
     void delete(SurveyResponse response);
     Optional<SurveyResponse> findBySurveyIdAndMemberId(Long surveyId, Long memberId);
 
+    List<SurveyResponse> findAllByMemberIdAndSurveyIdIn(Long memberId, Collection<Long> surveyIds);
+
     @EntityGraph(attributePaths = {"survey", "survey.artist", "survey.resultProject"})
     Page<SurveyResponse> findAllByMemberIdOrderByRespondedAtDescIdDesc(Long memberId, Pageable page);
 

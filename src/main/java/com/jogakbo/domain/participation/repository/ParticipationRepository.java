@@ -46,6 +46,9 @@ public interface ParticipationRepository extends Repository<Participation, Long>
     Optional<Participation> findFirstByMemberIdAndProjectIdAndStatusInOrderByIdDesc(
             Long memberId, Long projectId, Collection<ParticipationStatus> statuses);
 
+    List<Participation> findAllByMemberIdAndProjectIdInAndStatusInOrderByIdDesc(
+            Long memberId, Collection<Long> projectIds, Collection<ParticipationStatus> statuses);
+
     @EntityGraph(attributePaths = {"project", "project.artist"})
     @Query("select p from Participation p where p.memberId = :memberId and " + TICKET_STATUS
             + " in :statuses and (:departed is null"

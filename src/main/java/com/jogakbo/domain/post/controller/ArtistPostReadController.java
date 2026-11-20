@@ -1,5 +1,6 @@
 package com.jogakbo.domain.post.controller;
 
+import com.jogakbo.domain.post.dto.response.PostFeed;
 import com.jogakbo.domain.post.dto.response.PostView;
 import com.jogakbo.domain.post.service.ArtistPostQueryService;
 import com.jogakbo.global.common.BaseResponse;
@@ -44,5 +45,21 @@ public class ArtistPostReadController {
     public BaseResponse<PostView> detail(@Parameter(example = "501") @PathVariable Long postId,
                                          @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(posts.detail(postId, memberId));
+    }
+
+    @Operation(summary = "팔로우 작가 소식 피드 조회", description = """
+            팔로우한 공개 작가가 최근 7일 동안 올린 게시물을 최신순으로 조회합니다.
+            열린 수요조사와 모집 중 공동제작은 마감순 최대 3건과 전체 건수, 내 응답·탑승 상태를 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 페이지 조건")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 권한 필요")
+    @GetMapping("/posts/feed")
+    public BaseResponse<PostFeed> feed(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(posts.feed(memberId, PageQuery.parse(page, size)));
     }
 }

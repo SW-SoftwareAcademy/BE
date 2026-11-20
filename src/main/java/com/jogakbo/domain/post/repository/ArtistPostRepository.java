@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
@@ -14,6 +15,10 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
             from ArtistPost p join Artist a on a.id = p.artistId join a.member m
             where
             """ + ArtistRepository.PUBLIC_ARTIST_OWNER;
+    String FOLLOWED_RECENT_POSTS = PUBLIC_POST + """
+             and p.createdAt between :since and :now
+             and exists (select 1 from ArtistFollow f where f.artistId = p.artistId and f.memberId = :memberId)
+            """;
 
     ArtistPost save(ArtistPost post);
     Optional<ArtistPost> findByIdAndArtistId(Long id, Long artistId);
@@ -22,4 +27,8 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
 
     @Query("select p " + PUBLIC_POST + " and p.id = :id")
     Optional<ArtistPost> findPublicById(Long id);
+
+    @Query(value = "select p " + FOLLOWED_RECENT_POSTS + " order by p.createdAt desc, p.id desc",
+            countQuery = "select count(p) " + FOLLOWED_RECENT_POSTS)
+    Page<ArtistPost> findFollowedRecentPosts(Long memberId, LocalDateTime since, LocalDateTime now, Pageable page);
 }
