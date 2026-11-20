@@ -12,6 +12,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
+
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -22,6 +24,7 @@ import org.hibernate.type.SqlTypes;
 public class GoodsProposal extends BaseTimeEntity {
     public enum Status { SENT, OPENED_AS_SURVEY, OPENED_AS_PROJECT, DECLINED }
     public enum PriceRange { UNDER_5, FROM_5_TO_15, OVER_15 }
+    public enum DeclineReason { SCHEDULE, SIMILAR_GOODS, UNSUITABLE_WORK, OTHER }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -62,6 +65,16 @@ public class GoodsProposal extends BaseTimeEntity {
     @Column(nullable = false, length = 30)
     private Status status;
 
+    @Version
+    @Column(nullable = false)
+    private long version;
+
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 30)
+    private DeclineReason declineReason;
+
+    private LocalDateTime respondedAt;
+
     private Long surveyId;
     private Long projectId;
 
@@ -77,5 +90,18 @@ public class GoodsProposal extends BaseTimeEntity {
         this.priceRange = priceRange;
         this.priceCurrency = priceRange == null ? null : "USD";
         this.status = Status.SENT;
+    }
+
+    public void decline(DeclineReason reason, LocalDateTime now) {
+        status = Status.DECLINED;
+        declineReason = reason;
+        respondedAt = now;
+    }
+
+    public String referenceImageUrl() {
+        if (referencePost == null || referencePost.getImageUrls() == null || referencePost.getImageUrls().isEmpty()) {
+            return null;
+        }
+        return referencePost.getImageUrls().getFirst();
     }
 }
