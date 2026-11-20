@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProjectLike {
     public static final String TARGET_TYPE = "PROJECT";
+    public static final String POST_TARGET_TYPE = "POST";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,8 +39,16 @@ public class ProjectLike {
     private LocalDateTime createdAt;
 
     public ProjectLike(Long memberId, Long projectId) {
+        this(memberId, TARGET_TYPE, projectId);
+    }
+
+    public static ProjectLike forPost(Long memberId, Long postId) {
+        return new ProjectLike(memberId, POST_TARGET_TYPE, postId);
+    }
+
+    private ProjectLike(Long memberId, String targetType, Long targetId) {
         this.memberId = memberId;
-        this.targetType = TARGET_TYPE;
-        this.targetId = projectId;
+        this.targetType = targetType;
+        this.targetId = targetId;
     }
 }

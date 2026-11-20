@@ -29,6 +29,9 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     @EntityGraph(attributePaths = "artist")
     List<Project> findAllByIdIn(Collection<Long> ids);
 
+    @EntityGraph(attributePaths = "artist")
+    List<Project> findAllByIdInAndStatusIn(Collection<Long> ids, Collection<ProjectStatus> statuses);
+
     String PUBLIC_FEED = """
             select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering
             from projects p
@@ -43,6 +46,29 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by ordering asc, id desc, kind",
             countQuery = "select count(*) from (" + PUBLIC_FEED + ") feed", nativeQuery = true)
     Page<FeedRow> findPublicFeed(boolean includeProjects, String countryCode, LocalDateTime now, Pageable pageable);
+
+    String FOLLOWED_PUBLIC_ARTISTS = """
+            join artist_follows f on f.artist_id = item.artist_id
+            join artists a on a.id = item.artist_id
+            join members m on m.id = a.member_id
+            where f.member_id = :memberId and m.role = 'USER' and m.artist_status = 'APPROVED' and m.status = 'ACTIVE'
+            """;
+    String FOLLOWED_OPEN_FEED = """
+            select item.id as id, 'PROJECT' as kind, item.funding_end_at as ordering
+            from projects item
+            """ + FOLLOWED_PUBLIC_ARTISTS + """
+              and item.status = 'RECRUITING' and item.funding_start_at <= :now and item.funding_end_at > :now
+              and item.failure_decision_pending_at is null
+            union all
+            select item.id as id, 'SURVEY' as kind, item.deadline as ordering
+            from surveys item
+            """ + FOLLOWED_PUBLIC_ARTISTS + """
+              and item.status = 'OPEN' and item.deadline > :now
+            """;
+
+    @Query(value = "select id, kind from (" + FOLLOWED_OPEN_FEED + ") feed order by ordering asc, id desc, kind",
+            countQuery = "select count(*) from (" + FOLLOWED_OPEN_FEED + ") feed", nativeQuery = true)
+    Page<FeedRow> findFollowedOpenFeed(Long memberId, LocalDateTime now, Pageable pageable);
 
     String STUDIO_SURVEYS = """
             from surveys s join artists a on s.artist_id = a.id

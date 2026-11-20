@@ -12,7 +12,7 @@ import java.util.List;
 
 @Entity
 @Getter
-@Table(name = "posts")
+@Table(name = "posts", indexes = @Index(name = "idx_posts_artist_created", columnList = "artist_id,created_at,id"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ArtistPost extends BaseTimeEntity {
     @Id
@@ -24,6 +24,7 @@ public class ArtistPost extends BaseTimeEntity {
     private String content;
     @Column(length = 10)
     private String linkType;
+    private Long linkedSurveyId;
     private Long linkedProjectId;
     @Column(nullable = false)
     private int likeCount;
@@ -36,5 +37,13 @@ public class ArtistPost extends BaseTimeEntity {
         this.linkedProjectId = projectId;
         this.linkType = projectId == null ? null : "PROJECT";
         this.imageUrls = List.copyOf(images);
+    }
+
+    public void incrementLikeCount() {
+        likeCount++;
+    }
+
+    public void decrementLikeCount() {
+        if (likeCount > 0) likeCount--;
     }
 }
