@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProjectLike {
     public static final String TARGET_TYPE = "PROJECT";
+    public static final String POST_TARGET_TYPE = "POST";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

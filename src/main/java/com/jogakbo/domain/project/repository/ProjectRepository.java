@@ -29,6 +29,9 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     @EntityGraph(attributePaths = "artist")
     List<Project> findAllByIdIn(Collection<Long> ids);
 
+    @EntityGraph(attributePaths = "artist")
+    List<Project> findAllByIdInAndStatusIn(Collection<Long> ids, Collection<ProjectStatus> statuses);
+
     String PUBLIC_FEED = """
             select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering
             from projects p

@@ -4,6 +4,7 @@ import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.post.entity.ArtistPost;
+import com.jogakbo.domain.post.exception.PostErrorCode;
 import com.jogakbo.domain.post.repository.ArtistPostRepository;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
 import com.jogakbo.domain.proposal.dto.ArtistProposals;
@@ -46,7 +47,7 @@ public class GoodsProposalService {
         if (request.referencePostId() != null) {
             if (referenceText != null) throw new InvalidInputException("작품 게시물과 직접 입력 중 하나만 보내 주세요.");
             reference = posts.findByIdAndArtistId(request.referencePostId(), artistId)
-                    .orElseThrow(() -> new CustomException(ProposalErrorCode.REFERENCE_POST_NOT_FOUND));
+                    .orElseThrow(() -> new CustomException(PostErrorCode.POST_NOT_FOUND));
         }
         var proposal = proposals.save(new GoodsProposal(member, artist, request.goodsType(), reference, referenceText,
                 request.message().strip(), request.priceRange()));
