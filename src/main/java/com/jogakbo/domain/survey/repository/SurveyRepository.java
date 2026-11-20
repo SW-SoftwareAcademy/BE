@@ -21,7 +21,12 @@ public interface SurveyRepository extends Repository<Survey, Long> {
 
     Optional<Survey> findByArtistIdAndRegistrationKey(Long artistId, String registrationKey);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Survey> findByIdAndArtistId(Long id, Long artistId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Survey> findLockedByIdAndArtistId(Long id, Long artistId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Survey> findLockedById(Long id);
 
 }

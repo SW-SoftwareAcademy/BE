@@ -21,10 +21,12 @@ import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.domain.survey.service.SurveyResultNotifications;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -48,9 +50,10 @@ public class ProjectRegistrationService {
     private final ProfileFileService files;
     private final ArtistFollowRepository follows;
     private final NotificationPublisher notifications;
+    private final SurveyResultNotifications surveyResults;
     private final ObjectMapper mapper;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectRegistered register(Long memberId, String key, ProjectRegistration input) {
         if (access.lockUser(memberId).getArtistStatus() != ArtistStatus.APPROVED) throw artistRequired();
         var artist = artists.findByMemberId(memberId).orElseThrow(ProjectRegistrationService::artistRequired);
@@ -86,7 +89,7 @@ public class ProjectRegistrationService {
                 || input.goalAmount() > Long.MAX_VALUE / 100) {
             throw new InvalidInputException("goalAmount: 계산 가능한 목표 금액을 초과합니다.");
         }
-        Survey source = input.sourceSurveyId() == null ? null : surveys.findByIdAndArtistId(input.sourceSurveyId(), artist.getId())
+        Survey source = input.sourceSurveyId() == null ? null : surveys.findLockedByIdAndArtistId(input.sourceSurveyId(), artist.getId())
                 .filter(survey -> survey.getStatus() == Survey.Status.OPEN && survey.isClosed(now))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE));
         var policy = policies.current();
@@ -108,8 +111,12 @@ public class ProjectRegistrationService {
                 policy.version(), key, hash));
         countries.saveAll(destinations.stream()
                 .map(code -> ProjectCountry.forProject(project.getId(), code, policy.shipping().get(code))).toList());
-        if (source != null) source.openAsProject(project);
-        notifyFollowers(project);
+        Set<Long> notifiedRespondents = Set.of();
+        if (source != null) {
+            source.openAsProject(project);
+            notifiedRespondents = surveyResults.projectOpened(source, project);
+        }
+        notifyFollowers(project, notifiedRespondents);
         return ProjectRegistered.from(project);
     }
 
@@ -123,11 +130,12 @@ public class ProjectRegistrationService {
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().strip()));
     }
 
-    private void notifyFollowers(Project project) {
+    private void notifyFollowers(Project project, Set<Long> notifiedRespondents) {
         Long artistId = project.getArtist().getId();
         var notice = new NotificationPublisher.Notice(Notification.Type.NEW_PROJECT, Notification.TargetType.PROJECT,
                 project.getId(), NotificationPublisher.PushPreference.NEW_PROJECT, artistId);
-        follows.findNewProjectRecipientIds(artistId).forEach(memberId -> notifications.publish(memberId, notice,
+        follows.findNewProjectRecipientIds(artistId).stream().filter(memberId -> !notifiedRespondents.contains(memberId))
+                .forEach(memberId -> notifications.publish(memberId, notice,
                 language -> new NotificationPublisher.Text(switch (language) {
                     case "en" -> "A new project is open";
                     case "ja" -> "新しい共同制作が始まりました";

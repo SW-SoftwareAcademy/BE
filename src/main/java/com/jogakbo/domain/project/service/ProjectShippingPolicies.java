@@ -69,6 +69,10 @@ public class ProjectShippingPolicies {
                 .orElseGet(() -> new Snapshot(0, Map.of(), null));
     }
 
+    public Set<String> configuredShippingCountries() {
+        return current().shipping().keySet();
+    }
+
     private static void validateTiers(List<ShippingTier> tiers) {
         int previousQuantity = 0;
         int previousFee = Integer.MAX_VALUE;

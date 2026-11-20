@@ -6,6 +6,7 @@ import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberAddress;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.artist.entity.ArtistRequest;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
 
@@ -23,7 +24,8 @@ public record MemberMeResponse(Long memberId, String email, MemberType memberTyp
                 member.getArtistStatus(), defaultAddress, summary, pendingPayment, artistId, artistApplication);
     }
 
-    public record Summary(long followingCount, long pastParticipationCount) {}
+    public record Summary(long followingCount, long pastParticipationCount,
+                          @Schema(description = "취소한 응답을 제외한 내 수요조사 응답 수", example = "2") long surveyResponseCount) {}
 
     public record PendingPayment(Long participationId, String projectTitle, LocalDateTime paymentDeadline) {}
 

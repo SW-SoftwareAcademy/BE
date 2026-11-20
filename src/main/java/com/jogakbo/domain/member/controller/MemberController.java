@@ -12,6 +12,8 @@ import com.jogakbo.domain.member.dto.response.MemberWithdrawalCheck;
 import com.jogakbo.domain.member.service.MemberLocaleService;
 import com.jogakbo.domain.member.service.MemberProfileService;
 import com.jogakbo.domain.member.service.MemberWithdrawalService;
+import com.jogakbo.domain.survey.dto.SurveyResponses;
+import com.jogakbo.domain.survey.service.SurveyService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageQuery;
 import com.jogakbo.global.common.PageResponse;
@@ -40,6 +42,7 @@ public class MemberController {
     private final MemberLocaleService memberLocaleService;
     private final MemberWithdrawalService memberWithdrawalService;
     private final ArtistFollowService artistFollowService;
+    private final SurveyService surveys;
 
     @Operation(summary = "내 팔로잉 작가 목록 조회", description = """
             현재 로그인한 팬이 팔로우한 공개 작가를 페이지로 조회합니다.
@@ -61,10 +64,28 @@ public class MemberController {
     }
 
     @Operation(summary = "내 정보 조회",
-            description = "현재 로그인한 팬의 프로필, 팔로잉 작가 수, 지난 뱃표 수, 가장 가까운 결제 대기 뱃표를 조회합니다.")
+            description = "현재 로그인한 팬의 프로필, 팔로잉 작가 수, 수요조사 응답 수, 지난 뱃표 수, 가장 가까운 결제 대기 뱃표를 조회합니다.")
     @GetMapping
     public BaseResponse<MemberMeResponse> getMe(@AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(memberProfileService.getMe(memberId));
+    }
+
+    @Operation(summary = "내 수요조사 응답 목록 조회", description = """
+            본인의 수요조사 응답을 최근 제출·변경순으로 조회합니다. 취소한 응답은 제외합니다.
+            OPEN 상태라도 closed가 true이면 응답을 바꿀 수 없습니다. 공동제작 전환 시 projectId를 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "잘못된 페이지 조건")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @GetMapping("/survey-responses")
+    public BaseResponse<PageResponse<SurveyResponses.History>> surveyHistory(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0", example = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20", example = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(surveys.history(memberId, PageQuery.parse(page, size)));
     }
 
     @Operation(summary = "탈퇴 가능 여부 조회",
