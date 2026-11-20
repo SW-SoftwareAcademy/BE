@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.*;
 public class AdminProjectStudioController {
     private final ProjectStudioQuery studio;
 
-    @Operation(summary = "관리자 공동제작 목록 조회", description = """
+    @Operation(summary = "관리자 공동제작·수요조사 목록 조회", description = """
             제목이나 작가명으로 검색하고 화면 상태별 건수를 확인합니다.
             주의 항목만 보기에서 결제 미달 위험, 모집·결제 실패, 발송 지연 건을 조회합니다.
-            현재 목록에 수요조사는 포함되지 않습니다.
+            수요조사 항목에는 respondentCount와 requestedQuantity를 반환합니다. 마감된 조사는 SURVEY_CLOSED에서 확인합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 또는 페이지 조건")

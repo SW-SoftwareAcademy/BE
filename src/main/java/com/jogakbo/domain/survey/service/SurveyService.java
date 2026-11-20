@@ -23,6 +23,7 @@ import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.BaseErrorCode;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -97,8 +98,12 @@ public class SurveyService {
         var countries = totals.stream().map(total -> new CountryResponse(total.getCountryCode(), total.getQuantity(),
                 total.getCountryCode().equals(country))).toList();
         var project = survey.getResultProject();
-        var result = project == null ? null : new Result(project.getId(), project.getGoalAmount(),
-                project.getGoalQuantity(), project.getUnitPrice());
+        Result result = switch (survey.getStatus()) {
+            case OPEN -> null;
+            case OPENED_AS_PROJECT -> project == null ? null : new Result(project.getId(), project.getGoalAmount(),
+                    project.getGoalQuantity(), project.getUnitPrice(), null);
+            case CANCELLED -> new Result(null, null, null, null, survey.getArtistMessage());
+        };
         return new Detail(survey.getId(), survey.getSurveyType(), survey.getStatus(), survey.isClosed(LocalDateTime.now()),
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
                 survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
@@ -176,8 +181,14 @@ public class SurveyService {
         }
     }
 
+    @Schema(name = "SurveyCreated")
     public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, String proposalStatus) {}
-    public record Detail(Long surveyId, String surveyType, Survey.Status status, boolean closed, String title, ArtistSummary artist,
+
+    @Schema(name = "SurveyDetail")
+    public record Detail(@Schema(example = "11") Long surveyId,
+                         @Schema(allowableValues = {"NORMAL", "ENCORE"}, example = "NORMAL") String surveyType,
+                         @Schema(example = "OPEN") Survey.Status status, @Schema(example = "false") boolean closed,
+                         String title, ArtistSummary artist,
                          List<String> imageUrls, LocalDate deadline, long respondentCount, long requestedQuantity, int estimatedUnitPrice,
                          List<Survey.PriceTier> priceTiers, List<CountryResponse> countryResponses, Spec spec,
                          SourceProposal sourceProposal, MyResponse myResponse, Result result) {}
@@ -186,7 +197,10 @@ public class SurveyService {
     public record SourceProposal(String proposerNickname) {}
     public record MyResponse(int quantity, String countryCode) {}
     public record Spec(String description, Integer maxQuantityPerPerson, List<String> shipCountryCodes, String shipNote) {}
-    public record Result(Long projectId, long goalAmount, int goalQuantity, int unitPrice) {}
+    @Schema(name = "SurveyResult")
+    public record Result(Long projectId, Long goalAmount, Integer goalQuantity, Integer unitPrice,
+                         @Schema(description = "진행하지 않기로 한 경우 작가의 선택 안내", example = "다음 기획에서 만나요.")
+                         String artistMessage) {}
 
     @Getter
     @RequiredArgsConstructor

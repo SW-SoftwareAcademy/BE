@@ -37,6 +37,13 @@ public class Survey extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 30)
     private Status status;
+    @Version
+    @Column(nullable = false)
+    private long version;
+    @Column(length = 500)
+    private String artistMessage;
+    @Column(nullable = false)
+    private long cancellationNotifiedCount;
     @JdbcTypeCode(SqlTypes.JSON)
     private List<String> imageUrls;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -89,6 +96,12 @@ public class Survey extends BaseTimeEntity {
     public void openAsProject(Project project) {
         status = Status.OPENED_AS_PROJECT;
         resultProject = project;
+    }
+
+    public void cancel(String message, long notifiedCount) {
+        status = Status.CANCELLED;
+        artistMessage = message;
+        cancellationNotifiedCount = notifiedCount;
     }
 
     public List<String> getImageUrls() {

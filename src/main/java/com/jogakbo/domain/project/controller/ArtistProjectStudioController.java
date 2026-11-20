@@ -30,6 +30,7 @@ public class ArtistProjectStudioController {
             승인된 작가의 공동제작을 최근 등록순으로 조회합니다. 제목, 화면 상태, 굿즈 종류로 필터링할 수 있습니다.
             결제완료, 제작중, 제작완료, 발송완료를 화면 상태로 구분합니다.
             열린 수요조사는 ALL과 SURVEY에 포함됩니다. 마감된 수요조사는 SURVEY_CLOSED에서 확인합니다.
+            수요조사 항목에는 respondentCount와 requestedQuantity를 반환합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 또는 페이지 조건")

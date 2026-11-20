@@ -2,7 +2,9 @@ package com.jogakbo.domain.survey.controller;
 
 import com.jogakbo.domain.survey.dto.SurveyRegistration;
 import com.jogakbo.domain.survey.dto.SurveyResponses;
+import com.jogakbo.domain.survey.dto.SurveyStudio;
 import com.jogakbo.domain.survey.service.SurveyService;
+import com.jogakbo.domain.survey.service.SurveyStudioService;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "Survey", description = "공동제작 수요조사")
 public class SurveyController {
     private final SurveyService surveys;
+    private final SurveyStudioService studio;
 
     @Operation(summary = "수요조사 열기", description = """
             승인된 작가가 공동제작과 독립적으로 수요조사를 엽니다.
@@ -42,7 +45,7 @@ public class SurveyController {
 
     @Operation(summary = "수요조사 상세 조회", description = """
             전체 인원·수량, 예상 단가와 국가별 응답을 조회합니다. 팬으로 로그인하면 내 응답과 현재 위치 표시를 함께 반환합니다.
-            마감된 수요조사는 closed=true로 표시하고 전환된 공동제작이 있으면 링크를 반환합니다.
+            마감된 수요조사는 closed=true로 표시합니다. 전환된 공동제작 링크 또는 진행하지 않기로 한 결과를 반환합니다.
             """)
     @ApiResponse(responseCode = "200", description = "수요조사 조회 성공")
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
@@ -78,5 +81,22 @@ public class SurveyController {
     public BaseResponse<SurveyResponses.Removed> removeResponse(@Parameter(example = "11") @PathVariable Long surveyId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(surveys.removeResponse(memberId, surveyId));
+    }
+
+    @Operation(summary = "마감된 수요조사 진행하지 않기", description = """
+            승인된 작가가 마감 후 본인 수요조사의 결과를 CANCELLED로 확정합니다.
+            기존 응답은 남고, 활성 응답자의 알림함에 결과를 저장합니다.
+            같은 버전과 안내 문구로 재요청하면 기존 결과를 반환합니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "진행 안 함 결과 확정")
+    @ApiResponse(responseCode = "400", description = "잘못된 버전 또는 안내 문구")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "승인된 작가 권한 필요")
+    @ApiResponse(responseCode = "404", description = "본인의 수요조사를 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "마감 전, 오래된 버전 또는 이미 다른 결과가 확정됨")
+    @PostMapping("/{surveyId}/cancellation")
+    public BaseResponse<SurveyStudio.Cancelled> cancel(@Parameter(example = "11") @PathVariable Long surveyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @Valid @RequestBody SurveyStudio.CancelRequest request) {
+        return BaseResponse.success(studio.cancel(memberId, surveyId, request));
     }
 }

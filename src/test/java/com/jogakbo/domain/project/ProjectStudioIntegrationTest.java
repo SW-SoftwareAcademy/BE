@@ -133,6 +133,94 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.content[0].closed").value(true));
     }
 
+    @Test
+    void managesOwnedSurveyResultsAndNotifiesActiveRespondentsOnce() throws Exception {
+        String owner = bearer(approvedFan());
+        String other = bearer(approvedFan());
+        String admin = admin();
+        setShipping(admin, 2300);
+        long survey = openResponseSurvey(owner);
+        Member fan = saveMember(MemberType.FAN);
+        String respondent = bearer(fan);
+        String withdrawn = bearer(saveMember(MemberType.FAN));
+        String removed = bearer(saveMember(MemberType.FAN));
+        mvc.perform(respond(respondent, survey, 3)).andExpect(status().isOk());
+        mvc.perform(respond(withdrawn, survey, 2)).andExpect(status().isOk());
+        mvc.perform(respond(removed, survey, 1)).andExpect(status().isOk());
+        mvc.perform(delete(SURVEYS + "/{id}/responses/me", survey).header("Authorization", removed)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/members/me/withdrawal").header("Authorization", withdrawn).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"OTHER\",\"confirmed\":true}")).andExpect(status().isOk());
+
+        String studio = "/api/v1/artists/me/surveys/{id}";
+        mvc.perform(get(studio, survey).header("Authorization", other)).andExpect(status().isNotFound());
+        mvc.perform(get(studio, survey).header("Authorization", respondent)).andExpect(status().isForbidden());
+        mvc.perform(get(studio, survey).header("Authorization", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(0)).andExpect(jsonPath("$.data.allowedActions").isEmpty());
+        mvc.perform(get(studio + "/responses", survey).header("Authorization", other)).andExpect(status().isNotFound());
+        mvc.perform(get(studio + "/responses", survey).header("Authorization", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[1].nickname").value(fan.getNickname()))
+                .andExpect(jsonPath("$.data.content[1].email").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/admin/studio-items").param("displayState", "SURVEY").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(survey))
+                .andExpect(jsonPath("$.data.content[0].respondentCount").value(2))
+                .andExpect(jsonPath("$.data.content[0].requestedQuantity").value(5))
+                .andExpect(jsonPath("$.data.content[0].participantCount").value(0));
+
+        mvc.perform(cancelSurvey(owner, survey, 0, "다음 기획에서 만나요.")).andExpect(status().isConflict());
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusSeconds(1), survey);
+        mvc.perform(get(studio, survey).header("Authorization", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryResponses[0].shippingSupported").value(true))
+                .andExpect(jsonPath("$.data.suggestedProjectAmount").value(52500))
+                .andExpect(jsonPath("$.data.allowedActions[0]").value("OPEN_PROJECT"))
+                .andExpect(jsonPath("$.data.allowedActions[1]").value("CANCEL"));
+        mvc.perform(cancelSurvey(other, survey, 0, "다음 기획에서 만나요.")).andExpect(status().isNotFound());
+        mvc.perform(cancelSurvey(owner, survey, 1, "다음 기획에서 만나요.")).andExpect(status().isConflict());
+        var cancellation = cancelSurvey(owner, survey, 0, "다음 기획에서 만나요.");
+        mvc.perform(cancellation).andExpect(status().isOk()).andExpect(jsonPath("$.data.notifiedCount").value(1));
+        mvc.perform(cancellation).andExpect(status().isOk()).andExpect(jsonPath("$.data.notifiedCount").value(1));
+        mvc.perform(cancelSurvey(owner, survey, 0, "다른 문구")).andExpect(status().isConflict());
+        mvc.perform(get(studio, survey).header("Authorization", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1)).andExpect(jsonPath("$.data.allowedActions").isEmpty());
+        mvc.perform(get(SURVEYS + "/{id}", survey)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.respondentCount").value(2))
+                .andExpect(jsonPath("$.data.result.artistMessage").value("다음 기획에서 만나요."));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", respondent)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].type").value("SURVEY_RESULT"))
+                .andExpect(jsonPath("$.data.content[0].target.id").value(survey));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", removed)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get("/api/v1/artists/me/studio-items").param("displayState", "SURVEY_CLOSED").header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].id").value(survey))
+                .andExpect(jsonPath("$.data.content[0].requestedQuantity").value(5));
+
+        var project = projectBody(upload(owner));
+        project.put("sourceSurveyId", survey);
+        mvc.perform(request(owner, project)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void documentsSurveyOptionsAndExamplesInSwagger() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/surveys/{surveyId}'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/surveys/{surveyId}/responses/me'].put.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/surveys/{surveyId}/cancellation'].post.description").isNotEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/surveys/{surveyId}/responses'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.components.schemas.SurveyResponseRequest.properties.quantity.example").value(2))
+                .andExpect(jsonPath("$.components.schemas.SurveyDetail.properties.surveyType.enum[0]").value("NORMAL"))
+                .andExpect(jsonPath("$.components.schemas.SurveyResponseHistory.properties.closed.example").value(false))
+                .andExpect(jsonPath("$.components.schemas.SurveyCancellationRequest.properties.expectedVersion.example").value(0))
+                .andExpect(jsonPath("$.components.schemas.SurveyStudioDetail.properties.allowedActions.items.enum[0]").value("OPEN_PROJECT"));
+    }
+
+    private MockHttpServletRequestBuilder cancelSurvey(String token, long surveyId, long version, String message) throws Exception {
+        return post(SURVEYS + "/{id}/cancellation", surveyId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        Map.of("expectedVersion", version, "artistMessage", message)));
+    }
+
     private long openResponseSurvey(String owner) throws Exception {
         var body = Map.of("title", "수요조사 응답 테스트", "goodsType", "KEYRING", "imageFileIds", List.of(upload(owner)),
                 "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000), Map.of("minQuantity", 5, "unitPrice", 10500)),
@@ -203,6 +291,7 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         String admin = admin();
         String owner = bearer(approvedFan());
         String other = bearer(approvedFan());
+        String respondent = bearer(saveMember(MemberType.FAN));
         long image = upload(owner);
         var surveyBody = Map.of("title", "달토끼 수요조사", "goodsType", "KEYRING", "imageFileIds", List.of(image),
                 "priceTiers", List.of(Map.of("minQuantity", 30, "unitPrice", 11000)),
@@ -215,6 +304,9 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         var response = mvc.perform(create).andExpect(status().isCreated()).andReturn();
         long survey = json.readTree(response.getResponse().getContentAsString()).at("/data/surveyId").asLong();
         mvc.perform(create).andExpect(status().isCreated()).andExpect(jsonPath("$.data.surveyId").value(survey));
+        mvc.perform(respond(respondent, survey, 2)).andExpect(status().isOk());
+        Long artistId = jdbc.queryForObject("SELECT artist_id FROM surveys WHERE id = ?", Long.class, survey);
+        mvc.perform(put("/api/v1/artists/{id}/follow", artistId).header("Authorization", respondent)).andExpect(status().isOk());
         mvc.perform(get(PROJECTS).param("status", "SURVEY").param("size", "1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].surveyId").value(survey))
                 .andExpect(jsonPath("$.data.content[0].status").value("SURVEY"))
@@ -243,6 +335,16 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(surveyPath + "/{id}", survey)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("OPENED_AS_PROJECT"))
                 .andExpect(jsonPath("$.data.result.projectId").value(projectId));
+        mvc.perform(request(owner, project)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.projectId").value(projectId));
+        mvc.perform(cancelSurvey(owner, survey, 0, "다른 결과")).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/notifications").header("Authorization", respondent)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].type").value("PROJECT_OPENED"))
+                .andExpect(jsonPath("$.data.content[0].target.id").value(projectId));
+        mvc.perform(get("/api/v1/members/me/survey-responses").header("Authorization", respondent)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].status").value("OPENED_AS_PROJECT"))
+                .andExpect(jsonPath("$.data.content[0].projectId").value(projectId));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM participations WHERE project_id = ?", Long.class, projectId)).isZero();
     }
 
     @Test

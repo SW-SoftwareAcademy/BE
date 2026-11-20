@@ -16,6 +16,8 @@ import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository.SurveyTotal;
 import com.jogakbo.global.common.PageInfo;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -45,6 +47,7 @@ public class ProjectStudioQuery {
     private final MemberAccess members;
     private final ProjectRepository projects;
     private final SurveyRepository surveys;
+    private final SurveyResponseRepository surveyResponses;
     private final ProjectCountryRepository countries;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
@@ -130,14 +133,17 @@ public class ProjectStudioQuery {
                     pendingShipments.contains(project.getId()), thumbnail(project),
                     admin ? project.getArtist().getId() : null, admin ? project.getArtist().getArtistName() : null,
                     admin ? project.getAchievementRate() : null, admin ? project.getExpectedShippingDate() : null,
-                    admin ? reasons(project, paidAmount(payment), today) : null, null);
+                    admin ? reasons(project, paidAmount(payment), today) : null, null, null, null);
         }).toList();
         List<StudioProjectResponse.Item> content = list;
         if (feed != null) {
             var projectItems = list.stream().collect(Collectors.toMap(StudioProjectResponse.Item::id, Function.identity()));
             var surveyIds = feed.stream().filter(ProjectRepository.FeedRow::isSurvey).map(ProjectRepository.FeedRow::getId).toList();
+            var surveyTotals = surveyIds.isEmpty() ? Map.<Long, SurveyTotal>of()
+                    : surveyResponses.totalsBySurvey(surveyIds).stream().collect(Collectors.toMap(SurveyTotal::getSurveyId, Function.identity()));
             var surveyItems = surveyIds.isEmpty() ? Map.<Long, StudioProjectResponse.Item>of()
-                    : surveys.findAllByIdIn(surveyIds).stream().collect(Collectors.toMap(Survey::getId, survey -> surveyItem(survey, admin, now)));
+                    : surveys.findAllByIdIn(surveyIds).stream().collect(Collectors.toMap(Survey::getId,
+                    survey -> surveyItem(survey, surveyTotals.get(survey.getId()), admin, now)));
             content = feed.stream().map(row -> row.isSurvey() ? surveyItems.get(row.getId()) : projectItems.get(row.getId())).toList();
         }
         Map<String, Long> tabs = null;
@@ -157,12 +163,13 @@ public class ProjectStudioQuery {
         return new StudioProjectResponse.Search(content, PageInfo.from(pageRows), tabs);
     }
 
-    private static StudioProjectResponse.Item surveyItem(Survey survey, boolean admin, LocalDateTime now) {
+    private static StudioProjectResponse.Item surveyItem(Survey survey, SurveyTotal total, boolean admin, LocalDateTime now) {
         return new StudioProjectResponse.Item("SURVEY", survey.getId(), survey.getTitle(), survey.getGoodsType(),
                 null, (survey.isClosed(now) ? State.SURVEY_CLOSED : State.SURVEY).name(), 0, survey.getGoalAmount(), 0, 0, null, false,
                 survey.getImageUrls().isEmpty() ? null : survey.getImageUrls().getFirst(),
                 admin ? survey.getArtist().getId() : null, admin ? survey.getArtist().getArtistName() : null,
-                null, null, admin ? List.of() : null, survey.getDeadline());
+                null, null, admin ? List.of() : null, survey.getDeadline(),
+                total == null ? 0L : total.getRespondentCount(), total == null ? 0L : total.getRequestedQuantity());
     }
 
     private Set<Long> legacyPaymentRisks(Specification<Project> base) {

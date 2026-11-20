@@ -31,7 +31,9 @@ public final class StudioProjectResponse {
                        long fundedAmount, long goalAmount, long participantCount, long paidCount,
                        LocalDateTime paymentDeadline, boolean shipmentPending, String thumbnailUrl,
                        Long artistId, String artistName, Long achievementRate, LocalDate expectedShippingDate,
-                       List<String> attentionReasons, LocalDateTime surveyDeadline) {}
+                       List<String> attentionReasons, LocalDateTime surveyDeadline,
+                       @Schema(description = "수요조사 응답 인원", example = "31") Long respondentCount,
+                       @Schema(description = "수요조사 희망 수량 합계", example = "54") Long requestedQuantity) {}
 
     @Schema(name = "StudioProjectDetail")
     @JsonInclude(JsonInclude.Include.NON_NULL)
