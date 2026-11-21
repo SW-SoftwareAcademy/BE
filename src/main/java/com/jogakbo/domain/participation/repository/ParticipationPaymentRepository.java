@@ -17,6 +17,22 @@ public interface ParticipationPaymentRepository extends Repository<Participation
 
     Optional<ParticipationPayment> findByParticipationId(Long participationId);
 
+    @Query("""
+            select p.id as participationId, p.project.id as projectId,
+                   p.memberId as memberId, pay.pgPaymentId as pgPaymentId
+            from ParticipationPayment pay, Participation p
+            where pay.participationId = p.id and pay.id = :id
+            """)
+    Optional<CardCheckoutReference> findCardCheckoutReference(long id);
+
+    @Query("""
+            select p.id as participationId, p.project.id as projectId,
+                   p.memberId as memberId, pay.pgPaymentId as pgPaymentId
+            from ParticipationPayment pay, Participation p
+            where pay.participationId = p.id and pay.pgPaymentId = :pgPaymentId
+            """)
+    Optional<CardCheckoutReference> findCardCheckoutReference(String pgPaymentId);
+
     List<ParticipationPayment> findByParticipationIdIn(Collection<Long> participationIds);
 
     @Query("""
@@ -81,6 +97,13 @@ public interface ParticipationPaymentRepository extends Repository<Participation
         Long getParticipationId();
         String getProjectTitle();
         LocalDateTime getPaymentDeadline();
+    }
+
+    interface CardCheckoutReference {
+        long getParticipationId();
+        long getProjectId();
+        long getMemberId();
+        String getPgPaymentId();
     }
 
     interface PaidTotal {
