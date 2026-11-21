@@ -5,6 +5,7 @@ import com.jogakbo.domain.member.entity.MemberType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.client.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -44,6 +45,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
 
     @Autowired GatewayFixture gateway;
+    @Value("${spring.jpa.properties.hibernate.jdbc.time_zone}") String jdbcTimeZone;
 
     @BeforeEach
     void resetGateway() {
@@ -139,7 +141,8 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     void recordsApprovalAfterDeadlineForReviewAndBlocksNewCheckout() throws Exception {
         var ticket = payableTicket();
         var checkout = start(ticket);
-        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", LocalDateTime.now().minusMinutes(1), ticket.id());
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?",
+                jdbcTime(Instant.now().minus(1, ChronoUnit.MINUTES)), ticket.id());
         mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
         gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
         mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
@@ -201,17 +204,22 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
 
     private Ticket payableTicket() {
         long project = saveProject("PAYMENT", 0);
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         jdbc.update("""
                 UPDATE projects SET payment_opened_at = ?, payment_deadline = ?, goal_quantity = 1, current_quantity = 1
                 WHERE id = ?
-                """, now.minusHours(1), now.plusHours(2), project);
+                """, jdbcTime(now.minus(1, ChronoUnit.HOURS)), jdbcTime(now.plus(2, ChronoUnit.HOURS)), project);
         destination(project, "JP", 1);
         var fan = saveMember(MemberType.FAN);
         long id = ticketWithPayment(project, fan, "JP", 1, "PAYMENT_PENDING", "WAITING");
         jdbc.update("UPDATE payments SET payment_deadline = ?, created_at = ? WHERE participation_id = ?",
-                now.plusHours(1), now.minusMinutes(5), id);
+                jdbcTime(now.plus(1, ChronoUnit.HOURS)), jdbcTime(now.minus(5, ChronoUnit.MINUTES)), id);
         return new Ticket(id, bearer(fan));
+    }
+
+    // JDBC fixture inserts use the same wall time as Hibernate's timestamp mapping.
+    private LocalDateTime jdbcTime(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneId.of(jdbcTimeZone));
     }
 
     private JsonNode start(Ticket ticket) throws Exception {
@@ -232,7 +240,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         return """
                 {"id":"%s","storeId":"store-test","status":"PAID","paidAt":"%s","amount":{"total":%d},
                 "currency":"KRW","channel":{"key":"%s"},"method":{"type":"PaymentMethodCard"}}
-                """.formatted(id, LocalDateTime.now().minusSeconds(1).atZone(ZoneId.systemDefault()).toInstant(), amount, channel);
+                """.formatted(id, Instant.now().minusSeconds(1), amount, channel);
     }
 
     private static MockHttpServletRequestBuilder webhook(String pgId, Instant sentAt, boolean valid) throws Exception {
