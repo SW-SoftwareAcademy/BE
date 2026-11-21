@@ -249,6 +249,24 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void boardsWithoutSavedCardAndRetainsCardChoiceWhenPaymentOpens() throws Exception {
+        long project = recruitingProject(2);
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        long id = ticketId(mvc.perform(request(project, token, """
+                {"quantity": 2, "paymentMethodType": "CARD"}
+                """)).andExpect(status().isCreated()));
+
+        closeRecruitment(project);
+
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("WAITING"))
+                .andExpect(jsonPath("$.data.method.type").value("CARD"))
+                .andExpect(jsonPath("$.data.method.card").isEmpty());
+    }
+
+    @Test
     void guardsOwnershipValidatesPaymentMethodAndKeepsSeparateHistoryAfterReboarding() throws Exception {
         long project = recruitingProject(5);
         Member owner = saveMember(MemberType.FAN);
@@ -390,7 +408,7 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         JsonNode examples = spec.at("/paths/~1api~1v1~1projects~1{projectId}~1participations/post"
                 + "/requestBody/content/application~1json/examples");
         assertThat(examples.at("/CARD/value/paymentMethodType").asText()).isEqualTo("CARD");
-        assertThat(examples.at("/CARD/value/cardId").asLong()).isEqualTo(5L);
+        assertThat(examples.at("/CARD/value/cardId").isMissingNode()).isTrue();
         assertThat(examples.at("/USDC/value/paymentMethodType").asText()).isEqualTo("USDC");
         assertThat(examples.at("/USDC/value/cardId").isMissingNode()).isTrue();
         assertThat(spec.at("/components/schemas/BoardingRequest/properties/paymentMethodType/enum"))

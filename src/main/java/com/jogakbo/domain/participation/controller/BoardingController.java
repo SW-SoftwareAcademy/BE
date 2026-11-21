@@ -39,9 +39,9 @@ public class BoardingController {
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = BoardingRequest.class),
                             examples = {
-                                    @ExampleObject(name = "CARD", summary = "카드", description = "cardId를 본인의 등록 카드 ID로 바꿔 주세요.",
+                                    @ExampleObject(name = "CARD", summary = "카드", description = "탑승 시 카드 결제 방식을 선택합니다. 결제가 열리면 뱃표에서 결제합니다.",
                                             value = """
-                                                    {"quantity": 2, "paymentMethodType": "CARD", "cardId": 5}
+                                                    {"quantity": 2, "paymentMethodType": "CARD"}
                                                     """),
                                     @ExampleObject(name = "USDC", summary = "USDC 지갑", description = "본인의 USDC 지갑을 사용합니다.",
                                             value = """

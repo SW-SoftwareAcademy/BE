@@ -128,10 +128,7 @@ public class BoardingService {
 
     private Long validatePaymentMethod(Member member, BoardingRequest request) {
         if (request.paymentMethodType() == PaymentMethodType.CARD) {
-            if (request.cardId() == null) {
-                throw new InvalidInputException("cardId: 카드 결제 시 필수입니다.");
-            }
-            if (!cards.existsByIdAndMemberIdAndDeletedAtIsNull(request.cardId(), member.getId())) {
+            if (request.cardId() != null && !cards.existsByIdAndMemberIdAndDeletedAtIsNull(request.cardId(), member.getId())) {
                 throw new CustomException(ParticipationErrorCode.PAYMENT_METHOD_NOT_FOUND);
             }
             return request.cardId();
