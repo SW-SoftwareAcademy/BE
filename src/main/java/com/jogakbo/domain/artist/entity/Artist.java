@@ -2,6 +2,7 @@ package com.jogakbo.domain.artist.entity;
 
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.global.common.BaseTimeEntity;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -134,9 +135,19 @@ public class Artist extends BaseTimeEntity {
         followerCount = Math.max(0, followerCount - 1);
     }
 
-    public record CharacterProfile(String name, String description) {}
+    public record CharacterProfile(
+            @Schema(description = "캐릭터 이름") String name,
+            @Schema(description = "캐릭터 소개") String description
+    ) {}
 
-    public record Channels(Channel discord, Channel kakaoOpenChat) {}
+    public record Channels(
+            @Schema(description = "공개할 디스코드 채널 정보") Channel discord,
+            @Schema(description = "공개할 카카오톡 오픈채팅 채널 정보") Channel kakaoOpenChat
+    ) {}
 
-    public record Channel(String name, String url, Integer memberCount) {}
+    public record Channel(
+            @Schema(description = "채널에 표시할 이름") String name,
+            @Schema(description = "채널에 접속할 링크") String url,
+            @Schema(description = "채널에 참여 중인 인원 수") Integer memberCount
+    ) {}
 }

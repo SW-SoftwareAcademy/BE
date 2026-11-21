@@ -27,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,6 +43,42 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
 
     @Autowired GatewayFixture gateway;
+
+    @Test
+    void documentsWhereToGetBothPaymentIdsAndHowPortOneAuthenticatesTheWebhook() throws Exception {
+        var response = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse();
+        JsonNode document = json.readTree(response.getContentAsString());
+        JsonNode paths = document.path("paths");
+        JsonNode start = paths.path("/api/v1/participations/{participationId}/payment").path("post");
+        JsonNode complete = paths.path("/api/v1/payments/{paymentId}/complete").path("post");
+        JsonNode webhook = paths.path(WEBHOOK).path("post");
+
+        assertThat(start.path("description").asText()).contains("participationId", "data.paymentId", "data.pgPayment.paymentId");
+        assertThat(complete.path("description").asText()).contains("data.paymentId", "WAITING", "REVIEW_REQUIRED");
+        assertThat(start.has("requestBody")).isFalse();
+        assertThat(complete.has("requestBody")).isFalse();
+        assertThat(start.at("/parameters/0/example").asLong()).isEqualTo(27);
+        assertThat(complete.at("/parameters/0/example").asLong()).isEqualTo(501);
+        JsonNode example = start.at("/responses/200/content/application~1json/examples/결제창 요청 값/value/data");
+        assertThat(example.path("paymentId").asLong()).isEqualTo(501);
+        assertThat(example.at("/pgPayment/paymentId").asText()).startsWith("jogakbocard");
+        assertThat(complete.at("/responses/200/content/application~1json/examples/PAID/value/data/paymentStatus").asText())
+                .isEqualTo("PAID");
+
+        assertThat(webhook.path("security")).isEmpty();
+        assertThat(webhook.has("security")).isTrue();
+        assertThat(webhook.path("parameters")).allSatisfy(parameter -> {
+            assertThat(parameter.path("in").asText()).isEqualTo("header");
+            assertThat(parameter.path("required").asBoolean()).isTrue();
+        }).extracting(parameter -> parameter.path("name").asText())
+                .containsExactlyInAnyOrder("webhook-id", "webhook-timestamp", "webhook-signature");
+        assertThat(webhook.at("/requestBody/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/PortOneWebhookEvent");
+        assertThat(document.at("/components/schemas/PortOneWebhookData/properties/paymentId/description").asText())
+                .contains("data.pgPayment.paymentId");
+        assertThat(webhook.at("/requestBody/content/application~1json/examples/Transaction.Paid/value/type").asText())
+                .isEqualTo("Transaction.Paid");
+    }
 
     @Test
     void registersServerAmountReusesOrderAndVerifiesCompletionAndWebhook() throws Exception {

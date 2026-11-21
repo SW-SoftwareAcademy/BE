@@ -54,9 +54,9 @@ public class ArtistSurveyController {
     public BaseResponse<PageResponse<SurveyStudio.Respondent>> respondents(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
             @Parameter(description = "수요조사 ID", example = "11") @PathVariable Long surveyId,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0", example = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0", example = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20", example = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20", example = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(studio.respondents(memberId, surveyId, PageQuery.parse(page, size)));
     }

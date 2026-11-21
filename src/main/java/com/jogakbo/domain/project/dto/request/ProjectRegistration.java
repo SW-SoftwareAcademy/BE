@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 public record ProjectRegistration(
-        @Schema(example = "달토끼 아크릴 키링") @NotBlank @Size(max = 100) String title,
-        @Schema(example = "KEYRING") @NotNull GoodsType goodsType,
+        @Schema(description = "공동제작에 표시할 제목", example = "달토끼 아크릴 키링") @NotBlank @Size(max = 100) String title,
+        @Schema(description = "등록할 굿즈의 종류", example = "KEYRING") @NotNull GoodsType goodsType,
         @Schema(description = "본인이 업로드한 PROJECT_IMAGE 파일 ID 목록")
         @NotNull @Size(min = 1, max = 10) List<@NotNull @Positive Long> imageFileIds,
         @Schema(description = "상품 한 개의 단가. 단위는 원입니다.", example = "12000")
@@ -31,8 +31,8 @@ public record ProjectRegistration(
         @ArraySchema(arraySchema = @Schema(description = "운영 배송비 정책이 설정된 발송 국가 목록"),
                 schema = @Schema(type = "string", allowableValues = {"JP", "US", "PH"}))
         @NotEmpty List<@NotBlank String> shipCountryCodes,
-        @NotNull @Valid GoodsInfo goodsInfo,
-        @Schema(example = "달토끼 설화에서 온 키링이에요.") @NotBlank @Size(max = 16_000) String kStory,
+        @Schema(description = "굿즈의 크기·소재·구성 상세") @NotNull @Valid GoodsInfo goodsInfo,
+        @Schema(description = "굿즈와 관련된 이야기나 제작 배경", example = "달토끼 설화에서 온 키링이에요.") @NotBlank @Size(max = 16_000) String kStory,
         @Schema(description = "언어별 소개 문구. ko, ja, en 키를 사용할 수 있습니다.")
         Map<String, @Size(max = 2000) String> introTexts,
         @Schema(description = "공동제작으로 전환할 본인 소유의 마감된 수요조사 ID입니다.")
@@ -46,8 +46,8 @@ public record ProjectRegistration(
 
     @Schema(name = "ProjectRegistrationGoodsInfo")
     public record GoodsInfo(
-            @Schema(example = "5 × 7cm") @NotBlank @Size(max = 100) String size,
-            @Schema(example = "아크릴") @NotBlank @Size(max = 100) String material,
-            @Schema(example = "키링 1개") @NotBlank @Size(max = 255) String composition
+            @Schema(description = "굿즈의 실제 크기와 단위", example = "5 × 7cm") @NotBlank @Size(max = 100) String size,
+            @Schema(description = "굿즈에 사용한 소재", example = "아크릴") @NotBlank @Size(max = 100) String material,
+            @Schema(description = "제공되는 구성품과 개수", example = "키링 1개") @NotBlank @Size(max = 255) String composition
     ) {}
 }

@@ -52,7 +52,7 @@ public class SurveyController {
     @ApiResponse(responseCode = "200", description = "수요조사 조회 성공")
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
     @GetMapping("/{surveyId}")
-    public BaseResponse<SurveyService.Detail> detail(@Parameter(example = "11") @PathVariable Long surveyId,
+    public BaseResponse<SurveyService.Detail> detail(@Parameter(description = "수요조사 목록 또는 상세 응답의 수요조사 ID", example = "11") @PathVariable Long surveyId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(surveys.detail(surveyId, memberId));
     }
@@ -68,7 +68,7 @@ public class SurveyController {
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
     @ApiResponse(responseCode = "409", description = "마감된 수요조사")
     @PutMapping("/{surveyId}/responses/me")
-    public BaseResponse<SurveyResponses.Saved> respond(@Parameter(example = "11") @PathVariable Long surveyId,
+    public BaseResponse<SurveyResponses.Saved> respond(@Parameter(description = "수요조사 목록 또는 상세 응답의 수요조사 ID", example = "11") @PathVariable Long surveyId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @Valid @RequestBody SurveyResponses.Request request) {
         return BaseResponse.success(surveys.respond(memberId, surveyId, request.quantity()));
     }
@@ -80,7 +80,7 @@ public class SurveyController {
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")
     @ApiResponse(responseCode = "409", description = "마감된 수요조사")
     @DeleteMapping("/{surveyId}/responses/me")
-    public BaseResponse<SurveyResponses.Removed> removeResponse(@Parameter(example = "11") @PathVariable Long surveyId,
+    public BaseResponse<SurveyResponses.Removed> removeResponse(@Parameter(description = "수요조사 목록 또는 상세 응답의 수요조사 ID", example = "11") @PathVariable Long surveyId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(surveys.removeResponse(memberId, surveyId));
     }
@@ -97,7 +97,7 @@ public class SurveyController {
     @ApiResponse(responseCode = "404", description = "본인의 수요조사를 찾을 수 없음")
     @ApiResponse(responseCode = "409", description = "마감 전, 오래된 버전 또는 이미 다른 결과가 확정됨")
     @PostMapping("/{surveyId}/cancellation")
-    public BaseResponse<SurveyStudio.Cancelled> cancel(@Parameter(example = "11") @PathVariable Long surveyId,
+    public BaseResponse<SurveyStudio.Cancelled> cancel(@Parameter(description = "수요조사 목록 또는 상세 응답의 수요조사 ID", example = "11") @PathVariable Long surveyId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @Valid @RequestBody SurveyStudio.CancelRequest request) {
         return BaseResponse.success(studio.cancel(memberId, surveyId, request));
     }

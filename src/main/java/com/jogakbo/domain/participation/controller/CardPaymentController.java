@@ -6,7 +6,10 @@ import com.jogakbo.domain.participation.service.PortOneWebhookService;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,40 +23,127 @@ import static com.jogakbo.domain.participation.controller.BoardingController.pos
 
 @RestController
 @RequiredArgsConstructor
-@Tag(name = "CardPayment", description = "공동제작 카드 단건 결제")
+@Tag(name = "CardPayment", description = """
+        공동제작 굿즈 카드 단건 결제입니다.
+        본인 뱃표 결제 정보 조회 → 결제 요청 → 포트원 결제창 → 서버에 완료 확인 순서로 연동합니다.
+        Swagger의 Authorize에 팬 로그인 응답의 accessToken을 넣은 다음 결제 요청과 완료 확인을 실행하세요.
+        """)
 public class CardPaymentController {
     private final CardCheckoutService checkout;
     private final PortOneWebhookService webhook;
 
-    @Operation(summary = "뱃표 카드 결제 요청", description = """
-            결제 기간 중 본인 CARD 뱃표의 확정 금액을 포트원에 등록합니다. 앱은 pgPayment로 엑심베이 카드 결제창을 호출합니다.
-            pgPayment.paymentId는 포트원 주문 ID, 바깥 paymentId는 조각보 결제 완료 확인에 사용하는 ID입니다.
+    @Operation(summary = "1. 뱃표 카드 결제창 열기 준비", description = """
+            ‘지금 결제하기’를 눌렀을 때 호출합니다. 모집 마감 후 결제가 열린 본인의 `CARD` 뱃표가 필요합니다.
+
+            - **경로**에 탑승 응답 또는 `GET /api/v1/participations/me`에서 받은 `participationId`를 넣으세요.
+              예시 `POST /api/v1/participations/27/payment`. 요청 본문은 비웁니다.
+            - **결제창**은 앱에서 엑심베이 V2 SDK로 엽니다. 응답 `data.pgPayment`의 `storeId`, `channelKey`, `paymentId`,
+              `orderName`, `totalAmount`, `currency`를 SDK에 전달하세요. 구매자 이름·이메일과 모바일 복귀 설정도 SDK에 전달합니다.
+              카드 번호와 CVC는 결제창에서 입력합니다. Swagger로 이 API를 호출하면 결제창에 필요한 값까지 확인할 수 있습니다.
+            - **완료 확인 ID**로 `data.paymentId`를 보관하세요. SDK에는 `data.pgPayment.paymentId`를 사용합니다.
+            - 실패 후 결제 기간 내에 다시 호출하면 같은 포트원 주문 ID를 반환합니다.
             """)
+    @ApiResponse(responseCode = "200", description = "포트원 주문 사전 등록 성공. 앱에서 결제창을 열 수 있음", useReturnTypeSchema = true,
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "결제창 요청 값", value = """
+                    {
+                      "success": true, "code": "SUCCESS", "message": "요청이 성공적으로 처리되었습니다.",
+                      "data": {
+                        "paymentId": 501, "paymentDeadline": "2026-11-22T18:00:00",
+                        "pgPayment": {
+                          "storeId": "store-your-portone-store-id", "channelKey": "channel-key-your-eximbay-test-channel",
+                          "paymentId": "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1",
+                          "orderName": "달토끼 아크릴 키링", "totalAmount": 32450, "currency": "KRW"
+                        }
+                      }
+                    }
+                    """)))
+    @ApiResponse(responseCode = "400", description = "뱃표 ID가 양의 정수가 아님", content = @Content)
+    @ApiResponse(responseCode = "401", description = "팬 로그인 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
+    @ApiResponse(responseCode = "404", description = "본인 뱃표 또는 결제 정보를 찾을 수 없음", content = @Content)
+    @ApiResponse(responseCode = "409", description = "PAYMENT409_06 · CARD 이외의 뱃표, 결제 기한 만료, 이미 승인 또는 취소 확인 중", content = @Content)
+    @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정이 비어 있거나 포트원 요청 실패", content = @Content)
     @PostMapping("/api/v1/participations/{participationId}/payment")
     public BaseResponse<CardCheckout> start(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "27")
+            @Parameter(description = "탑승 응답 또는 내 뱃표 목록의 participationId", schema = @Schema(type = "integer", format = "int64", minimum = "1"), example = "27")
             @PathVariable String participationId) {
         return BaseResponse.success(checkout.start(memberId, positiveId("participationId", participationId)));
     }
 
-    @Operation(summary = "카드 결제 완료 확인", description = """
-            포트원에서 본인 뱃표의 결제를 조회해 금액과 결제 정보를 대조합니다. 완료 확인은 재호출할 수 있습니다.
-            REVIEW_REQUIRED는 포트원에 승인 건이 있고 서버에서 자동 반영 여부를 확인 중인 경우입니다.
+    @Operation(summary = "2. 카드 결제 완료 확인", description = """
+            엑심베이 결제창이 닫힌 후 호출합니다. 서버가 포트원에서 결제 상태·금액·통화·채널·승인 시각을 다시 조회합니다.
+
+            - **경로**에 결제 요청 응답의 바깥쪽 `data.paymentId`를 넣으세요. 예시 `POST /api/v1/payments/501/complete`.
+              요청 본문은 비웁니다. 같은 ID로 다시 확인할 수 있습니다.
+            - `PAID`이면 결제 완료를 표시하세요. `WAITING`이면 승인 확인 전이므로 잠시 뒤 다시 확인하세요.
+            - `FAILED`이면 결제 기한 내에 다시 결제를 요청할 수 있습니다. `EXPIRED`는 결제 기한 종료입니다.
+            - `REVIEW_REQUIRED`는 승인 검증 또는 취소 결과를 확인 중인 상태입니다.
+              `CANCELLED`는 검증에서 제외한 카드 승인이 취소된 상태이고, `REFUNDED`는 이미 서버에 저장된 환불 상태입니다.
             """)
+    @ApiResponse(responseCode = "200", description = "결제 상태 조회 성공. data.paymentStatus로 화면을 분기", useReturnTypeSchema = true,
+            content = @Content(mediaType = "application/json", examples = {
+                    @ExampleObject(name = "PAID", summary = "승인 완료", value = """
+                            {"success": true, "code": "SUCCESS", "message": "요청이 성공적으로 처리되었습니다.",
+                             "data": {"paymentId": 501, "participationId": 27, "paymentStatus": "PAID", "paidAt": "2026-11-22T14:30:00"}}
+                            """),
+                    @ExampleObject(name = "WAITING", summary = "승인 확인 대기", value = """
+                            {"success": true, "code": "SUCCESS", "message": "요청이 성공적으로 처리되었습니다.",
+                             "data": {"paymentId": 501, "participationId": 27, "paymentStatus": "WAITING", "paidAt": null}}
+                            """)
+            }))
+    @ApiResponse(responseCode = "400", description = "결제 ID가 양의 정수가 아님", content = @Content)
+    @ApiResponse(responseCode = "401", description = "팬 로그인 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
+    @ApiResponse(responseCode = "404", description = "본인 뱃표의 포트원 카드 결제를 찾을 수 없음", content = @Content)
+    @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정이 비어 있거나 포트원 요청 실패", content = @Content)
     @PostMapping("/api/v1/payments/{paymentId}/complete")
     public BaseResponse<CardCheckout.Result> complete(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "501") @PathVariable String paymentId) {
+            @Parameter(description = "결제 요청 응답 data.paymentId에 있는 조각보 내부 결제 ID",
+                    schema = @Schema(type = "integer", format = "int64", minimum = "1"), example = "501") @PathVariable String paymentId) {
         return BaseResponse.success(checkout.complete(memberId, positiveId("paymentId", paymentId)));
     }
 
-    @Operation(summary = "포트원 결제 알림 수신", description = "포트원 V2가 전송한 원문과 서명 헤더를 검증하고 카드 결제 결과를 동기화합니다.")
+    @Operation(summary = "포트원 V2 전용 · 결제 웹훅", description = """
+            포트원 서버가 호출합니다. 테스트하려면 포트원 콘솔의 V2 테스트 웹훅에서 공개 HTTPS 수신 주소를 설정하고
+            ‘호출 테스트’를 사용하세요. 아래 JSON은 본문 구조 예시입니다. 포트원이 생성한 서명은 전송한 본문 원문과 일치해야 합니다.
+
+            처리하는 이벤트는 `Transaction.Paid`, `Transaction.Failed`, `Transaction.Cancelled`입니다.
+            `data.paymentId`는 `data.pgPayment.paymentId`와 같은 포트원 주문 ID입니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "알림 수신 성공. 응답 본문 비어 있음", content = @Content)
+    @ApiResponse(responseCode = "400", description = "잘못된 JSON 본문", content = @Content)
+    @ApiResponse(responseCode = "401", description = "PAYMENT401_01 · 필수 서명 헤더 누락, 서명 불일치 또는 타임스탬프 만료", content = @Content)
+    @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정이 비어 있거나 포트원 요청 실패", content = @Content)
     @PostMapping(path = "/api/v1/payments/webhook/portone", consumes = "application/json")
-    public void receiveWebhook(@RequestHeader(value = "webhook-id", required = false) String id,
+    public void receiveWebhook(@Parameter(description = "포트원이 생성한 웹훅 메시지 ID", required = true)
+                               @RequestHeader(value = "webhook-id", required = false) String id,
+                               @Parameter(description = "포트원이 서명한 발송 시각. Unix timestamp 초 단위", required = true)
                                @RequestHeader(value = "webhook-timestamp", required = false) String timestamp,
+                               @Parameter(description = "포트원이 생성한 v1 서명 헤더", required = true)
                                @RequestHeader(value = "webhook-signature", required = false) String signature,
+                               @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                                       description = "포트원에서 서명한 원본 JSON 본문",
+                                       content = @Content(mediaType = "application/json",
+                                               schema = @Schema(implementation = PortOneWebhookEvent.class),
+                                               examples = @ExampleObject(name = "Transaction.Paid", value = """
+                                                       {"type": "Transaction.Paid", "timestamp": "2026-11-22T05:30:00Z",
+                                                        "data": {"storeId": "store-your-portone-store-id",
+                                                                 "paymentId": "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1"}}
+                                                       """)))
                                @RequestBody byte[] body) {
         webhook.receive(id, timestamp, signature, body);
     }
+
+    private record PortOneWebhookEvent(
+            @Schema(description = "포트원이 보낸 결제 이벤트 종류", example = "Transaction.Paid") String type,
+            @Schema(description = "포트원이 보낸 이벤트 시각", example = "2026-11-22T05:30:00Z") String timestamp,
+            @Schema(description = "포트원이 보낸 상점과 주문 식별 정보") PortOneWebhookData data
+    ) {}
+
+    private record PortOneWebhookData(
+            @Schema(description = "이벤트가 발생한 포트원 상점 ID") String storeId,
+            @Schema(description = "결제 요청 응답 data.pgPayment.paymentId와 같은 포트원 주문 ID") String paymentId
+    ) {}
 }

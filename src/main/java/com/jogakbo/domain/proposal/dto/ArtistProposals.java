@@ -65,7 +65,7 @@ public final class ArtistProposals {
     @Schema(name = "GoodsProposalDeclineRequest")
     public record DeclineRequest(@Schema(description = "팬에게 공개하지 않는 선택 사유", example = "SCHEDULE")
                                  GoodsProposal.DeclineReason declineReason,
-                                 @NotNull @PositiveOrZero @Schema(example = "0") Long expectedVersion) {}
+                                 @NotNull @PositiveOrZero @Schema(description = "굿즈 제안 상세에서 조회한 version 값", example = "0") Long expectedVersion) {}
 
     public record Declined(Long proposalId, GoodsProposal.Status status,
                            @Schema(description = "신규 반려에서는 null") String artistReply) {}

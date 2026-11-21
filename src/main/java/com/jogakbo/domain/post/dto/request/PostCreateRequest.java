@@ -11,7 +11,7 @@ import java.util.List;
 public record PostCreateRequest(
         @Schema(description = "본인이 업로드한 POST_IMAGE 파일 ID 목록. 샘플 완료에는 사진이 필요합니다.")
         @Size(max = 10) List<@NotNull @Positive Long> imageFileIds,
-        @Schema(example = "샘플이 완성됐어요.") @NotBlank @Size(max = 2000) String content,
+        @Schema(description = "게시물 본문", example = "샘플이 완성됐어요.") @NotBlank @Size(max = 2000) String content,
         @Schema(description = "공동제작을 연결할 때 PROJECT를 선택합니다.", example = "PROJECT") LinkType linkType,
         @Schema(description = "연결할 본인 공동제작 ID", example = "21") @Positive Long linkedProjectId,
         @Schema(description = "연결한 공동제작의 탑승자에게 알림을 보낼지 선택합니다.", defaultValue = "false")

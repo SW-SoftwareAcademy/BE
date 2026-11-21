@@ -67,7 +67,7 @@ public class ArtistPostController {
     @ApiResponse(responseCode = "403", description = "팬 권한 필요")
     @ApiResponse(responseCode = "404", description = "공개 게시물을 찾을 수 없음")
     @PutMapping("/{postId}/like")
-    public BaseResponse<PostLikeResponse> like(@Parameter(example = "501") @PathVariable Long postId,
+    public BaseResponse<PostLikeResponse> like(@Parameter(description = "게시물 응답의 게시물 ID", example = "501") @PathVariable Long postId,
                                                @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(likes.change(memberId, postId, true));
     }
@@ -78,7 +78,7 @@ public class ArtistPostController {
     @ApiResponse(responseCode = "403", description = "팬 권한 필요")
     @ApiResponse(responseCode = "404", description = "공개 게시물을 찾을 수 없음")
     @DeleteMapping("/{postId}/like")
-    public BaseResponse<PostLikeResponse> unlike(@Parameter(example = "501") @PathVariable Long postId,
+    public BaseResponse<PostLikeResponse> unlike(@Parameter(description = "게시물 응답의 게시물 ID", example = "501") @PathVariable Long postId,
                                                  @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(likes.change(memberId, postId, false));
     }

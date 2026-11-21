@@ -32,10 +32,10 @@ public class ArtistGoodsProposalController {
     @GetMapping("/artists/me/proposals")
     public BaseResponse<ArtistProposals.Inbox> inbox(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(allowableValues = {"NEW", "ACCEPTED", "DECLINED"}, defaultValue = "NEW"), example = "NEW")
+            @Parameter(description = "조회할 굿즈 제안 분류", schema = @Schema(allowableValues = {"NEW", "ACCEPTED", "DECLINED"}, defaultValue = "NEW"), example = "NEW")
             @RequestParam(defaultValue = "NEW") String bucket,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(proposals.inbox(memberId, ArtistProposals.Bucket.parse(bucket), PageQuery.parse(page, size)));
     }
 
@@ -47,7 +47,7 @@ public class ArtistGoodsProposalController {
     @GetMapping("/artists/me/proposals/{proposalId}")
     public BaseResponse<ArtistProposals.Detail> received(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(example = "77") @PathVariable Long proposalId) {
+            @Parameter(description = "굿즈 제안 목록 응답의 제안 ID", example = "77") @PathVariable Long proposalId) {
         return BaseResponse.success(proposals.received(memberId, proposalId));
     }
 
@@ -64,7 +64,7 @@ public class ArtistGoodsProposalController {
     @PostMapping("/proposals/{proposalId}/decline")
     public BaseResponse<ArtistProposals.Declined> decline(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(example = "77") @PathVariable Long proposalId,
+            @Parameter(description = "굿즈 제안 목록 응답의 제안 ID", example = "77") @PathVariable Long proposalId,
             @RequestBody @Valid ArtistProposals.DeclineRequest request) {
         return BaseResponse.success(proposals.decline(memberId, proposalId, request));
     }

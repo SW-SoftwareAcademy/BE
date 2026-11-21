@@ -14,10 +14,10 @@ public final class ProposalResponses {
     private ProposalResponses() {}
 
     @Schema(name = "GoodsProposalRequest")
-    public record Request(@NotNull @Schema(example = "KEYRING") GoodsType goodsType,
+    public record Request(@NotNull @Schema(description = "제안하려는 굿즈 종류", example = "KEYRING") GoodsType goodsType,
                           @Positive @Schema(description = "선택한 해당 작가의 작품 게시물 ID", example = "498") Long referencePostId,
                           @Size(max = 100) @Schema(description = "작품 직접 입력 텍스트", example = "단청 호랑이") String referenceText,
-                          @NotBlank @Size(max = 200) @Schema(example = "단청 호랑이 버전을 키링으로 갖고 싶어요.") String message,
+                          @NotBlank @Size(max = 200) @Schema(description = "작가에게 전달할 제안 내용", example = "단청 호랑이 버전을 키링으로 갖고 싶어요.") String message,
                           @Schema(description = "선택한 USD 가격 구간. UNDER_5, FROM_5_TO_15, OVER_15", example = "FROM_5_TO_15")
                           GoodsProposal.PriceRange priceRange) {}
 
