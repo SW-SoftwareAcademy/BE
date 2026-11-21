@@ -3,6 +3,7 @@ package com.jogakbo.domain.participation.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.participation.exception.ParticipationErrorCode;
 import com.jogakbo.global.exception.CustomException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -12,17 +13,22 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 
 @Component
+@Slf4j
 class PortOneCheckoutClient {
+    private static final String WEBHOOK_SECRET_PREFIX = "whsec_";
     private final String storeId;
     private final String channelKey;
     private final String apiSecret;
-    private final String webhookSecret;
+    private final SecretKey webhookSigningKey;
     private final RestClient rest;
 
     PortOneCheckoutClient(@Value("${app.portone.store-id:}") String storeId,
@@ -33,7 +39,7 @@ class PortOneCheckoutClient {
         this.storeId = storeId;
         this.channelKey = channelKey;
         this.apiSecret = apiSecret;
-        this.webhookSecret = webhookSecret;
+        this.webhookSigningKey = decodeWebhookKey(webhookSecret);
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         var factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(60));
@@ -43,11 +49,24 @@ class PortOneCheckoutClient {
 
     String storeId() { return storeId; }
     String channelKey() { return channelKey; }
-    String webhookSecret() { return webhookSecret; }
+    SecretKey webhookSigningKey() { return webhookSigningKey; }
 
     void requireConfigured() {
-        if (storeId.isBlank() || channelKey.isBlank() || apiSecret.isBlank() || webhookSecret.isBlank()) {
+        if (storeId.isBlank() || channelKey.isBlank() || apiSecret.isBlank() || webhookSigningKey == null) {
             throw unavailable();
+        }
+    }
+
+    private static SecretKey decodeWebhookKey(String secret) {
+        if (secret.isBlank()) {
+            return null;
+        }
+        String encoded = secret.startsWith(WEBHOOK_SECRET_PREFIX) ? secret.substring(WEBHOOK_SECRET_PREFIX.length()) : secret;
+        try {
+            return new SecretKeySpec(Base64.getDecoder().decode(encoded), "HmacSHA256");
+        } catch (IllegalArgumentException ignored) {
+            log.warn("Invalid PORTONE_WEBHOOK_SECRET format");
+            return null;
         }
     }
 

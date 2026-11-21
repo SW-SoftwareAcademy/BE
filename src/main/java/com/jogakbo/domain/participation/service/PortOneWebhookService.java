@@ -9,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -54,13 +53,8 @@ public class PortOneWebhookService {
             if (sentAt < now - TIMESTAMP_TOLERANCE_SECONDS || sentAt > now + TIMESTAMP_TOLERANCE_SECONDS) {
                 return false;
             }
-            String secret = portOne.webhookSecret();
-            if (secret.startsWith("whsec_")) {
-                secret = secret.substring("whsec_".length());
-            }
-            var decoder = Base64.getDecoder();
             var mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(decoder.decode(secret), "HmacSHA256"));
+            mac.init(portOne.webhookSigningKey());
             mac.update((id + "." + timestamp + ".").getBytes(StandardCharsets.UTF_8));
             byte[] expected = Base64.getEncoder().encode(mac.doFinal(body));
             for (String signature : signatures.split(" ")) {
