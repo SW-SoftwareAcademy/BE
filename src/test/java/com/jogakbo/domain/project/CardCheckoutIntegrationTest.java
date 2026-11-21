@@ -2,6 +2,7 @@ package com.jogakbo.domain.project;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.member.entity.MemberType;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -43,6 +44,13 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
 
     @Autowired GatewayFixture gateway;
+
+    @BeforeEach
+    void resetGateway() {
+        gateway.reply(null);
+        gateway.registered = null;
+        gateway.cancelled = null;
+    }
 
     @Test
     void documentsWhereToGetBothPaymentIdsAndHowPortOneAuthenticatesTheWebhook() throws Exception {
@@ -158,6 +166,35 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
     }
 
+    @Test
+    void returnsVerifiedResultsDuringProviderOutagesWithoutConfirmingUnverifiedPayments() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        String pgId = gatewayId(checkout);
+
+        gateway.failLookup();
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isServiceUnavailable());
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isServiceUnavailable());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+
+        gateway.reply(approved(pgId, 11500, "channel-key-test"));
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+
+        gateway.failLookup();
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.paidAt").isNotEmpty());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", otherFan())).andExpect(status().isNotFound());
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+
+        jdbc.update("UPDATE payments SET status = 'REFUNDED' WHERE participation_id = ?", ticket.id());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"));
+    }
+
     private String otherFan() {
         return bearer(saveMember(MemberType.FAN));
     }
@@ -235,7 +272,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                     return reply("{}");
                 }
                 assertThat(request.getURI().getQuery()).isEqualTo("storeId=store-test");
-                return reply(fixture.response);
+                return fixture.lookup();
             });
         }
 
@@ -247,7 +284,8 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     static class GatewayFixture {
-        String response;
+        private String response;
+        private boolean lookupUnavailable;
         Registration registered;
         String cancelled;
 
@@ -258,6 +296,16 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
 
         void reply(String response) {
             this.response = response;
+            lookupUnavailable = false;
+        }
+
+        void failLookup() {
+            lookupUnavailable = true;
+        }
+
+        MockClientHttpResponse lookup() {
+            return lookupUnavailable ? new MockClientHttpResponse(new byte[0], HttpStatus.SERVICE_UNAVAILABLE)
+                    : GatewayConfig.reply(response);
         }
 
         void cancel(HttpRequest request) {

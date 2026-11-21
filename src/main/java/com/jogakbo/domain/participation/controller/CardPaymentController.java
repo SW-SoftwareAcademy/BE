@@ -73,6 +73,7 @@ public class CardPaymentController {
 
     @Operation(summary = "2. 카드 결제 완료 확인", description = """
             엑심베이 결제창이 닫힌 후 호출합니다. 서버가 포트원에서 결제 상태·금액·통화·채널·승인 시각을 다시 조회합니다.
+            서버에 이미 승인이나 환불이 확정돼 있으면 저장된 결과를 반환합니다.
 
             - **경로**에 결제 요청 응답의 바깥쪽 `data.paymentId`를 넣으세요. 예시 `POST /api/v1/payments/501/complete`.
               요청 본문은 비웁니다. 같은 ID로 다시 확인할 수 있습니다.

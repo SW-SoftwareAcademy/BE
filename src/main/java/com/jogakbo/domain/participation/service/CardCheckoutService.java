@@ -100,6 +100,10 @@ public class CardCheckoutService {
     }
 
     private CardCheckout.Result synchronize(CardCheckoutReference reference) {
+        CardCheckout.State storedState = confirmedState(reference.getPaymentStatus(), reference.getPaidAt());
+        if (storedState != null) {
+            return new CardCheckout.Result(reference.getPaymentId(), reference.getParticipationId(), storedState, reference.getPaidAt());
+        }
         portOne.requireConfigured();
         JsonNode gateway = portOne.lookup(reference.getPgPaymentId()).orElse(null);
         Reconciliation reconciliation = Objects.requireNonNull(transactions.execute(status -> reconcile(reference, gateway)));
@@ -116,11 +120,9 @@ public class CardCheckoutService {
         if (!reference.getPgPaymentId().equals(payment.getPgPaymentId())) {
             throw missingPayment();
         }
-        if (payment.getStatus() == ParticipationPayment.Status.REFUNDED) {
-            return outcome(payment, CardCheckout.State.REFUNDED);
-        }
-        if (payment.hasBeenPaid()) {
-            return outcome(payment, CardCheckout.State.PAID);
+        CardCheckout.State storedState = confirmedState(payment.getStatus(), payment.getPaidAt());
+        if (storedState != null) {
+            return outcome(payment, storedState);
         }
         LocalDateTime now = LocalDateTime.now();
         String remoteStatus = gateway == null ? "" : gateway.path("status").asText();
@@ -215,6 +217,13 @@ public class CardCheckoutService {
 
     private static boolean isCardCheckout(String value) {
         return value != null && value.startsWith(PAYMENT_PREFIX);
+    }
+
+    private static CardCheckout.State confirmedState(ParticipationPayment.Status status, LocalDateTime paidAt) {
+        if (status == ParticipationPayment.Status.REFUNDED) {
+            return CardCheckout.State.REFUNDED;
+        }
+        return status == ParticipationPayment.Status.PAID || paidAt != null ? CardCheckout.State.PAID : null;
     }
 
     private static CardCheckout.Result result(ParticipationPayment payment, CardCheckout.State state) {
