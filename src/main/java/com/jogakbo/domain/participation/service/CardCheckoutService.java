@@ -64,12 +64,12 @@ public class CardCheckoutService {
         var reference = payments.findCardCheckoutReference(paymentId)
                 .filter(value -> value.getMemberId() == memberId && isCardCheckout(value.getPgPaymentId()))
                 .orElseThrow(CardCheckoutService::missingPayment);
-        return synchronize(reference);
+        return synchronize(reference, false);
     }
 
-    void synchronizeWebhook(String pgPaymentId) {
+    void synchronizeWebhook(String pgPaymentId, boolean cancellationWebhook) {
         if (isCardCheckout(pgPaymentId)) {
-            payments.findCardCheckoutReference(pgPaymentId).ifPresent(this::synchronize);
+            payments.findCardCheckoutReference(pgPaymentId).ifPresent(reference -> synchronize(reference, cancellationWebhook));
         }
     }
 
@@ -99,34 +99,45 @@ public class CardCheckoutService {
                 payment.getTotalAmount(), payment.getCurrency()));
     }
 
-    private CardCheckout.Result synchronize(CardCheckoutReference reference) {
+    private CardCheckout.Result synchronize(CardCheckoutReference reference, boolean cancellationWebhook) {
         CardCheckout.State storedState = confirmedState(reference.getPaymentStatus(), reference.getPaidAt());
-        if (storedState != null) {
+        if (storedState == CardCheckout.State.REFUNDED || (storedState == CardCheckout.State.PAID && !cancellationWebhook)) {
             return new CardCheckout.Result(reference.getPaymentId(), reference.getParticipationId(), storedState, reference.getPaidAt());
         }
         portOne.requireConfigured();
         JsonNode gateway = portOne.lookup(reference.getPgPaymentId()).orElse(null);
-        Reconciliation reconciliation = Objects.requireNonNull(transactions.execute(status -> reconcile(reference, gateway)));
+        Reconciliation reconciliation = Objects.requireNonNull(
+                transactions.execute(status -> reconcile(reference, gateway, cancellationWebhook)));
         if (reconciliation.cancelInvalidApproval()) {
             portOne.cancelInvalidApproval(reference.getPgPaymentId());
         }
         return reconciliation.result();
     }
 
-    private Reconciliation reconcile(CardCheckoutReference reference, JsonNode gateway) {
+    private Reconciliation reconcile(CardCheckoutReference reference, JsonNode gateway, boolean cancellationWebhook) {
         Project project = lockProject(reference.getProjectId());
         Participation ticket = ownedTicket(reference.getParticipationId(), reference.getMemberId());
         ParticipationPayment payment = payment(ticket.getId());
         if (!reference.getPgPaymentId().equals(payment.getPgPaymentId())) {
             throw missingPayment();
         }
-        CardCheckout.State storedState = confirmedState(payment.getStatus(), payment.getPaidAt());
-        if (storedState != null) {
-            return outcome(payment, storedState);
-        }
         LocalDateTime now = LocalDateTime.now();
         String remoteStatus = gateway == null ? "" : gateway.path("status").asText();
-        if ("CANCELLED".equals(remoteStatus) && matchesOrder(gateway, payment)) {
+        boolean cancelled = "CANCELLED".equals(remoteStatus) && matchesOrder(gateway, payment);
+        CardCheckout.State storedState = confirmedState(payment.getStatus(), payment.getPaidAt());
+        if (storedState != null) {
+            if (storedState == CardCheckout.State.PAID && cancellationWebhook && cancelled && matchesAmount(gateway, payment)) {
+                JsonNode amount = gateway.path("amount").path("cancelled");
+                LocalDateTime cancelledAt = paymentTime(gateway, "cancelledAt");
+                if (amount.isIntegralNumber() && amount.canConvertToInt() && amount.intValue() >= 0
+                        && amount.intValue() <= payment.getTotalAmount() && cancelledAt != null) {
+                    payment.recordCardRefund(amount.intValue(), cancelledAt, now);
+                    return outcome(payment, CardCheckout.State.REFUNDED);
+                }
+            }
+            return outcome(payment, storedState);
+        }
+        if (cancelled) {
             payment.recordInvalidApprovalCancellation(now);
             return outcome(payment, CardCheckout.State.CANCELLED);
         }
@@ -135,17 +146,21 @@ public class CardCheckoutService {
         }
         if (ParticipationPayment.CARD_CANCELLATION_PENDING.equals(payment.getLastFailureCode())) {
             return new Reconciliation(result(payment, CardCheckout.State.REVIEW_REQUIRED),
-                    "PAID".equals(remoteStatus) && matchesOrder(gateway, payment));
+                    "PAID".equals(remoteStatus) && matchesCardOrder(gateway, payment));
         }
         if ("PAID".equals(remoteStatus)) {
-            LocalDateTime paidAt = approvedAt(gateway);
-            if (!matchesOrder(gateway, payment) || paidAt == null || paidAt.isAfter(now) || paidAt.isBefore(payment.getCreatedAt())) {
+            LocalDateTime paidAt = paymentTime(gateway, "paidAt");
+            if (!matchesCardOrder(gateway, payment) || paidAt == null || paidAt.isAfter(now) || paidAt.isBefore(payment.getCreatedAt())) {
                 payment.recordCardApprovalForReview(now);
                 return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
             }
-            if (!matchesAmount(gateway, payment) || !isPayable(ticket, project)
-                    || payment.getStatus() == ParticipationPayment.Status.EXPIRED
-                    || !paidAt.isBefore(deadline(project, payment))) {
+            boolean validApproval = matchesAmount(gateway, payment) && paidAt.isBefore(deadline(project, payment));
+            if (validApproval && ticket.getStatus() == ParticipationStatus.EXPIRED) {
+                // Expiry can release the seat for a different fan.
+                payment.recordCardApprovalForReview(now);
+                return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
+            }
+            if (!validApproval || !isPayable(ticket, project)) {
                 payment.requestInvalidApprovalCancellation(now);
                 return new Reconciliation(result(payment, CardCheckout.State.REVIEW_REQUIRED), true);
             }
@@ -169,8 +184,11 @@ public class CardCheckoutService {
     private boolean matchesOrder(JsonNode gateway, ParticipationPayment payment) {
         return payment.getPgPaymentId().equals(gateway.path("id").asText())
                 && portOne.storeId().equals(gateway.path("storeId").asText())
-                && portOne.channelKey().equals(gateway.path("channel").path("key").asText())
-                && "PaymentMethodCard".equals(gateway.path("method").path("type").asText());
+                && portOne.channelKey().equals(gateway.path("channel").path("key").asText());
+    }
+
+    private boolean matchesCardOrder(JsonNode gateway, ParticipationPayment payment) {
+        return matchesOrder(gateway, payment) && "PaymentMethodCard".equals(gateway.path("method").path("type").asText());
     }
 
     private static boolean matchesAmount(JsonNode gateway, ParticipationPayment payment) {
@@ -179,9 +197,9 @@ public class CardCheckoutService {
                 && amount.isIntegralNumber() && amount.canConvertToInt() && payment.getTotalAmount() == amount.intValue();
     }
 
-    private static LocalDateTime approvedAt(JsonNode gateway) {
+    private static LocalDateTime paymentTime(JsonNode gateway, String field) {
         try {
-            return LocalDateTime.ofInstant(Instant.parse(gateway.path("paidAt").asText()), ZoneId.systemDefault());
+            return LocalDateTime.ofInstant(Instant.parse(gateway.path(field).asText()), ZoneId.systemDefault());
         } catch (DateTimeParseException ignored) {
             return null;
         }
@@ -212,7 +230,8 @@ public class CardCheckoutService {
 
     private static LocalDateTime deadline(Project project, ParticipationPayment payment) {
         LocalDateTime overall = project.getPaymentDeadline();
-        return overall.isBefore(payment.getPaymentDeadline()) ? overall : payment.getPaymentDeadline();
+        LocalDateTime personal = payment.getPaymentDeadline();
+        return overall != null && overall.isBefore(personal) ? overall : personal;
     }
 
     private static boolean isCardCheckout(String value) {

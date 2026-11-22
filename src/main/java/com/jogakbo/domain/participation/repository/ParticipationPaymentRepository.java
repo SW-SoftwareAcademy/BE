@@ -44,6 +44,8 @@ public interface ParticipationPaymentRepository extends Repository<Participation
                 and p.status = PAYMENT_PENDING and project.status = PAYMENT
                 and project.paymentCompletedAt is null and pay.paidAt is null
                 and pay.status in (WAITING, ACTION_REQUIRED, FAILED)
+                and (pay.lastFailureCode is null or pay.lastFailureCode not in
+                    ('CARD_APPROVAL_CANCELLED', 'CARD_APPROVAL_REVIEW', 'CARD_CANCELLATION_PENDING'))
                 and pay.paymentDeadline > :now and project.paymentDeadline > :now
             order by paymentDeadline, p.id
             """)

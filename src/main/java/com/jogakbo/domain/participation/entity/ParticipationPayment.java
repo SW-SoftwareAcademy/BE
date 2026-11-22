@@ -126,6 +126,13 @@ public class ParticipationPayment {
         updatedAt = now;
     }
 
+    public void recordCardRefund(int amount, LocalDateTime cancelledAt, LocalDateTime now) {
+        status = Status.REFUNDED;
+        refundedAmount = amount;
+        refundedAt = cancelledAt;
+        updatedAt = now;
+    }
+
     public void recordCardApprovalForReview(LocalDateTime now) {
         if (!CARD_APPROVAL_REVIEW.equals(lastFailureCode)) {
             lastFailureCode = CARD_APPROVAL_REVIEW;

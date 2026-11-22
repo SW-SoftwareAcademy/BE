@@ -80,7 +80,7 @@ public class CardPaymentController {
             - `PAID`이면 결제 완료를 표시하세요. `WAITING`이면 승인 확인 전이므로 잠시 뒤 다시 확인하세요.
             - `FAILED`이면 결제 기한 내에 다시 결제를 요청할 수 있습니다. `EXPIRED`는 결제 기한 종료입니다.
             - `REVIEW_REQUIRED`는 승인 검증 또는 취소 결과를 확인 중인 상태입니다.
-              `CANCELLED`는 검증에서 제외한 카드 승인이 취소된 상태이고, `REFUNDED`는 이미 서버에 저장된 환불 상태입니다.
+              `CANCELLED`는 검증에서 제외한 카드 승인이 취소된 상태이고, `REFUNDED`는 전액 취소를 확인한 상태입니다.
             """)
     @ApiResponse(responseCode = "200", description = "결제 상태 조회 성공. data.paymentStatus로 화면을 분기", useReturnTypeSchema = true,
             content = @Content(mediaType = "application/json", examples = {
@@ -111,6 +111,7 @@ public class CardPaymentController {
             ‘호출 테스트’를 사용하세요. 아래 JSON은 본문 구조 예시입니다. 포트원이 생성한 서명은 전송한 본문 원문과 일치해야 합니다.
 
             처리하는 이벤트는 `Transaction.Paid`, `Transaction.Failed`, `Transaction.Cancelled`입니다.
+            이미 승인한 주문의 전액 취소는 포트원에서 확인한 뒤 환불로 반영합니다.
             `data.paymentId`는 `data.pgPayment.paymentId`와 같은 포트원 주문 ID입니다.
             """)
     @ApiResponse(responseCode = "200", description = "알림 수신 성공. 응답 본문 비어 있음", content = @Content)

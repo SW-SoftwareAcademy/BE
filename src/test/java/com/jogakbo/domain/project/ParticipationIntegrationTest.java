@@ -775,6 +775,17 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         var banner = mapper.readTree(first.getResponse().getContentAsString()).at("/data/pendingPayment");
         assertThat(LocalDateTime.parse(banner.get("paymentDeadline").asText())).isEqualTo(now.plusHours(1));
 
+        for (String blockedCode : List.of("CARD_APPROVAL_CANCELLED", "CARD_APPROVAL_REVIEW", "CARD_CANCELLATION_PENDING")) {
+            jdbc.update("UPDATE payments SET last_failure_code = ? WHERE participation_id = ?", blockedCode, firstTicket);
+            mvc.perform(get("/api/v1/members/me").header("Authorization", token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(secondTicket));
+        }
+        jdbc.update("UPDATE payments SET status = 'FAILED', last_failure_code = 'CARD_PAYMENT_FAILED' WHERE participation_id = ?",
+                firstTicket);
+        mvc.perform(get("/api/v1/members/me").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(firstTicket));
+        jdbc.update("UPDATE payments SET status = 'WAITING', last_failure_code = NULL WHERE participation_id = ?", firstTicket);
+
         jdbc.update("UPDATE projects SET payment_deadline = ? WHERE id = ?", storedNow.minusMinutes(1), firstProject);
         mvc.perform(get("/api/v1/members/me").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingPayment.participationId").value(secondTicket));

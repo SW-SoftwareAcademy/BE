@@ -2,6 +2,7 @@ package com.jogakbo.domain.project;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.participation.service.FundingLifecycleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
 
     @Autowired GatewayFixture gateway;
+    @Autowired FundingLifecycleService lifecycle;
     @Value("${spring.jpa.properties.hibernate.jdbc.time_zone}") String jdbcTimeZone;
 
     @BeforeEach
@@ -149,9 +151,50 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
         assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
         assertThat(gateway.cancelled).isEqualTo(gatewayId(checkout));
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test").replace("\"PAID\"", "\"CANCELLED\""));
+        gateway.reply(cancelled(gatewayId(checkout), "channel-key-different"));
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        gateway.reply(cancelled(gatewayId(checkout), "channel-key-test"));
         mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("CANCELLED"));
+    }
+
+    @Test
+    void acceptsTimelyApprovalReceivedAfterTheDeadlineWhileTheSeatIsStillHeld() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        Instant deadline = Instant.now().minus(1, ChronoUnit.MINUTES);
+        jdbc.update("UPDATE payments SET payment_deadline = ?, status = 'EXPIRED' WHERE participation_id = ?",
+                jdbcTime(deadline), ticket.id());
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id = ?", String.class, ticket.id()))
+                .isEqualTo("DEPARTURE_PENDING");
+        assertThat(gateway.cancelled).isNull();
+    }
+
+    @Test
+    void keepsTimelyApprovalForReviewAfterExpiryReleasesTheSeat() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        Instant deadline = Instant.now().minus(1, ChronoUnit.MINUTES);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", jdbcTime(deadline), ticket.id());
+        lifecycle.advance(ticket.projectId());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("EXPIRED");
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        assertThat(gateway.cancelled).isNull();
+        assertThat(jdbc.queryForObject("SELECT last_failure_code FROM payments WHERE participation_id = ?",
+                String.class, ticket.id())).isEqualTo("CARD_APPROVAL_REVIEW");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id = ?", String.class, ticket.id()))
+                .isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id = ?", Integer.class, ticket.projectId()))
+                .isZero();
     }
 
     @Test
@@ -193,7 +236,22 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(post(COMPLETE, paymentId).header("Authorization", otherFan())).andExpect(status().isNotFound());
         mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
 
-        jdbc.update("UPDATE payments SET status = 'REFUNDED' WHERE participation_id = ?", ticket.id());
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isServiceUnavailable());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        gateway.reply(cancelled(pgId, "channel-key-different"));
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+
+        gateway.reply(cancelled(pgId, "channel-key-test"));
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("REFUNDED");
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM payments WHERE participation_id = ?", Integer.class, ticket.id()))
+                .isEqualTo(11500);
+        assertThat(jdbc.queryForObject("SELECT refunded_at FROM payments WHERE participation_id = ?", LocalDateTime.class, ticket.id()))
+                .isNotNull();
+
+        gateway.failLookup();
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
         mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"));
     }
@@ -214,7 +272,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         long id = ticketWithPayment(project, fan, "JP", 1, "PAYMENT_PENDING", "WAITING");
         jdbc.update("UPDATE payments SET payment_deadline = ?, created_at = ? WHERE participation_id = ?",
                 jdbcTime(now.plus(1, ChronoUnit.HOURS)), jdbcTime(now.minus(5, ChronoUnit.MINUTES)), id);
-        return new Ticket(id, bearer(fan));
+        return new Ticket(id, project, bearer(fan));
     }
 
     // JDBC fixture inserts use the same wall time as Hibernate's timestamp mapping.
@@ -237,16 +295,31 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     private static String approved(String id, int amount, String channel) {
+        return approved(id, amount, channel, Instant.now().minusSeconds(1));
+    }
+
+    private static String approved(String id, int amount, String channel, Instant paidAt) {
         return """
                 {"id":"%s","storeId":"store-test","status":"PAID","paidAt":"%s","amount":{"total":%d},
                 "currency":"KRW","channel":{"key":"%s"},"method":{"type":"PaymentMethodCard"}}
-                """.formatted(id, Instant.now().minusSeconds(1), amount, channel);
+                """.formatted(id, paidAt, amount, channel);
+    }
+
+    private static String cancelled(String id, String channel) {
+        return """
+                {"id":"%s","storeId":"store-test","status":"CANCELLED","cancelledAt":"%s",
+                "amount":{"total":11500,"cancelled":11500},"currency":"KRW","channel":{"key":"%s"}}
+                """.formatted(id, Instant.now(), channel);
     }
 
     private static MockHttpServletRequestBuilder webhook(String pgId, Instant sentAt, boolean valid) throws Exception {
+        return webhook("Transaction.Paid", pgId, sentAt, valid);
+    }
+
+    private static MockHttpServletRequestBuilder webhook(String type, String pgId, Instant sentAt, boolean valid) throws Exception {
         String body = """
-                { "type": "Transaction.Paid", "data": { "storeId": "store-test", "paymentId": "%s" } }
-                """.formatted(pgId);
+                { "type": "%s", "data": { "storeId": "store-test", "paymentId": "%s" } }
+                """.formatted(type, pgId);
         String id = "message-fixture";
         String stamp = Long.toString(sentAt.getEpochSecond());
         var mac = Mac.getInstance("HmacSHA256");
@@ -258,7 +331,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .header("webhook-signature", valid ? "v1," + signature : "v1,invalid");
     }
 
-    private record Ticket(long id, String token) {}
+    private record Ticket(long id, long projectId, String token) {}
 
     @TestConfiguration(proxyBeanMethods = false)
     static class GatewayConfig {

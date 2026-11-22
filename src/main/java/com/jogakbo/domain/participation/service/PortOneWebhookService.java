@@ -21,7 +21,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class PortOneWebhookService {
     private static final long TIMESTAMP_TOLERANCE_SECONDS = 300;
-    private static final Set<String> PAYMENT_EVENTS = Set.of("Transaction.Paid", "Transaction.Failed", "Transaction.Cancelled");
+    private static final String CANCELLATION_EVENT = "Transaction.Cancelled";
+    private static final Set<String> PAYMENT_EVENTS = Set.of("Transaction.Paid", "Transaction.Failed", CANCELLATION_EVENT);
     private final PortOneCheckoutClient portOne;
     private final CardCheckoutService checkout;
     private final ObjectMapper mapper;
@@ -37,9 +38,10 @@ public class PortOneWebhookService {
         } catch (IOException ex) {
             throw new InvalidInputException("포트원 결제 알림 본문이 올바르지 않습니다.");
         }
-        if (event != null && PAYMENT_EVENTS.contains(event.path("type").asText())
+        String eventType = event == null ? "" : event.path("type").asText();
+        if (PAYMENT_EVENTS.contains(eventType)
                 && portOne.storeId().equals(event.path("data").path("storeId").asText())) {
-            checkout.synchronizeWebhook(event.path("data").path("paymentId").asText());
+            checkout.synchronizeWebhook(event.path("data").path("paymentId").asText(), CANCELLATION_EVENT.equals(eventType));
         }
     }
 
