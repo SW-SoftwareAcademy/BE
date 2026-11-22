@@ -1,23 +1,39 @@
 package com.jogakbo.domain.member.service;
 
+import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
+import com.jogakbo.domain.artist.repository.ArtistRepository;
+import com.jogakbo.domain.artist.repository.ArtistRequestRepository;
+import com.jogakbo.domain.artist.entity.Artist;
+import com.jogakbo.domain.artist.entity.ArtistRequest;
 import com.jogakbo.domain.auth.service.SignupNames;
 import com.jogakbo.domain.file.exception.FileErrorCode;
 import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.member.dto.request.MemberProfileUpdateRequest;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse;
 import com.jogakbo.domain.member.dto.response.MemberMeResponse.DefaultAddress;
+import com.jogakbo.domain.member.dto.response.MemberMeResponse.PendingPayment;
+import com.jogakbo.domain.member.dto.response.MemberMeResponse.Summary;
 import com.jogakbo.domain.member.dto.response.MemberProfileResponse;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.exception.MemberErrorCode;
 import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.participation.entity.ParticipationStatus;
+import com.jogakbo.domain.participation.repository.ParticipationPaymentRepository;
+import com.jogakbo.domain.participation.repository.ParticipationRepository;
+import com.jogakbo.domain.proposal.repository.GoodsProposalRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
 import com.jogakbo.global.exception.CustomException;
+import com.jogakbo.global.exception.GlobalErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -27,13 +43,37 @@ public class MemberProfileService {
     private final MemberRepository members;
     private final MemberAddressRepository addresses;
     private final ProfileFileService profileFiles;
+    private final ArtistFollowRepository follows;
+    private final ParticipationRepository participations;
+    private final ParticipationPaymentRepository payments;
+    private final ArtistRequestRepository artistRequests;
+    private final ArtistRepository artists;
+    private final SurveyResponseRepository surveyResponses;
+    private final GoodsProposalRepository proposals;
 
     @Transactional(readOnly = true)
     public MemberMeResponse getMe(Long memberId) {
-        Member member = memberAccess.findFan(memberId);
+        Member member = memberAccess.findUser(memberId);
+        boolean approvedArtist = member.getArtistStatus() == ArtistStatus.APPROVED;
+        if (member.getMemberType() != MemberType.FAN && !approvedArtist) {
+            throw new CustomException(GlobalErrorCode.ACCESS_DENIED);
+        }
         DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
                 .map(DefaultAddress::from).orElse(null);
-        return MemberMeResponse.from(member, currentPhotoUrl(member), defaultAddress);
+        var summary = new Summary(follows.countPublicFollowings(memberId),
+                participations.countTickets(memberId, ParticipationStatus.PAST), surveyResponses.countByMemberId(memberId),
+                proposals.countByMemberId(memberId));
+        var pendingPayment = payments.findPendingForMember(memberId, LocalDateTime.now(), Pageable.ofSize(1)).stream()
+                .findFirst()
+                .map(payment -> new PendingPayment(payment.getParticipationId(), payment.getProjectTitle(),
+                        payment.getPaymentDeadline()))
+                .orElse(null);
+        var application = artistRequests.findFirstByMemberIdAndTypeOrderByIdDesc(memberId, ArtistRequest.Type.APPLICATION)
+                .map(request -> new MemberMeResponse.ArtistApplication(request.getStatus(), request.getCreatedAt()))
+                .orElse(null);
+        Long artistId = approvedArtist ? artists.findByMemberId(memberId).map(Artist::getId).orElse(null) : null;
+        return MemberMeResponse.from(member, currentPhotoUrl(member), defaultAddress, summary, pendingPayment,
+                artistId, application);
     }
 
     @Transactional

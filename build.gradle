@@ -41,6 +41,7 @@ dependencies {
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.54.0'
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 
     runtimeOnly 'com.mysql:mysql-connector-j'
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"

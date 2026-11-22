@@ -23,6 +23,13 @@ public class MemberAgreement {
     @Column(nullable = false)
     private LocalDateTime recordedAt;
 
+    public void accept() {
+        if (!agreed) {
+            agreed = true;
+            recordedAt = LocalDateTime.now();
+        }
+    }
+
     public static MemberAgreement of(Long memberId, String termsId, boolean agreed) {
         MemberAgreement agreement = new MemberAgreement();
         agreement.memberId = memberId;

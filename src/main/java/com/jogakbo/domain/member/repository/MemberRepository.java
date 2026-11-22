@@ -22,6 +22,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByEmail(String email);
 
     boolean existsByMemberTypeAndNameKey(MemberType memberType, String nameKey);
+    boolean existsByMemberTypeAndNameKeyAndIdNot(MemberType memberType, String nameKey, Long memberId);
 
     Optional<Member> findByEmail(String email);
 

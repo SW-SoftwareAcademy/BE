@@ -42,20 +42,23 @@ public class ProjectController {
             응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
             비로그인 상태로 나라를 생략하면 전체 나라를 조회합니다. 지원 국가 확정 전에는 JP, US, PH를 받습니다.
-            결제 인원 집계는 결제 도메인 연동 후 제공됩니다.
+            기본 탭은 ALL, SURVEY, PAYMENT, CLOSED입니다. 결제 이후 상세 상태는 해당 공동제작을 결제한 팬에게 표시합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 조건")
     @GetMapping
     public BaseResponse<PageResponse<ProjectListItem>> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(allowableValues = {"RECRUITING", "PAYMENT", "PRODUCTION", "SHIPPED"}))
+            @Parameter(description = "조회할 공동제작 상태. 생략하면 전체 상태를 조회합니다.", schema = @Schema(allowableValues = {"ALL", "SURVEY", "PAYMENT", "CLOSED", "RECRUITING", "PRODUCTION", "SHIPPED"}),
+                    example = "CLOSED")
             @RequestParam(required = false) String status,
+            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(allowableValues = {"DEADLINE"}, defaultValue = "DEADLINE"))
             @RequestParam(defaultValue = "DEADLINE") String sort,
-            @Parameter(example = "JP") @RequestParam(required = false) String countryCode,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "발송 가능 여부로 필터링할 국가 코드", schema = @Schema(allowableValues = {"JP", "US", "PH"}), example = "JP")
+            @RequestParam(required = false) String countryCode,
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(projects.list(memberId, ProjectListRequest.parse(status, sort, countryCode, page, size)));
     }
@@ -63,7 +66,7 @@ public class ProjectController {
     @Operation(summary = "공동제작 상세 조회", description = """
             모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
             로그인하면 내 나라 배송 가능 여부와 본인의 작가 팔로우·공동제작 좋아요 여부가 표시됩니다.
-            내 탑승과 결제·환불 집계는 관련 도메인 연동 후 제공됩니다.
+            로그인한 팬에게는 현재 탑승 상태를 표시하며, 결제 진행 중이면 대기 인원과 결제 완료 인원을 표시합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")
@@ -71,7 +74,7 @@ public class ProjectController {
     @GetMapping("/{projectId}")
     public BaseResponse<ProjectDetailResponse> detail(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @Parameter(description = "공동제작 목록 또는 상세 응답의 공동제작 ID", schema = @Schema(type = "integer", format = "int64"), example = "21")
             @PathVariable String projectId) {
         return BaseResponse.success(projects.detail(memberId, parseId(projectId)));
     }
@@ -83,7 +86,7 @@ public class ProjectController {
     @PutMapping("/{projectId}/like")
     public BaseResponse<ProjectLikeResponse> like(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @Parameter(description = "공동제작 목록 또는 상세 응답의 공동제작 ID", schema = @Schema(type = "integer", format = "int64"), example = "21")
             @PathVariable String projectId) {
         return BaseResponse.success(likes.changeLike(memberId, parseId(projectId), true));
     }
@@ -95,7 +98,7 @@ public class ProjectController {
     @DeleteMapping("/{projectId}/like")
     public BaseResponse<ProjectLikeResponse> unlike(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @Parameter(description = "공동제작 목록 또는 상세 응답의 공동제작 ID", schema = @Schema(type = "integer", format = "int64"), example = "21")
             @PathVariable String projectId) {
         return BaseResponse.success(likes.changeLike(memberId, parseId(projectId), false));
     }
@@ -106,11 +109,11 @@ public class ProjectController {
     @GetMapping("/{projectId}/inquiries")
     public BaseResponse<PageResponse<ProjectInquiryItem>> listInquiries(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "21")
+            @Parameter(description = "공동제작 목록 또는 상세 응답의 공동제작 ID", schema = @Schema(type = "integer", format = "int64"), example = "21")
             @PathVariable String projectId,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(inquiries.list(memberId, parseId(projectId), PageQuery.parse(page, size)));
     }

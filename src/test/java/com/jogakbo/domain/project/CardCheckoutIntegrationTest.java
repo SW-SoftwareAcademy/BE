@@ -1,0 +1,399 @@
+package com.jogakbo.domain.project;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.participation.service.FundingLifecycleService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.client.RestClientCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpResponse;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Import(CardCheckoutIntegrationTest.GatewayConfig.class)
+@TestPropertySource(properties = {
+        "app.portone.store-id=store-test", "app.portone.channel-key=channel-key-test",
+        "app.portone.api-secret=api-secret-test", "app.portone.webhook-secret=whsec_d2ViaG9vay1maXh0dXJl"
+})
+class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
+    private static final String START = "/api/v1/participations/{id}/payment";
+    private static final String COMPLETE = "/api/v1/payments/{id}/complete";
+    private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
+
+    @Autowired GatewayFixture gateway;
+    @Autowired FundingLifecycleService lifecycle;
+    @Value("${spring.jpa.properties.hibernate.jdbc.time_zone}") String jdbcTimeZone;
+
+    @BeforeEach
+    void resetGateway() {
+        gateway.reply(null);
+        gateway.registered = null;
+        gateway.cancelled = null;
+    }
+
+    @Test
+    void documentsWhereToGetBothPaymentIdsAndHowPortOneAuthenticatesTheWebhook() throws Exception {
+        var response = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse();
+        JsonNode document = json.readTree(response.getContentAsString());
+        JsonNode paths = document.path("paths");
+        JsonNode start = paths.path("/api/v1/participations/{participationId}/payment").path("post");
+        JsonNode complete = paths.path("/api/v1/payments/{paymentId}/complete").path("post");
+        JsonNode webhook = paths.path(WEBHOOK).path("post");
+
+        assertThat(start.path("description").asText()).contains("participationId", "data.paymentId", "data.pgPayment.paymentId");
+        assertThat(complete.path("description").asText()).contains("data.paymentId", "WAITING", "REVIEW_REQUIRED");
+        assertThat(start.has("requestBody")).isFalse();
+        assertThat(complete.has("requestBody")).isFalse();
+        assertThat(start.at("/parameters/0/example").asLong()).isEqualTo(27);
+        assertThat(complete.at("/parameters/0/example").asLong()).isEqualTo(501);
+        JsonNode example = start.at("/responses/200/content/application~1json/examples/결제창 요청 값/value/data");
+        assertThat(example.path("paymentId").asLong()).isEqualTo(501);
+        assertThat(example.at("/pgPayment/paymentId").asText()).startsWith("jogakbocard");
+        assertThat(complete.at("/responses/200/content/application~1json/examples/PAID/value/data/paymentStatus").asText())
+                .isEqualTo("PAID");
+
+        assertThat(webhook.path("security")).isEmpty();
+        assertThat(webhook.has("security")).isTrue();
+        assertThat(webhook.path("parameters")).allSatisfy(parameter -> {
+            assertThat(parameter.path("in").asText()).isEqualTo("header");
+            assertThat(parameter.path("required").asBoolean()).isTrue();
+        }).extracting(parameter -> parameter.path("name").asText())
+                .containsExactlyInAnyOrder("webhook-id", "webhook-timestamp", "webhook-signature");
+        assertThat(webhook.at("/requestBody/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/PortOneWebhookEvent");
+        assertThat(document.at("/components/schemas/PortOneWebhookData/properties/paymentId/description").asText())
+                .contains("data.pgPayment.paymentId");
+        assertThat(webhook.at("/requestBody/content/application~1json/examples/Transaction.Paid/value/type").asText())
+                .isEqualTo("Transaction.Paid");
+    }
+
+    @Test
+    void registersServerAmountReusesOrderAndVerifiesCompletionAndWebhook() throws Exception {
+        var ticket = payableTicket();
+        mvc.perform(post(START, ticket.id())).andExpect(status().isUnauthorized());
+        mvc.perform(post(START, ticket.id()).header("Authorization", otherFan())).andExpect(status().isNotFound());
+        var first = start(ticket);
+        var second = start(ticket);
+        assertThat(second.path("pgPayment")).isEqualTo(first.path("pgPayment"));
+        assertThat(gateway.registered.idempotencyKey()).isEqualTo("\"" + gatewayId(first) + "\"");
+        assertThat(json.readTree(gateway.registered.body()).path("totalAmount").asInt()).isEqualTo(11500);
+        assertThat(json.readTree(gateway.registered.body()).path("currency").asText()).isEqualTo("KRW");
+        assertThat(first.path("pgPayment").toString()).doesNotContain("api-secret-test", "whsec_");
+
+        long paymentId = first.path("paymentId").asLong();
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", otherFan())).andExpect(status().isNotFound());
+        gateway.reply(approved(gatewayId(first), 11500, "channel-key-test"));
+        mvc.perform(webhook(gatewayId(first), Instant.now(), false)).andExpect(status().isUnauthorized());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+        mvc.perform(webhook(gatewayId(first), Instant.now().minusSeconds(601), true)).andExpect(status().isUnauthorized());
+        mvc.perform(webhook(gatewayId(first), Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(webhook(gatewayId(first), Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"));
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id = ?", String.class, ticket.id()))
+                .isEqualTo("DEPARTURE_PENDING");
+        mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
+    }
+
+    @Test
+    void keepsApprovalWithIncorrectChannelOrAmountOutOfPaidTotals() throws Exception {
+        for (int amount : new int[] { 11499, 11500 }) {
+            var ticket = payableTicket();
+            var checkout = start(ticket);
+            String channel = amount == 11500 ? "channel-key-different" : "channel-key-test";
+            gateway.reply(approved(gatewayId(checkout), amount, channel));
+            mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+            assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+            assertThat(jdbc.queryForObject("SELECT last_failure_code FROM payments WHERE participation_id = ?",
+                    String.class, ticket.id())).isEqualTo(amount == 11500 ? "CARD_APPROVAL_REVIEW" : "CARD_CANCELLATION_PENDING");
+            assertThat(gateway.cancelled).isEqualTo(amount == 11500 ? null : gatewayId(checkout));
+            gateway.cancelled = null;
+            mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
+        }
+    }
+
+    @Test
+    void recordsApprovalAfterDeadlineForReviewAndBlocksNewCheckout() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?",
+                jdbcTime(Instant.now().minus(1, ChronoUnit.MINUTES)), ticket.id());
+        mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+        assertThat(gateway.cancelled).isEqualTo(gatewayId(checkout));
+        gateway.reply(cancelled(gatewayId(checkout), "channel-key-different"));
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        gateway.reply(cancelled(gatewayId(checkout), "channel-key-test"));
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("CANCELLED"));
+    }
+
+    @Test
+    void acceptsTimelyApprovalReceivedAfterTheDeadlineWhileTheSeatIsStillHeld() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        Instant deadline = Instant.now().minus(1, ChronoUnit.MINUTES);
+        jdbc.update("UPDATE payments SET payment_deadline = ?, status = 'EXPIRED' WHERE participation_id = ?",
+                jdbcTime(deadline), ticket.id());
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id = ?", String.class, ticket.id()))
+                .isEqualTo("DEPARTURE_PENDING");
+        assertThat(gateway.cancelled).isNull();
+    }
+
+    @Test
+    void keepsTimelyApprovalForReviewAfterExpiryReleasesTheSeat() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        Instant deadline = Instant.now().minus(1, ChronoUnit.MINUTES);
+        jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", jdbcTime(deadline), ticket.id());
+        lifecycle.advance(ticket.projectId());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("EXPIRED");
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        assertThat(gateway.cancelled).isNull();
+        assertThat(jdbc.queryForObject("SELECT last_failure_code FROM payments WHERE participation_id = ?",
+                String.class, ticket.id())).isEqualTo("CARD_APPROVAL_REVIEW");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id = ?", String.class, ticket.id()))
+                .isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id = ?", Integer.class, ticket.projectId()))
+                .isZero();
+    }
+
+    @Test
+    void allowsRetryAfterFailureAndUpdatesLaterApproval() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        gateway.reply("{\"status\":\"FAILED\"}");
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("FAILED"));
+        assertThat(paymentStatus(ticket.id())).isEqualTo("FAILED");
+        assertThat(gatewayId(start(ticket))).isEqualTo(gatewayId(checkout));
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+    }
+
+    @Test
+    void returnsVerifiedResultsDuringProviderOutagesWithoutConfirmingUnverifiedPayments() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        String pgId = gatewayId(checkout);
+
+        gateway.failLookup();
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isServiceUnavailable());
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isServiceUnavailable());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+
+        gateway.reply(approved(pgId, 11500, "channel-key-test"));
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+
+        gateway.failLookup();
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.paidAt").isNotEmpty());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", otherFan())).andExpect(status().isNotFound());
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isServiceUnavailable());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        gateway.reply(cancelled(pgId, "channel-key-different"));
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+
+        gateway.reply(cancelled(pgId, "channel-key-test"));
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("REFUNDED");
+        assertThat(jdbc.queryForObject("SELECT refunded_amount FROM payments WHERE participation_id = ?", Integer.class, ticket.id()))
+                .isEqualTo(11500);
+        assertThat(jdbc.queryForObject("SELECT refunded_at FROM payments WHERE participation_id = ?", LocalDateTime.class, ticket.id()))
+                .isNotNull();
+
+        gateway.failLookup();
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"));
+    }
+
+    private String otherFan() {
+        return bearer(saveMember(MemberType.FAN));
+    }
+
+    private Ticket payableTicket() {
+        long project = saveProject("PAYMENT", 0);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        jdbc.update("""
+                UPDATE projects SET payment_opened_at = ?, payment_deadline = ?, goal_quantity = 1, current_quantity = 1
+                WHERE id = ?
+                """, jdbcTime(now.minus(1, ChronoUnit.HOURS)), jdbcTime(now.plus(2, ChronoUnit.HOURS)), project);
+        destination(project, "JP", 1);
+        var fan = saveMember(MemberType.FAN);
+        long id = ticketWithPayment(project, fan, "JP", 1, "PAYMENT_PENDING", "WAITING");
+        jdbc.update("UPDATE payments SET payment_deadline = ?, created_at = ? WHERE participation_id = ?",
+                jdbcTime(now.plus(1, ChronoUnit.HOURS)), jdbcTime(now.minus(5, ChronoUnit.MINUTES)), id);
+        return new Ticket(id, project, bearer(fan));
+    }
+
+    // JDBC fixture inserts use the same wall time as Hibernate's timestamp mapping.
+    private LocalDateTime jdbcTime(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneId.of(jdbcTimeZone));
+    }
+
+    private JsonNode start(Ticket ticket) throws Exception {
+        ResultActions result = mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pgPayment.totalAmount").value(11500));
+        return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
+    }
+
+    private static String gatewayId(JsonNode checkout) {
+        return checkout.path("pgPayment").path("paymentId").asText();
+    }
+
+    private String paymentStatus(long ticketId) {
+        return jdbc.queryForObject("SELECT status FROM payments WHERE participation_id = ?", String.class, ticketId);
+    }
+
+    private static String approved(String id, int amount, String channel) {
+        return approved(id, amount, channel, Instant.now().minusSeconds(1));
+    }
+
+    private static String approved(String id, int amount, String channel, Instant paidAt) {
+        return """
+                {"id":"%s","storeId":"store-test","status":"PAID","paidAt":"%s","amount":{"total":%d},
+                "currency":"KRW","channel":{"key":"%s"},"method":{"type":"PaymentMethodCard"}}
+                """.formatted(id, paidAt, amount, channel);
+    }
+
+    private static String cancelled(String id, String channel) {
+        return """
+                {"id":"%s","storeId":"store-test","status":"CANCELLED","cancelledAt":"%s",
+                "amount":{"total":11500,"cancelled":11500},"currency":"KRW","channel":{"key":"%s"}}
+                """.formatted(id, Instant.now(), channel);
+    }
+
+    private static MockHttpServletRequestBuilder webhook(String pgId, Instant sentAt, boolean valid) throws Exception {
+        return webhook("Transaction.Paid", pgId, sentAt, valid);
+    }
+
+    private static MockHttpServletRequestBuilder webhook(String type, String pgId, Instant sentAt, boolean valid) throws Exception {
+        String body = """
+                { "type": "%s", "data": { "storeId": "store-test", "paymentId": "%s" } }
+                """.formatted(type, pgId);
+        String id = "message-fixture";
+        String stamp = Long.toString(sentAt.getEpochSecond());
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("webhook-fixture".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = Base64.getEncoder().encodeToString(
+                mac.doFinal((id + "." + stamp + "." + body).getBytes(StandardCharsets.UTF_8)));
+        return post(WEBHOOK).contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("webhook-id", id).header("webhook-timestamp", stamp)
+                .header("webhook-signature", valid ? "v1," + signature : "v1,invalid");
+    }
+
+    private record Ticket(long id, long projectId, String token) {}
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class GatewayConfig {
+        @Bean GatewayFixture gatewayFixture() {
+            return new GatewayFixture();
+        }
+
+        @Bean RestClientCustomizer gatewayMock(GatewayFixture fixture) {
+            return builder -> builder.requestInterceptor((request, body, execution) -> {
+                assertThat(request.getURI().getHost()).isEqualTo("api.portone.io");
+                assertThat(request.getHeaders().getFirst("Authorization")).isEqualTo("PortOne api-secret-test");
+                if (request.getMethod() == HttpMethod.POST) {
+                    String path = request.getURI().getPath();
+                    if (path.endsWith("/cancel")) {
+                        fixture.cancel(request);
+                    } else {
+                        fixture.register(request, new String(body, StandardCharsets.UTF_8));
+                    }
+                    return reply("{}");
+                }
+                assertThat(request.getURI().getQuery()).isEqualTo("storeId=store-test");
+                return fixture.lookup();
+            });
+        }
+
+        private static MockClientHttpResponse reply(String body) {
+            var response = new MockClientHttpResponse(body.getBytes(StandardCharsets.UTF_8), HttpStatus.OK);
+            response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            return response;
+        }
+    }
+
+    static class GatewayFixture {
+        private String response;
+        private boolean lookupUnavailable;
+        Registration registered;
+        String cancelled;
+
+        void register(HttpRequest request, String body) {
+            assertThat(request.getURI().getPath()).endsWith("/pre-register");
+            registered = new Registration(request.getHeaders().getFirst("Idempotency-Key"), body);
+        }
+
+        void reply(String response) {
+            this.response = response;
+            lookupUnavailable = false;
+        }
+
+        void failLookup() {
+            lookupUnavailable = true;
+        }
+
+        MockClientHttpResponse lookup() {
+            return lookupUnavailable ? new MockClientHttpResponse(new byte[0], HttpStatus.SERVICE_UNAVAILABLE)
+                    : GatewayConfig.reply(response);
+        }
+
+        void cancel(HttpRequest request) {
+            cancelled = request.getURI().getPath().split("/")[2];
+            assertThat(request.getHeaders().getFirst("Idempotency-Key")).isEqualTo("\"cancel" + cancelled + "\"");
+        }
+    }
+
+    private record Registration(String idempotencyKey, String body) {}
+}

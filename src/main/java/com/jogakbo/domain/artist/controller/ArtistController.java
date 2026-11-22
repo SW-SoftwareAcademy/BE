@@ -1,19 +1,24 @@
 package com.jogakbo.domain.artist.controller;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jogakbo.domain.artist.dto.request.ArtistFollowNotificationRequest;
+import com.jogakbo.domain.artist.dto.request.ArtistProfileUpdateRequest;
 import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowNotificationResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistFollowResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistListItem;
 import com.jogakbo.domain.artist.dto.response.ArtistProfileResponse;
+import com.jogakbo.domain.artist.dto.response.ArtistProfileUpdateResponse;
 import com.jogakbo.domain.artist.dto.response.ArtistUnfollowResponse;
 import com.jogakbo.domain.artist.service.ArtistFollowService;
+import com.jogakbo.domain.artist.service.ArtistProfileEditor;
 import com.jogakbo.domain.artist.service.ArtistQueryService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.InvalidInputException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ArtistController {
     private final ArtistQueryService artists;
     private final ArtistFollowService follows;
+    private final ArtistProfileEditor profiles;
 
     @Operation(summary = "작가 목록 조회", description = """
             활동명이나 로마자 표기로 검색할 수 있습니다. 로그인하면 내 팔로우 여부가 표시됩니다.
@@ -57,11 +63,11 @@ public class ArtistController {
             @RequestParam(required = false) String activityStatuses,
             @Parameter(description = "굿즈 종류. 연결 준비 중")
             @RequestParam(required = false) String goodsTypes,
-            @Parameter(schema = @Schema(implementation = ArtistSearchRequest.Sort.class, defaultValue = "RECOMMENDED"))
+            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(implementation = ArtistSearchRequest.Sort.class, defaultValue = "RECOMMENDED"))
             @RequestParam(defaultValue = "RECOMMENDED") String sort,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         ArtistSearchRequest request = ArtistSearchRequest.parse(keyword, genres, activityStatuses, goodsTypes,
                 sort, page, size);
@@ -75,9 +81,19 @@ public class ArtistController {
     @GetMapping("/{artistId}")
     public BaseResponse<ArtistProfileResponse> getProfile(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(artists.getProfile(memberId, parseArtistId(artistId)));
+    }
+
+    @Operation(summary = "공개 작가 프로필 편집",
+            description = "공개 필드를 부분 수정하고, 새 활동명은 관리자 심사를 위해 접수합니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = ArtistProfileUpdateRequest.class))))
+    @PatchMapping("/me")
+    public BaseResponse<ArtistProfileUpdateResponse> editProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId, @RequestBody ObjectNode request) {
+        return BaseResponse.success(profiles.update(memberId, request));
     }
 
     @Operation(summary = "작가 팔로우", description = """
@@ -92,7 +108,7 @@ public class ArtistController {
     @PutMapping("/{artistId}/follow")
     public BaseResponse<ArtistFollowResponse> follow(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(follows.follow(memberId, parseArtistId(artistId)));
     }
@@ -108,7 +124,7 @@ public class ArtistController {
     @DeleteMapping("/{artistId}/follow")
     public BaseResponse<ArtistUnfollowResponse> unfollow(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId) {
         return BaseResponse.success(follows.unfollow(memberId, parseArtistId(artistId)));
     }
@@ -123,7 +139,7 @@ public class ArtistController {
     @PatchMapping("/{artistId}/follow/notifications")
     public BaseResponse<ArtistFollowNotificationResponse> updateFollowNotifications(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64"), example = "3")
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", schema = @Schema(type = "integer", format = "int64"), example = "3")
             @PathVariable String artistId,
             @RequestBody ArtistFollowNotificationRequest request) {
         return BaseResponse.success(follows.updateNotifications(memberId, parseArtistId(artistId),

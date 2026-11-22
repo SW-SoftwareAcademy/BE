@@ -100,7 +100,8 @@ public class AuthController {
         return BaseResponse.success(loginService.login(request, false));
     }
 
-    @Operation(summary = "관리자 로그인", description = "관리자 계정으로 로그인합니다.",
+    @Operation(summary = "관리자 로그인",
+            description = "비밀번호 인증이 5회 실패하면 30분간 잠깁니다. Retry-After 헤더는 남은 잠금 시간을 초 단위로 반환합니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = """
                             {"email": "example@gmail.com", "password": "Test1234"}
@@ -223,7 +224,10 @@ public class AuthController {
                         response
                 ));
     }
-    @Operation(summary = "가입 이름 중복 확인", description = "팬 닉네임 또는 작가 활동명의 사용 가능 여부를 확인합니다.")
+    @Operation(summary = "가입 이름 중복 확인", description = """
+            팬 닉네임과 작가 활동명은 2~10자입니다. 작가 활동명은 단어 사이 공백을 허용하며 연속 공백은 하나로 정리합니다.
+            이메일과 Google 가입에도 같은 이름 규칙을 적용합니다.
+            """)
     @GetMapping("/check-name")
     public BaseResponse<AvailabilityService.NameAvailability> checkName(
             @Valid @ParameterObject @ModelAttribute NameCheckRequest request

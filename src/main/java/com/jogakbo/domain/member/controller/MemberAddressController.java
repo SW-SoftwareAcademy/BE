@@ -48,7 +48,7 @@ public class MemberAddressController {
     @Operation(summary = "배송지 수정", description = "내 배송지를 수정하고 기본 배송지를 바꿀 수 있습니다.")
     @PatchMapping("/{addressId}")
     public BaseResponse<MemberAddressResponse> edit(@AuthenticationPrincipal Long memberId,
-                                                     @Parameter(schema = @Schema(type = "integer", format = "int64"))
+                                                     @Parameter(description = "내 배송지 목록에 있는 배송지 ID", schema = @Schema(type = "integer", format = "int64"))
                                                      @PathVariable String addressId,
                                                      @Valid @RequestBody MemberAddressUpdateRequest request) {
         return BaseResponse.success(memberAddressService.edit(memberId, parseAddressId(addressId), request));

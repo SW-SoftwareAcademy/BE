@@ -35,15 +35,22 @@ public class SwaggerConfig {
     }
 
     @Bean
-    public OpenApiCustomizer publicReadSecurity() {
-        return api -> List.of("/api/v1/artists", "/api/v1/artists/{artistId}",
-                "/api/v1/projects", "/api/v1/projects/{projectId}", "/api/v1/projects/{projectId}/inquiries").forEach(path -> {
-            var item = api.getPaths().get(path);
-            if (item != null) {
-                item.getGet().setSecurity(List.of(
-                        new SecurityRequirement(),
-                        new SecurityRequirement().addList(SECURITY_SCHEME_NAME)));
+    public OpenApiCustomizer publicRouteSecurity() {
+        return api -> {
+            List.of("/api/v1/artists", "/api/v1/artists/{artistId}",
+                    "/api/v1/projects", "/api/v1/projects/{projectId}", "/api/v1/projects/{projectId}/inquiries",
+                    "/api/v1/surveys/{surveyId}", "/api/v1/artists/{artistId}/posts", "/api/v1/posts/{postId}").forEach(path -> {
+                var item = api.getPaths().get(path);
+                if (item != null) {
+                    item.getGet().setSecurity(List.of(
+                            new SecurityRequirement(),
+                            new SecurityRequirement().addList(SECURITY_SCHEME_NAME)));
+                }
+            });
+            var webhook = api.getPaths().get("/api/v1/payments/webhook/portone");
+            if (webhook != null) {
+                webhook.getPost().setSecurity(List.of());
             }
-        });
+        };
     }
 }

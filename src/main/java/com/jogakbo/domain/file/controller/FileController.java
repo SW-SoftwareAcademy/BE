@@ -34,13 +34,14 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 public class FileController {
     private final ProfileFileService profileFiles;
 
-    @Operation(summary = "이미지 업로드",
-            description = "JPG·PNG 파일 한 개를 10MB까지 올립니다. PNG는 가로·세로 각각 4096px 이하여야 합니다.")
+    @Operation(summary = "파일 업로드",
+            description = "이미지는 JPG·PNG 10MB까지, 비공개 포트폴리오는 JPG·PNG·PDF 50MB까지 한 개씩 올립니다. PNG는 가로·세로 각각 4096px 이하입니다.")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
+                                                   @Parameter(description = "업로드할 파일 1개")
                                                    @RequestPart("file") MultipartFile file,
-                                                   @Parameter(schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "PROJECT_IMAGE"},
+                                                   @Parameter(description = "파일을 사용할 곳에 맞는 업로드 용도", schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE", "POST_IMAGE", "ARTIST_PORTFOLIO"},
                                                            defaultValue = "PROFILE_IMAGE"))
                                                    @RequestParam String purpose,
                                                    MultipartHttpServletRequest request) {
@@ -57,7 +58,7 @@ public class FileController {
     public ResponseEntity<Resource> read(
             @Parameter(description = "업로드 응답 url에서 마지막 / 뒤의 파일명입니다. .jpg 또는 .png 확장자까지 입력합니다.")
             @PathVariable String storageKey) {
-        ProfileFileService.ImageContent image = profileFiles.read(storageKey);
+        ProfileFileService.FileContent image = profileFiles.read(storageKey);
         return ResponseEntity.ok().contentType(image.contentType()).contentLength(image.size())
                 .cacheControl(CacheControl.noStore()).body(image.resource());
     }

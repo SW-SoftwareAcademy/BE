@@ -13,24 +13,33 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DialectOverride;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Getter
 @Entity
-@Table(name = "projects")
+@Table(name = "projects", uniqueConstraints = @UniqueConstraint(
+        name = "uk_project_registration", columnNames = {"artist_id", "registration_key"}))
 @Check(name = "ck_projects_price_tiers_nonempty", constraints =
         Project.PRICE_TIERS_OPTIONAL + " OR (price_tiers IS JSON ARRAY AND price_tiers <> JSON '[]')")
 @DialectOverride.Check(dialect = MySQLDialect.class, override = @Check(name = "ck_projects_price_tiers_nonempty",
@@ -60,7 +69,9 @@ public class Project extends BaseTimeEntity {
     private ProjectStatus status;
 
     private int goalQuantity;
+    private Long goalAmount;
     private int currentQuantity;
+    private Integer paymentCapacityQuantity;
     private Integer maxQuantityPerPerson;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -78,7 +89,13 @@ public class Project extends BaseTimeEntity {
     private LocalDateTime fundingEndAt;
 
     private LocalDateTime paymentOpenedAt;
+    private LocalDateTime paymentCompletedAt;
     private LocalDateTime paymentDeadline;
+    private LocalDateTime departedAt;
+    private LocalDateTime productionStartedAt;
+    private LocalDateTime productionCompletedAt;
+    private LocalDateTime failureDecisionPendingAt;
+    private LocalDateTime sampleCompletedAt;
     private LocalDate expectedShippingDate;
 
     @Column(length = 100)
@@ -93,9 +110,136 @@ public class Project extends BaseTimeEntity {
     private String kStory;
 
     private boolean dutiesIncluded;
+    @OptimisticLock(excluded = true)
     private int likeCount;
     @Column(length = 30)
     private String failureReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Map<String, String> introTexts;
+    private Long operationPolicyVersion;
+    @Column(length = 128)
+    private String registrationKey;
+    @Column(length = 64)
+    private String registrationHash;
+    @Version
+    @ColumnDefault("0")
+    private long version;
+
+    public static Project recruit(Artist artist, Offer offer, Schedule schedule, Goods goods,
+                                  long policyVersion, String key, String hash) {
+        Project project = new Project();
+        project.artist = artist;
+        project.title = goods.title();
+        project.goodsType = goods.type();
+        project.status = ProjectStatus.RECRUITING;
+        project.goalAmount = offer.goalAmount();
+        project.goalQuantity = Math.toIntExact(Math.ceilDiv(offer.goalAmount(), offer.unitPrice()));
+        project.maxQuantityPerPerson = offer.maxQuantityPerPerson();
+        project.priceTiers = List.of(new PriceTier(1, offer.unitPrice()));
+        project.imageUrls = List.copyOf(goods.images());
+        project.fundingStartAt = schedule.start();
+        project.fundingEndAt = schedule.end();
+        project.paymentDeadline = schedule.paymentDeadline();
+        project.goodsSize = goods.size();
+        project.goodsMaterial = goods.material();
+        project.goodsComposition = goods.composition();
+        project.kStory = goods.story();
+        project.introTexts = goods.introductions();
+        project.operationPolicyVersion = policyVersion;
+        project.registrationKey = key;
+        project.registrationHash = hash;
+        return project;
+    }
+
+    public void adjustBoardedQuantity(int delta) {
+        currentQuantity = Math.addExact(currentQuantity, delta);
+        if (currentQuantity < 0) {
+            throw new IllegalStateException("공동제작 탑승 수량이 음수가 될 수 없습니다.");
+        }
+    }
+
+    public void openPayment(LocalDateTime now) {
+        finalUnitPrice = priceAt(currentQuantity);
+        paymentCapacityQuantity = currentQuantity;
+        status = ProjectStatus.PAYMENT;
+        paymentOpenedAt = now;
+        if (paymentDeadline == null) {
+            paymentDeadline = now.plusHours(48);
+        }
+        if (!paymentDeadline.isAfter(now)) {
+            throw new IllegalStateException("전체 결제 기한은 모집 마감 이후여야 합니다.");
+        }
+    }
+
+    public void completePayment(LocalDateTime now) {
+        paymentCompletedAt = now;
+    }
+
+    public boolean isReadyForProduction() {
+        return status == ProjectStatus.PAYMENT && paymentCompletedAt != null;
+    }
+
+    public void startProduction(LocalDateTime now) {
+        status = ProjectStatus.PRODUCTION;
+        productionStartedAt = now;
+    }
+
+    public void completeSample(LocalDateTime now) {
+        sampleCompletedAt = now;
+    }
+
+    public void completeProduction(LocalDateTime now) {
+        productionCompletedAt = now;
+        departedAt = now;
+    }
+
+    public boolean canShip() {
+        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null;
+    }
+
+    public void completeShipping() {
+        status = ProjectStatus.SHIPPED;
+    }
+
+    public void awaitFailureDecision(String reason, LocalDateTime now) {
+        status = ProjectStatus.FAILED;
+        failureReason = reason;
+        failureDecisionPendingAt = now;
+    }
+
+    public void confirmFailure() {
+        failureDecisionPendingAt = null;
+    }
+
+    public void extendRecruitment(LocalDateTime deadline) {
+        if (paymentDeadline != null) {
+            paymentDeadline = deadline.plus(Duration.between(fundingEndAt, paymentDeadline));
+        }
+        fundingEndAt = deadline;
+        reopen(ProjectStatus.RECRUITING);
+    }
+
+    public void extendPayment(LocalDateTime deadline) {
+        paymentDeadline = deadline;
+        reopen(ProjectStatus.PAYMENT);
+    }
+
+    private void reopen(ProjectStatus reopenedStatus) {
+        status = reopenedStatus;
+        failureReason = null;
+        failureDecisionPendingAt = null;
+    }
+
+    public boolean isAcceptingWaitlist(LocalDateTime now) {
+        return status == ProjectStatus.PAYMENT && paymentCompletedAt == null && paymentDeadline != null && now.isBefore(paymentDeadline);
+    }
+
+    public void capturePaymentCapacity() {
+        if (paymentCapacityQuantity == null) {
+            paymentCapacityQuantity = currentQuantity;
+        }
+    }
 
     public void incrementLikeCount() {
         likeCount++;
@@ -126,8 +270,17 @@ public class Project extends BaseTimeEntity {
         return (long) currentQuantity * getUnitPrice();
     }
 
+    public long getGoalAmount() {
+        return goalAmount != null ? goalAmount : (long) goalQuantity * priceAt(goalQuantity);
+    }
+
+    public boolean hasReachedGoal() {
+        return getFundedAmount() >= getGoalAmount();
+    }
+
     public long getAchievementRate() {
-        return Math.round((double) currentQuantity * 100 / goalQuantity);
+        return BigDecimal.valueOf(getFundedAmount()).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(getGoalAmount()), 0, RoundingMode.HALF_UP).longValueExact();
     }
 
     public int priceAt(int quantity) {
@@ -143,4 +296,8 @@ public class Project extends BaseTimeEntity {
     }
 
     public record PriceTier(int fromQuantity, int unitPrice) {}
+    public record Offer(int unitPrice, long goalAmount, Integer maxQuantityPerPerson) {}
+    public record Schedule(LocalDateTime start, LocalDateTime end, LocalDateTime paymentDeadline) {}
+    public record Goods(String title, String type, List<String> images, String size, String material,
+                        String composition, String story, Map<String, String> introductions) {}
 }

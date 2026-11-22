@@ -1,5 +1,6 @@
 package com.jogakbo.domain.auth.service;
 
+import com.jogakbo.domain.artist.service.ArtistNames;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,11 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AvailabilityService {
     private final MemberRepository memberRepository;
+    private final ArtistNames artistNames;
 
     public NameAvailability checkName(MemberType memberType, String value) {
         String name = SignupNames.normalize(value, memberType);
-        return new NameAvailability(memberType, name,
-                !memberRepository.existsByMemberTypeAndNameKey(memberType, SignupNames.key(name)));
+        boolean taken = memberType == MemberType.ARTIST ? artistNames.isTaken(name)
+                : memberRepository.existsByMemberTypeAndNameKey(memberType, SignupNames.key(name));
+        return new NameAvailability(memberType, name, !taken);
     }
 
     public record NameAvailability(MemberType memberType, String name, boolean available) {}

@@ -14,6 +14,7 @@ import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Locale;
 import java.util.Optional;
@@ -45,7 +46,7 @@ public class GoogleAuthService {
         return GoogleLoginResponse.signupRequired(email, raw);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SessionResponse completeSignup(GoogleSignupRequest request) {
         GoogleSignupToken token = signupTokenRepository.findLockedByHash(SecretTokens.hash(request.signupToken()))
                 .filter(GoogleSignupToken::isValid)

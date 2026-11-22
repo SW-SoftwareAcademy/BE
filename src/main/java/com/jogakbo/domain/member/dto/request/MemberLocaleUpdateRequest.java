@@ -5,12 +5,12 @@ import jakarta.validation.constraints.Pattern;
 
 public record MemberLocaleUpdateRequest(
         @Pattern(regexp = "[A-Za-z]{2}")
-        @Schema(description = "현재 국가 코드. 국가 변경은 탑승 상태 검증 연동 후 지원합니다.", example = "KR")
+        @Schema(description = "현재 국가 코드. 대기를 포함한 진행 중 뱃표가 있으면 국가 변경이 제한됩니다.", example = "KR")
         String countryCode,
         @Pattern(regexp = "ko|en|ja|fil")
-        @Schema(allowableValues = {"ko", "en", "ja", "fil"}, example = "ko")
+        @Schema(description = "앱에서 사용할 표시 언어", allowableValues = {"ko", "en", "ja", "fil"}, example = "ko")
         String preferredLanguage,
-        @Schema(example = "KRW") DisplayCurrency displayCurrency
+        @Schema(description = "가격을 표시할 통화", example = "KRW") DisplayCurrency displayCurrency
 ) {
     public enum DisplayCurrency { KRW, USD, JPY }
 }

@@ -59,13 +59,16 @@ public class SecurityConfig {
                             "/api/v1/auth/**"
                     ).permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/actuator/health/readiness").permitAll();
+                    authorize.requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook/portone").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists",
-                            "/api/v1/artists/{artistId:[0-9]+}").permitAll();
+                            "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/posts",
+                            "/api/v1/posts/{postId:[0-9]+}").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/projects",
                             "/api/v1/projects/{projectId:[0-9]+}",
-                            "/api/v1/projects/{projectId:[0-9]+}/inquiries").permitAll();
+                            "/api/v1/projects/{projectId:[0-9]+}/inquiries",
+                            "/api/v1/surveys/{surveyId:[0-9]+}").permitAll();
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();

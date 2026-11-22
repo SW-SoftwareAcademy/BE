@@ -12,7 +12,6 @@ import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
 import jakarta.persistence.criteria.Expression;
@@ -70,7 +69,6 @@ public class ArtistQueryService {
             Join<Artist, Member> member = root.join("member");
             return builder.and(
                     builder.equal(member.get("role"), MemberRole.USER),
-                    builder.equal(member.get("memberType"), MemberType.ARTIST),
                     builder.equal(member.get("artistStatus"), ArtistStatus.APPROVED),
                     builder.equal(member.get("status"), MemberStatus.ACTIVE));
         };
