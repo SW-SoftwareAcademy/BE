@@ -36,7 +36,7 @@ public class GoodsProposalController {
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<ProposalResponses.Created> submit(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(example = "3") @PathVariable Long artistId, @RequestBody @Valid ProposalResponses.Request request) {
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", example = "3") @PathVariable Long artistId, @RequestBody @Valid ProposalResponses.Request request) {
         return BaseResponse.success(proposals.submit(memberId, artistId, request));
     }
 
@@ -48,8 +48,8 @@ public class GoodsProposalController {
     @GetMapping("/members/me/proposals")
     public BaseResponse<PageResponse<ProposalResponses.MyProposal>> sentByFan(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(proposals.sentByFan(memberId, PageQuery.parse(page, size)));
     }
 }

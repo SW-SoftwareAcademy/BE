@@ -44,11 +44,11 @@ public class ArtistProjectStudioController {
             @RequestParam(defaultValue = "ALL") ProjectStudioQuery.State displayState,
             @Parameter(description = "굿즈 종류", example = "KEYRING")
             @RequestParam(required = false) ProjectRegistration.GoodsType goodsType,
-            @Parameter(schema = @Schema(allowableValues = {"LATEST"}, defaultValue = "LATEST"))
+            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(allowableValues = {"LATEST"}, defaultValue = "LATEST"))
             @RequestParam(defaultValue = "LATEST") String sort,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(studio.ownList(memberId, keyword, displayState, goodsType, sort, PageQuery.parse(page, size)));
     }
@@ -103,9 +103,9 @@ public class ArtistProjectStudioController {
             @Parameter(description = "공동제작 ID", example = "21") @PathVariable Long projectId,
             @Parameter(description = "전체, 결제 대기, 결제 완료 중 선택합니다.", example = "PAID")
             @RequestParam(defaultValue = "ALL") ProjectStudioQuery.PaymentFilter paymentFilter,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(studio.participants(memberId, projectId, paymentFilter, PageQuery.parse(page, size)));
     }

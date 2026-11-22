@@ -14,7 +14,7 @@ public class MemberProfileUpdateRequest {
     private String nickname;
 
     @Getter
-    @Schema(example = "TWENTIES")
+    @Schema(description = "프로필에 저장할 연령대", example = "TWENTIES")
     private AgeGroup ageGroup;
 
     @Getter

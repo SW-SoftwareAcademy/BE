@@ -47,9 +47,9 @@ public class TicketController {
                     schema = @Schema(allowableValues = {"BOARDING", "WAITING", "PAYMENT_PENDING",
                             "DEPARTURE_PENDING", "DEPARTED", "PRODUCTION", "SHIPPED", "RECEIVED", "RECRUIT_FAILED", "PAYMENT_EXPIRED", "CANCELLED_OR_FAILED"}), example = "DEPARTED")
             @RequestParam(required = false) String status,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
     }
@@ -58,7 +58,7 @@ public class TicketController {
     @GetMapping("/{participationId}")
     public BaseResponse<TicketDetails> detail(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+            @Parameter(description = "내 뱃표 목록에 있는 탑승 ID", schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
         return BaseResponse.success(queries.detail(memberId, positiveId("participationId", participationId)));
     }
 
@@ -66,7 +66,7 @@ public class TicketController {
     @DeleteMapping("/{participationId}")
     public BaseResponse<TicketCancellation> cancel(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+            @Parameter(description = "내 뱃표 목록에 있는 탑승 ID", schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
         return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
     }
 
@@ -74,15 +74,19 @@ public class TicketController {
     @PostMapping("/{participationId}/receipt")
     public BaseResponse<TicketReceipt> receive(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+            @Parameter(description = "내 뱃표 목록에 있는 탑승 ID", schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
         return BaseResponse.success(lifecycle.receive(memberId, positiveId("participationId", participationId)));
     }
 
-    @Operation(summary = "결제 정보 조회", description = "본인 뱃표에 저장된 결제 금액과 상태를 조회합니다.")
+    @Operation(summary = "뱃표 결제 정보 조회", description = """
+            결제가 열린 본인 뱃표의 확정 금액과 상태를 읽습니다. 경로에 내 뱃표 목록 또는 탑승 응답의 `participationId`를 넣으세요.
+            `method.type`이 `CARD`인 뱃표는 ‘지금 결제하기’를 눌렀을 때 같은 뱃표 ID로 카드 결제를 요청합니다.
+            """)
     @GetMapping("/{participationId}/payment")
     public BaseResponse<TicketPaymentDetails> payment(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", format = "int64")) @PathVariable String participationId) {
+            @Parameter(description = "내 뱃표 목록 또는 탑승 응답의 participationId",
+                    schema = @Schema(type = "integer", format = "int64", minimum = "1"), example = "27") @PathVariable String participationId) {
         return BaseResponse.success(queries.payment(memberId, positiveId("participationId", participationId)));
     }
 }

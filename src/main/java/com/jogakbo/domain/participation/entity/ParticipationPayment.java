@@ -19,6 +19,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ParticipationPayment {
     public enum Status { WAITING, ACTION_REQUIRED, FAILED, PAID, EXPIRED, REFUNDED }
+    public static final String CARD_APPROVAL_REVIEW = "CARD_APPROVAL_REVIEW";
+    public static final String CARD_CANCELLATION_PENDING = "CARD_CANCELLATION_PENDING";
+    public static final String CARD_APPROVAL_CANCELLED = "CARD_APPROVAL_CANCELLED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -106,5 +109,64 @@ public class ParticipationPayment {
 
     public boolean hasBeenPaid() {
         return paidAt != null || status == Status.PAID || status == Status.REFUNDED;
+    }
+
+    public void assignCheckout(String paymentId, LocalDateTime now) {
+        pgPaymentId = paymentId;
+        updatedAt = now;
+    }
+
+    public void recordCardApproval(LocalDateTime approvedAt, LocalDateTime now) {
+        status = Status.PAID;
+        paidAt = approvedAt;
+        lastFailureCode = null;
+        lastFailureMessage = null;
+        lastFailedAt = null;
+        nextRetryAt = null;
+        updatedAt = now;
+    }
+
+    public void recordCardRefund(int amount, LocalDateTime cancelledAt, LocalDateTime now) {
+        status = Status.REFUNDED;
+        refundedAmount = amount;
+        refundedAt = cancelledAt;
+        updatedAt = now;
+    }
+
+    public void recordCardApprovalForReview(LocalDateTime now) {
+        if (!CARD_APPROVAL_REVIEW.equals(lastFailureCode)) {
+            lastFailureCode = CARD_APPROVAL_REVIEW;
+            lastFailureMessage = "카드 승인 내역을 확인하고 있어요.";
+            lastFailedAt = now;
+            updatedAt = now;
+        }
+    }
+
+    public void recordCardFailure(LocalDateTime now) {
+        if (status != Status.FAILED) {
+            status = Status.FAILED;
+            lastFailureCode = "CARD_PAYMENT_FAILED";
+            lastFailureMessage = "카드 결제에 실패했어요. 결제 기한 안에 다시 시도해 주세요.";
+            lastFailedAt = now;
+            updatedAt = now;
+        }
+    }
+
+    public void recordInvalidApprovalCancellation(LocalDateTime now) {
+        if (!CARD_APPROVAL_CANCELLED.equals(lastFailureCode)) {
+            lastFailureCode = CARD_APPROVAL_CANCELLED;
+            lastFailureMessage = "카드 승인이 취소됐어요.";
+            lastFailedAt = now;
+            updatedAt = now;
+        }
+    }
+
+    public void requestInvalidApprovalCancellation(LocalDateTime now) {
+        if (!CARD_CANCELLATION_PENDING.equals(lastFailureCode)) {
+            lastFailureCode = CARD_CANCELLATION_PENDING;
+            lastFailureMessage = "카드 승인 취소 결과를 확인하고 있어요.";
+            lastFailedAt = now;
+            updatedAt = now;
+        }
     }
 }

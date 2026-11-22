@@ -31,10 +31,10 @@ public class ArtistPostReadController {
     @ApiResponse(responseCode = "404", description = "공개 작가를 찾을 수 없음")
     @GetMapping("/artists/{artistId}/posts")
     public BaseResponse<PageResponse<PostView>> list(
-            @Parameter(example = "3") @PathVariable Long artistId,
+            @Parameter(description = "작가 목록 또는 프로필 응답의 작가 ID", example = "3") @PathVariable Long artistId,
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(posts.list(artistId, memberId, PageQuery.parse(page, size)));
     }
 
@@ -42,7 +42,7 @@ public class ArtistPostReadController {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "공개 게시물을 찾을 수 없음")
     @GetMapping("/posts/{postId}")
-    public BaseResponse<PostView> detail(@Parameter(example = "501") @PathVariable Long postId,
+    public BaseResponse<PostView> detail(@Parameter(description = "게시물 응답의 게시물 ID", example = "501") @PathVariable Long postId,
                                          @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         return BaseResponse.success(posts.detail(postId, memberId));
     }
@@ -58,8 +58,8 @@ public class ArtistPostReadController {
     @GetMapping("/posts/feed")
     public BaseResponse<PostFeed> feed(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @Parameter(schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
-            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
+            @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0")) @RequestParam(defaultValue = "0") String page,
+            @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(posts.feed(memberId, PageQuery.parse(page, size)));
     }
 }

@@ -17,6 +17,22 @@ public interface ParticipationPaymentRepository extends Repository<Participation
 
     Optional<ParticipationPayment> findByParticipationId(Long participationId);
 
+    @Query("""
+            select p.id as participationId, p.project.id as projectId, p.memberId as memberId,
+                   pay.id as paymentId, pay.pgPaymentId as pgPaymentId, pay.status as paymentStatus, pay.paidAt as paidAt
+            from ParticipationPayment pay, Participation p
+            where pay.participationId = p.id and pay.id = :id
+            """)
+    Optional<CardCheckoutReference> findCardCheckoutReference(long id);
+
+    @Query("""
+            select p.id as participationId, p.project.id as projectId, p.memberId as memberId,
+                   pay.id as paymentId, pay.pgPaymentId as pgPaymentId, pay.status as paymentStatus, pay.paidAt as paidAt
+            from ParticipationPayment pay, Participation p
+            where pay.participationId = p.id and pay.pgPaymentId = :pgPaymentId
+            """)
+    Optional<CardCheckoutReference> findCardCheckoutReference(String pgPaymentId);
+
     List<ParticipationPayment> findByParticipationIdIn(Collection<Long> participationIds);
 
     @Query("""
@@ -28,6 +44,8 @@ public interface ParticipationPaymentRepository extends Repository<Participation
                 and p.status = PAYMENT_PENDING and project.status = PAYMENT
                 and project.paymentCompletedAt is null and pay.paidAt is null
                 and pay.status in (WAITING, ACTION_REQUIRED, FAILED)
+                and (pay.lastFailureCode is null or pay.lastFailureCode not in
+                    ('CARD_APPROVAL_CANCELLED', 'CARD_APPROVAL_REVIEW', 'CARD_CANCELLATION_PENDING'))
                 and pay.paymentDeadline > :now and project.paymentDeadline > :now
             order by paymentDeadline, p.id
             """)
@@ -81,6 +99,16 @@ public interface ParticipationPaymentRepository extends Repository<Participation
         Long getParticipationId();
         String getProjectTitle();
         LocalDateTime getPaymentDeadline();
+    }
+
+    interface CardCheckoutReference {
+        long getParticipationId();
+        long getProjectId();
+        long getMemberId();
+        long getPaymentId();
+        String getPgPaymentId();
+        ParticipationPayment.Status getPaymentStatus();
+        LocalDateTime getPaidAt();
     }
 
     interface PaidTotal {

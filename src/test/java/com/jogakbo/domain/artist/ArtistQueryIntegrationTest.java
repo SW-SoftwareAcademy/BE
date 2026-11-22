@@ -155,6 +155,16 @@ class ArtistQueryIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/artists/{artistId}'].get.security[1]['Bearer Authentication']").isArray());
     }
 
+    @Test
+    void documentsEditableProfileFieldsForSwagger() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me'].patch.requestBody.content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/ArtistProfileUpdateRequest"))
+                .andExpect(jsonPath("$.components.schemas.ArtistProfileUpdateRequest.properties.expectedVersion.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.ArtistProfileUpdateRequest.properties.profileImageFileId.description").isNotEmpty());
+    }
+
     private long saveArtist(String name, String romanizedName, String genres, int followers,
                             ArtistStatus artistStatus, MemberStatus status) {
         Member owner = saveMember(MemberType.ARTIST, artistStatus, status);

@@ -1,0 +1,25 @@
+package com.jogakbo.domain.participation.dto.response;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.LocalDateTime;
+
+public record CardCheckout(
+        @Schema(description = "조각보 내부 결제 ID. 결제 완료 확인 API에 사용합니다.", example = "501") long paymentId,
+        LocalDateTime paymentDeadline,
+        PgPayment pgPayment
+) {
+    public record PgPayment(
+            @Schema(example = "store-your-portone-store-id") String storeId,
+            @Schema(example = "channel-key-your-eximbay-test-channel") String channelKey,
+            @Schema(description = "포트원 결제 요청의 paymentId", example = "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1")
+            String paymentId,
+            @Schema(example = "달토끼 아크릴 키링") String orderName,
+            @Schema(description = "서버가 뱃표에 확정한 결제 금액", example = "32450") int totalAmount,
+            @Schema(example = "KRW") String currency
+    ) {}
+
+    public record Result(long paymentId, long participationId, State paymentStatus, LocalDateTime paidAt) {}
+
+    public enum State { WAITING, FAILED, PAID, EXPIRED, REFUNDED, CANCELLED, REVIEW_REQUIRED }
+}

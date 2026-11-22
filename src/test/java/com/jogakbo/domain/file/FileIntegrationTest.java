@@ -77,10 +77,13 @@ class FileIntegrationTest {
         String document = mvc.perform(get("/v3/api-docs").header("Authorization", bearer("fileswagger")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        JsonNode parameters = json.readTree(document).path("paths").path(FILES).path("post").path("parameters");
-        JsonNode purposeSchema = StreamSupport.stream(parameters.spliterator(), false)
+        JsonNode upload = json.readTree(document).path("paths").path(FILES).path("post");
+        JsonNode purpose = StreamSupport.stream(upload.path("parameters").spliterator(), false)
                 .filter(parameter -> "purpose".equals(parameter.path("name").asText()))
-                .findFirst().orElseThrow().path("schema");
+                .findFirst().orElseThrow();
+        assertThat(purpose.path("description").asText()).isNotBlank();
+        assertThat(upload.at("/requestBody/content/multipart~1form-data/schema/properties/file/description").asText()).isNotBlank();
+        JsonNode purposeSchema = purpose.path("schema");
         assertThat(purposeSchema.path("enum").toString())
                 .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"POST_IMAGE\",\"ARTIST_PORTFOLIO\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
