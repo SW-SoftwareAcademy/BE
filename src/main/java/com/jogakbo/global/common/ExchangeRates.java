@@ -5,42 +5,85 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 @Component
 public class ExchangeRates {
-    private final Optional<BigDecimal> krwPerUsd;
-    private final Optional<BigDecimal> jpyPerUsd;
+    private final Snapshot configured;
+    private final boolean live;
+    private final Duration maxAge;
+    private volatile Snapshot latest;
 
     public ExchangeRates(@Value("${app.exchange.krw-per-usd}") String krwRate,
-                         @Value("${app.exchange.jpy-per-usd}") String jpyRate) {
-        krwPerUsd = rate(krwRate, "FX_KRW_PER_USD");
-        jpyPerUsd = rate(jpyRate, "FX_JPY_PER_USD");
+                         @Value("${app.exchange.jpy-per-usd}") String jpyRate,
+                         @Value("${app.exchange.open-exchange-rates-app-id}") String appId,
+                         @Value("${app.exchange.max-age}") Duration maxAge) {
+        configured = new Snapshot(rate(krwRate, "FX_KRW_PER_USD"), rate(jpyRate, "FX_JPY_PER_USD"), Instant.EPOCH);
+        live = !appId.isBlank();
+        if (maxAge.isZero() || maxAge.isNegative()) {
+            throw new IllegalArgumentException("FX_MAX_AGE must be positive");
+        }
+        this.maxAge = maxAge;
     }
 
     public Optional<BigDecimal> usd(long krw) {
-        return krwPerUsd.map(rate -> BigDecimal.valueOf(krw).divide(rate, 2, RoundingMode.HALF_UP));
+        return current().flatMap(snapshot -> Optional.ofNullable(snapshot.krwPerUsd()))
+                .map(rate -> toUsd(BigDecimal.valueOf(krw), rate));
     }
 
     public PriceDisplay display(long krw, String currency) {
         BigDecimal won = BigDecimal.valueOf(krw);
-        if ("USD".equals(currency)) {
-            return usd(krw).map(amount -> new PriceDisplay("USD", amount)).orElse(new PriceDisplay("KRW", won));
-        }
-        if ("JPY".equals(currency) && krwPerUsd.isPresent() && jpyPerUsd.isPresent()) {
-            return new PriceDisplay("JPY", won.multiply(jpyPerUsd.get()).divide(krwPerUsd.get(), 0, RoundingMode.HALF_UP));
+        Snapshot snapshot = current().orElse(null);
+        if (snapshot != null && snapshot.krwPerUsd() != null) {
+            if ("USD".equals(currency)) {
+                return new PriceDisplay("USD", toUsd(won, snapshot.krwPerUsd()));
+            }
+            if ("JPY".equals(currency) && snapshot.jpyPerUsd() != null) {
+                return new PriceDisplay("JPY", won.multiply(snapshot.jpyPerUsd())
+                        .divide(snapshot.krwPerUsd(), 0, RoundingMode.HALF_UP));
+            }
         }
         return new PriceDisplay("KRW", won);
     }
 
-    private static Optional<BigDecimal> rate(String value, String name) {
+    synchronized void update(BigDecimal krw, BigDecimal jpy, Instant publishedAt) {
+        Instant now = Instant.now();
+        if (krw.signum() <= 0 || jpy.signum() <= 0
+                || publishedAt.isAfter(now) || expired(publishedAt, now)) {
+            throw new IllegalArgumentException("Invalid exchange rate snapshot");
+        }
+        if (latest == null || publishedAt.isAfter(latest.publishedAt())) {
+            latest = new Snapshot(krw, jpy, publishedAt);
+        }
+    }
+
+    private Optional<Snapshot> current() {
+        if (!live) {
+            return Optional.of(configured);
+        }
+        return Optional.ofNullable(latest).filter(snapshot -> !expired(snapshot.publishedAt(), Instant.now()));
+    }
+
+    private boolean expired(Instant publishedAt, Instant now) {
+        return Duration.between(publishedAt, now).compareTo(maxAge) >= 0;
+    }
+
+    private static BigDecimal toUsd(BigDecimal won, BigDecimal rate) {
+        return won.divide(rate, 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal rate(String value, String name) {
         if (value.isBlank()) {
-            return Optional.empty();
+            return null;
         }
         BigDecimal parsed = new BigDecimal(value.strip());
         if (parsed.signum() <= 0) {
             throw new IllegalArgumentException(name + " must be positive");
         }
-        return Optional.of(parsed);
+        return parsed;
     }
+
+    private record Snapshot(BigDecimal krwPerUsd, BigDecimal jpyPerUsd, Instant publishedAt) {}
 }
