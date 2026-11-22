@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -121,6 +122,36 @@ class RankingIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(get(ARTISTS).param("criteria", "MONTHLY"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+    }
+
+    @Test
+    void fillsTheCountryRankingWithVisibleArtistsBelowTheOriginalTopHundred() throws Exception {
+        Member viewer = saveMember(MemberType.FAN);
+        Instant lastWeek = monday().minusDays(4).atStartOfDay(SEOUL).toInstant();
+        List<Long> artists = new ArrayList<>();
+        for (int index = 0; index < 103; index++) {
+            long artistId = artistId(saveProject("RECRUITING", 0));
+            follow(viewer, artistId, lastWeek);
+            artists.add(artistId);
+        }
+        mvc.perform(get(ARTISTS).param("countryCode", "JP").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rankings.length()").value(100));
+
+        jdbc.update("""
+                UPDATE members SET status = 'SUSPENDED'
+                WHERE id IN (SELECT member_id FROM artists WHERE id BETWEEN ? AND ?)
+                """, artists.getFirst(), artists.get(99));
+        mvc.perform(get(ARTISTS).param("countryCode", "JP").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fallbackToAll").value(false))
+                .andExpect(jsonPath("$.data.appliedCountryCode").value("JP"))
+                .andExpect(jsonPath("$.data.rankings[0].artist.artistId").value(artists.get(100)));
+        mvc.perform(get(ARTISTS).param("countryCode", "JP").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rankings.length()").value(3))
+                .andExpect(jsonPath("$.data.rankings[2].rank").value(3))
+                .andExpect(jsonPath("$.data.rankings[2].artist.artistId").value(artists.getLast()));
     }
 
     @Test

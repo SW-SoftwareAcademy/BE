@@ -16,17 +16,15 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 class RankingSnapshots {
     static final String ALL = "ALL";
-    private static final int MAX_RANKINGS = 100;
+    private static final int VISIBILITY_BATCH_SIZE = 100;
     private static final int MIN_COUNTRY_RANKINGS = 3;
     private static final TypeReference<Map<String, List<Score>>> SCORE_MAP = new TypeReference<>() {};
     private final RankingSnapshotRepository snapshots;
@@ -53,7 +51,7 @@ class RankingSnapshots {
         return totals.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, group -> group.getValue().entrySet().stream()
                 .map(entry -> new Score(entry.getKey(), entry.getValue()))
                 .sorted(Comparator.comparingLong(Score::value).reversed().thenComparingLong(Score::targetId))
-                .limit(MAX_RANKINGS).toList()));
+                .toList()));
     }
 
     private String encode(Map<String, List<Score>> scores) {
@@ -78,31 +76,43 @@ class RankingSnapshots {
     record Score(long targetId, long value) {}
 
     record Snapshot(Map<String, List<Score>> current, Map<String, List<Score>> previous) {
-        Set<Long> candidateIds(String country) {
-            return Stream.of(country, ALL).distinct().flatMap(code -> rows(current, code).stream())
-                    .map(Score::targetId).collect(Collectors.toSet());
-        }
-
-        Selection select(String requested, int size, Predicate<Long> visible) {
-            List<Score> countryRows = visibleRows(requested, visible);
+        <T> Selection<T> select(String requested, int size, Function<List<Long>, List<T>> loadVisible,
+                                Function<T, Long> targetId) {
+            int countryLimit = ALL.equals(requested) ? size : Math.max(size, MIN_COUNTRY_RANKINGS);
+            var countryRows = visibleRows(requested, countryLimit, loadVisible, targetId);
             String applied = !ALL.equals(requested) && countryRows.size() < MIN_COUNTRY_RANKINGS ? ALL : requested;
-            List<Score> selected = applied.equals(requested) ? countryRows : visibleRows(applied, visible);
+            var selected = applied.equals(requested) ? countryRows : visibleRows(applied, size, loadVisible, targetId);
+            var responseRows = selected.subList(0, Math.min(size, selected.size()));
+            var selectedIds = responseRows.stream().map(entry -> entry.score().targetId()).collect(Collectors.toSet());
             Map<Long, Integer> previousRanks = new HashMap<>();
             List<Score> previousRows = rows(previous, applied);
-            for (int index = 0; index < previousRows.size(); index++) {
-                previousRanks.put(previousRows.get(index).targetId(), index + 1);
+            for (int index = 0; index < previousRows.size() && previousRanks.size() < selectedIds.size(); index++) {
+                long id = previousRows.get(index).targetId();
+                if (selectedIds.contains(id)) {
+                    previousRanks.put(id, index + 1);
+                }
             }
-            List<RankedScore> ranked = new ArrayList<>();
-            for (int index = 0; index < Math.min(size, selected.size()); index++) {
-                Score entry = selected.get(index);
+            List<RankedScore<T>> ranked = new ArrayList<>();
+            for (int index = 0; index < responseRows.size(); index++) {
+                VisibleScore<T> entry = responseRows.get(index);
                 int rank = index + 1;
-                ranked.add(new RankedScore(rank, previousRanks.get(entry.targetId()), entry));
+                ranked.add(new RankedScore<>(rank, previousRanks.get(entry.score().targetId()), entry.score(), entry.target()));
             }
-            return new Selection(applied, ranked);
+            return new Selection<>(applied, ranked);
         }
 
-        private List<Score> visibleRows(String country, Predicate<Long> visible) {
-            return rows(current, country).stream().filter(score -> visible.test(score.targetId())).toList();
+        private <T> List<VisibleScore<T>> visibleRows(String country, int limit, Function<List<Long>, List<T>> loadVisible,
+                                                       Function<T, Long> targetId) {
+            List<Score> candidates = rows(current, country);
+            List<VisibleScore<T>> result = new ArrayList<>();
+            for (int start = 0; start < candidates.size() && result.size() < limit; start += VISIBILITY_BATCH_SIZE) {
+                List<Score> batch = candidates.subList(start, Math.min(start + VISIBILITY_BATCH_SIZE, candidates.size()));
+                var visible = loadVisible.apply(batch.stream().map(Score::targetId).toList()).stream()
+                        .collect(Collectors.toMap(targetId, Function.identity()));
+                batch.stream().filter(score -> visible.containsKey(score.targetId())).limit(limit - result.size())
+                        .map(score -> new VisibleScore<>(score, visible.get(score.targetId()))).forEach(result::add);
+            }
+            return result;
         }
 
         private static List<Score> rows(Map<String, List<Score>> rankings, String country) {
@@ -110,9 +120,11 @@ class RankingSnapshots {
         }
     }
 
-    record Selection(String country, List<RankedScore> rankings) {}
+    private record VisibleScore<T>(Score score, T target) {}
 
-    record RankedScore(int rank, Integer previousRank, Score score) {
+    record Selection<T>(String country, List<RankedScore<T>> rankings) {}
+
+    record RankedScore<T>(int rank, Integer previousRank, Score score, T target) {
         RankingResponses.Change changeType() {
             if (previousRank == null) {
                 return RankingResponses.Change.NEW;

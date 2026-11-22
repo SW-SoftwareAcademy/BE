@@ -19,9 +19,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.jogakbo.domain.ranking.service.RankingSnapshots.ALL;
@@ -41,14 +39,11 @@ public class RankingService {
         Instant now = Instant.now();
         var window = RankingWindow.forMode(mode, now);
         var snapshot = snapshot(mode, window, RankingWindow.localTime(now));
-        Set<Long> ids = snapshot.candidateIds(requested);
-        Map<Long, Artist> artists = ids.isEmpty() ? Map.of() : scores.publicArtists(ids).stream()
-                .collect(Collectors.toMap(Artist::getId, Function.identity()));
-        var selection = snapshot.select(requested, size, artists::containsKey);
+        var selection = snapshot.select(requested, size, scores::publicArtists, Artist::getId);
         Set<Long> following = followedArtists(memberId, selection);
         var rankings = selection.rankings().stream().map(row -> new RankingResponses.ArtistRank(
                 row.rank(), row.changeType(), row.changeValue(),
-                RankingResponses.ArtistCard.from(artists.get(row.score().targetId())), row.score().value(),
+                RankingResponses.ArtistCard.from(row.target()), row.score().value(),
                 following.contains(row.score().targetId()))).toList();
         return new RankingResponses.Artists(mode, requested, selection.country(), !requested.equals(selection.country()),
                 window.start(), window.endExclusive().minusDays(1), rankings);
@@ -59,13 +54,10 @@ public class RankingService {
         Instant now = Instant.now();
         LocalDateTime localNow = RankingWindow.localTime(now);
         var snapshot = snapshot(mode, RankingWindow.forMode(mode, now), localNow);
-        Set<Long> ids = snapshot.candidateIds(requested);
-        Map<Long, Project> projects = ids.isEmpty() ? Map.of() : scores.openProjects(ids, localNow).stream()
-                .collect(Collectors.toMap(Project::getId, Function.identity()));
-        var selection = snapshot.select(requested, size, projects::containsKey);
+        var selection = snapshot.select(requested, size, ids -> scores.openProjects(ids, localNow), Project::getId);
         var rankings = selection.rankings().stream().map(row -> new RankingResponses.ProjectRank(
                 row.rank(), row.changeType(), row.changeValue(),
-                RankingResponses.ProjectCard.from(projects.get(row.score().targetId())))).toList();
+                RankingResponses.ProjectCard.from(row.target()))).toList();
         return new RankingResponses.Projects(mode, requested, selection.country(), !requested.equals(selection.country()), rankings);
     }
 
@@ -96,7 +88,7 @@ public class RankingService {
         return normalized;
     }
 
-    private Set<Long> followedArtists(Long memberId, RankingSnapshots.Selection selection) {
+    private Set<Long> followedArtists(Long memberId, RankingSnapshots.Selection<Artist> selection) {
         List<Long> ids = selection.rankings().stream().map(row -> row.score().targetId()).toList();
         return memberId == null || ids.isEmpty() ? Set.of() : follows.findAllByMemberIdAndArtistIdIn(memberId, ids).stream()
                 .map(ArtistFollow::getArtistId).collect(Collectors.toSet());
