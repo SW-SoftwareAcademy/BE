@@ -67,6 +67,9 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  exchange:
+    krw-per-usd: ${FX_KRW_PER_USD:}
+    jpy-per-usd: ${FX_JPY_PER_USD:}
   files:
     storage-directory: ${FILE_STORAGE_DIRECTORY:${user.home}/.jogakbo/uploads}
   auth:

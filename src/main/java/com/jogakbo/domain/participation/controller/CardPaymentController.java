@@ -40,7 +40,9 @@ public class CardPaymentController {
             - **경로**에 탑승 응답 또는 `GET /api/v1/participations/me`에서 받은 `participationId`를 넣으세요.
               예시 `POST /api/v1/participations/27/payment`. 요청 본문은 비웁니다.
             - **결제창**은 앱에서 엑심베이 V2 SDK로 엽니다. 응답 `data.pgPayment`의 `storeId`, `channelKey`, `paymentId`,
-              `orderName`, `totalAmount`, `currency`를 SDK에 전달하세요. 구매자 이름·이메일과 모바일 복귀 설정도 SDK에 전달합니다.
+              `orderName`, `totalAmount`, `currency`를 SDK에 전달하세요. 결제창을 열기 전에 실제 청구액을 표시하세요.
+              예를 들어 `USD`의 `2428`은 US$24.28입니다. 기존 `KRW` 주문의 단위는 원입니다.
+              구매자 이름·이메일과 모바일 복귀 설정도 SDK에 전달합니다.
               카드 번호와 CVC는 결제창에서 입력합니다. Swagger로 이 API를 호출하면 결제창에 필요한 값까지 확인할 수 있습니다.
             - **완료 확인 ID**로 `data.paymentId`를 보관하세요. SDK에는 `data.pgPayment.paymentId`를 사용합니다.
             - 실패 후 결제 기간 내에 다시 호출하면 같은 포트원 주문 ID를 반환합니다.
@@ -54,7 +56,7 @@ public class CardPaymentController {
                         "pgPayment": {
                           "storeId": "store-your-portone-store-id", "channelKey": "channel-key-your-eximbay-test-channel",
                           "paymentId": "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1",
-                          "orderName": "달토끼 아크릴 키링", "totalAmount": 32450, "currency": "KRW"
+                          "orderName": "달토끼 아크릴 키링", "totalAmount": 2428, "currency": "USD"
                         }
                       }
                     }
@@ -64,7 +66,7 @@ public class CardPaymentController {
     @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
     @ApiResponse(responseCode = "404", description = "본인 뱃표 또는 결제 정보를 찾을 수 없음", content = @Content)
     @ApiResponse(responseCode = "409", description = "PAYMENT409_06 · CARD 이외의 뱃표, 결제 기한 만료, 이미 승인 또는 취소 확인 중", content = @Content)
-    @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정이 비어 있거나 포트원 요청 실패", content = @Content)
+    @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정 또는 요청 실패 / PAYMENT503_02 · USD 청구액 확정 실패", content = @Content)
     @PostMapping("/api/v1/participations/{participationId}/payment")
     public BaseResponse<CardCheckout> start(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
@@ -110,8 +112,9 @@ public class CardPaymentController {
 
     @Operation(summary = "카드 결제 영수증 조회", description = """
             로그인한 팬의 승인 완료(PAID) 또는 전액 환불(REFUNDED) 카드 결제만 조회합니다.
-            최초 승인 당시의 원화 금액을 반환합니다. 카드 브랜드, 끝 네 자리, 승인번호는 포트원에서 확인할 수 없으면 null입니다.
-            달러 환산 금액은 환율 기준 확정 전까지 null입니다.
+            amounts에는 상품·배송·세금의 원화 기준 내역을, charge에는 저장된 실제 카드 청구 통화와 금액을 반환합니다.
+            실제 청구 금액의 단위는 USD 센트 또는 기존 KRW 원입니다. 전액 환불된 경우 charge에 같은 통화의 환불액을 반환합니다.
+            카드 브랜드, 끝 네 자리, 승인번호는 포트원에서 확인할 수 없으면 null입니다.
             """)
     @ApiResponse(responseCode = "200", description = "카드 결제 영수증 조회 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "결제 ID가 양의 정수가 아님", content = @Content)

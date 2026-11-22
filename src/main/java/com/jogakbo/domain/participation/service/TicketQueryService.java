@@ -4,6 +4,7 @@ import com.jogakbo.domain.member.entity.MemberAddress;
 import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.request.TicketListRequest;
+import com.jogakbo.domain.participation.dto.response.CardCharge;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketDisplayState;
 import com.jogakbo.domain.participation.dto.response.TicketDetails.Step;
@@ -121,13 +122,13 @@ public class TicketQueryService {
         var method = new TicketPaymentDetails.Method(payment.getPaymentMethodType(), card, balance);
         var failure = payment.getLastFailureCode() == null ? null : new TicketPaymentDetails.Failure(
                 payment.getLastFailedAt(), payment.getLastFailureCode(), payment.getLastFailureMessage(), payment.getNextRetryAt());
-        var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED
-                && payment.getPgPaymentId() != null && "KRW".equals(payment.getCurrency())
+        var charge = cardPayment && payment.getPgPaymentId() != null ? CardCharge.from(payment) : null;
+        var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED && charge != null
                 ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(), project.getTitle(),
-                        payment.getTotalAmount(), payment.getCurrency()) : null;
+                        charge.amountMinor(), charge.currency()) : null;
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
                 ticket.getQuantity(), payment.getId(), payment.getStatus(), payment.getPaymentDeadline(),
-                amounts, method, destination(ticket), failure, pg, payment.getPaidAt());
+                amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge);
     }
 
     private Participation ownedTicket(Long memberId, long id) {
@@ -285,7 +286,7 @@ public class TicketQueryService {
     }
 
     private static Integer refund(ParticipationPayment payment) {
-        return payment == null ? null : payment.getRefundedAmount();
+        return payment == null || !"KRW".equals(payment.checkoutCurrency()) ? null : payment.getRefundedAmount();
     }
 
     private static String thumbnail(Project project) {

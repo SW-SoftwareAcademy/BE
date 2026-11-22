@@ -2,6 +2,7 @@ package com.jogakbo.domain.project.dto.response;
 
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectDisplayState;
+import com.jogakbo.global.common.PriceDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDate;
@@ -29,11 +30,12 @@ public record ProjectDetailResponse(
         @Schema(description = "결제 진행 중 대기 인원입니다.")
         Long waitingCount,
         Participation myParticipation,
-        Failure failure
+        Failure failure,
+        PriceDisplay displayPrice
 ) {
     public static ProjectDetailResponse takenDown(Project project) {
         return new ProjectDetailResponse(project.getId(), project.getTitle(), ProjectDisplayState.TAKEN_DOWN, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public record ArtistSummary(Long artistId, String name, boolean verified, String profileImageUrl, boolean following) {}

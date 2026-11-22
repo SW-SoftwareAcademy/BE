@@ -15,6 +15,7 @@ public record PaymentReceipt(
         @Schema(description = "뱃표에 저장된 배송 국가 코드", example = "US") String countryCode,
         @Schema(description = "결제한 굿즈 수량", example = "1") int quantity,
         Amounts amounts,
+        CardCharge charge,
         Method method,
         @Schema(description = "최초 결제 승인 시각", example = "2026-11-22T14:30:00") LocalDateTime paidAt,
         @Schema(description = "포트원이 제공한 카드 승인번호. 조회할 수 없으면 null", example = "30218841", nullable = true)
@@ -34,7 +35,7 @@ public record PaymentReceipt(
             @Schema(description = "묶음 배송비 산정에 적용된 수량 구간", example = "1", nullable = true) Integer shippingTierQuantity,
             @Schema(description = "현지 배송비", example = "0") int domesticShippingFee,
             @Schema(description = "관세 및 세금", example = "0") int dutiesAndTaxes,
-            @Schema(description = "최초 승인 총액", example = "11500") int totalAmount,
+            @Schema(description = "상품·배송·세금의 원화 기준 합계", example = "11500") int totalAmount,
             @Schema(description = "달러 환산 총액. 환율 기준 확정 전에는 null", nullable = true) Integer totalAmountUsd
     ) {}
 

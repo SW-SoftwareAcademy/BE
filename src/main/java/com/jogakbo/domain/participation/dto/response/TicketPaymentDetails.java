@@ -9,7 +9,7 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    String countryCode, int quantity, Long paymentId,
                                    ParticipationPayment.Status paymentStatus, LocalDateTime paymentDeadline,
                                    Amounts amounts, Method method, TicketDetails.Destination destination,
-                                   Failure lastFailure, PgPayment pgPayment, LocalDateTime paidAt) {
+                                   Failure lastFailure, PgPayment pgPayment, LocalDateTime paidAt, CardCharge charge) {
     public record ProjectSummary(Long projectId, String title, String artistName) {}
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,
                           int domesticShippingFee, int dutiesAndTaxes, int totalAmount, Integer totalAmountUsd,

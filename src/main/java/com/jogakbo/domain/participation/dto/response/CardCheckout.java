@@ -15,8 +15,8 @@ public record CardCheckout(
             @Schema(description = "포트원 결제 요청의 paymentId", example = "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1")
             String paymentId,
             @Schema(example = "달토끼 아크릴 키링") String orderName,
-            @Schema(description = "서버가 뱃표에 확정한 결제 금액", example = "32450") int totalAmount,
-            @Schema(example = "KRW") String currency
+            @Schema(description = "주문에 저장한 청구 금액. USD는 센트, 기존 KRW 주문은 원입니다.", example = "2428") int totalAmount,
+            @Schema(description = "실제 청구 통화", example = "USD", allowableValues = {"USD", "KRW"}) String currency
     ) {}
 
     public record Result(long paymentId, long participationId, State paymentStatus, LocalDateTime paidAt) {}

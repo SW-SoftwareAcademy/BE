@@ -3,6 +3,7 @@ package com.jogakbo.domain.participation.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.jogakbo.domain.member.service.MemberAccess;
+import com.jogakbo.domain.participation.dto.response.CardCharge;
 import com.jogakbo.domain.participation.dto.response.CardCheckout;
 import com.jogakbo.domain.participation.dto.response.PaymentReceipt;
 import com.jogakbo.domain.participation.entity.Participation;
@@ -17,11 +18,13 @@ import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.global.exception.CustomException;
+import com.jogakbo.global.common.ExchangeRates;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -41,17 +44,19 @@ public class CardCheckoutService {
     private final ProjectRepository projects;
     private final PaymentLifecycleService lifecycle;
     private final PortOneCheckoutClient portOne;
+    private final ExchangeRates exchangeRates;
     private final TransactionTemplate transactions;
 
     CardCheckoutService(MemberAccess members, ParticipationRepository tickets, ParticipationPaymentRepository payments,
                         ProjectRepository projects, PaymentLifecycleService lifecycle, PortOneCheckoutClient portOne,
-                        PlatformTransactionManager transactionManager) {
+                        ExchangeRates exchangeRates, PlatformTransactionManager transactionManager) {
         this.members = members;
         this.tickets = tickets;
         this.payments = payments;
         this.projects = projects;
         this.lifecycle = lifecycle;
         this.portOne = portOne;
+        this.exchangeRates = exchangeRates;
         transactions = new TransactionTemplate(transactionManager);
         transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -83,6 +88,7 @@ public class CardCheckoutService {
                 new PaymentReceipt.Amounts(payment.getUnitPrice(), payment.getItemAmount(), payment.getBundleShippingFee(),
                         payment.getShippingTierQuantity(), payment.getDomesticShippingFee(), payment.getDutiesAndTaxes(),
                         payment.getTotalAmount(), null),
+                CardCharge.from(payment),
                 new PaymentReceipt.Method(payment.getPaymentMethodType(), receiptText(card.path("brand")),
                         lastFour.find() ? lastFour.group() : null),
                 payment.getPaidAt(), receiptText(method.path("approvalNumber")));
@@ -133,11 +139,15 @@ public class CardCheckoutService {
         }
         portOne.requireConfigured();
         if (payment.getPgPaymentId() == null) {
-            payment.assignCheckout(PAYMENT_PREFIX + UUID.randomUUID().toString().replace("-", ""), now);
+            int cents = exchangeRates.usd(payment.getTotalAmount()).map(amount -> amount.movePointRight(2))
+                    .filter(amount -> amount.signum() > 0 && amount.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0)
+                    .orElseThrow(() -> new CustomException(ParticipationErrorCode.CARD_CHARGE_UNAVAILABLE))
+                    .intValueExact();
+            payment.assignCheckout(PAYMENT_PREFIX + UUID.randomUUID().toString().replace("-", ""), "USD", cents, now);
         }
         return new CardCheckout(payment.getId(), deadline(project, payment), new CardCheckout.PgPayment(
                 portOne.storeId(), portOne.channelKey(), payment.getPgPaymentId(), project.getTitle(),
-                payment.getTotalAmount(), payment.getCurrency()));
+                payment.checkoutAmountMinor(), payment.checkoutCurrency()));
     }
 
     private CardCheckout.Result synchronize(CardCheckoutReference reference, boolean cancellationWebhook) {
@@ -170,8 +180,7 @@ public class CardCheckoutService {
             if (storedState == CardCheckout.State.PAID && cancellationWebhook && cancelled && matchesAmount(gateway, payment)) {
                 JsonNode amount = gateway.path("amount").path("cancelled");
                 LocalDateTime cancelledAt = paymentTime(gateway, "cancelledAt");
-                if (amount.isIntegralNumber() && amount.canConvertToInt() && amount.intValue() >= 0
-                        && amount.intValue() <= payment.getTotalAmount() && cancelledAt != null) {
+                if (sameMinorAmount(amount, payment) && cancelledAt != null) {
                     payment.recordCardRefund(amount.intValue(), cancelledAt, now);
                     return outcome(payment, CardCheckout.State.REFUNDED);
                 }
@@ -195,7 +204,9 @@ public class CardCheckoutService {
                 payment.recordCardApprovalForReview(now);
                 return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
             }
-            boolean validApproval = matchesAmount(gateway, payment) && paidAt.isBefore(deadline(project, payment));
+            boolean approvalAmountMatches = matchesAmount(gateway, payment)
+                    && (!"USD".equals(payment.checkoutCurrency()) || sameMinorAmount(gateway.path("amount").path("paid"), payment));
+            boolean validApproval = approvalAmountMatches && paidAt.isBefore(deadline(project, payment));
             if (validApproval && ticket.getStatus() == ParticipationStatus.EXPIRED) {
                 // Expiry can release the seat for a different fan.
                 payment.recordCardApprovalForReview(now);
@@ -233,9 +244,12 @@ public class CardCheckoutService {
     }
 
     private static boolean matchesAmount(JsonNode gateway, ParticipationPayment payment) {
-        JsonNode amount = gateway.path("amount").path("total");
-        return payment.getCurrency().equals(gateway.path("currency").asText())
-                && amount.isIntegralNumber() && amount.canConvertToInt() && payment.getTotalAmount() == amount.intValue();
+        return payment.checkoutCurrency().equals(gateway.path("currency").asText())
+                && sameMinorAmount(gateway.path("amount").path("total"), payment);
+    }
+
+    private static boolean sameMinorAmount(JsonNode amount, ParticipationPayment payment) {
+        return amount.isIntegralNumber() && amount.canConvertToInt() && payment.checkoutAmountMinor() == amount.intValue();
     }
 
     private static LocalDateTime paymentTime(JsonNode gateway, String field) {

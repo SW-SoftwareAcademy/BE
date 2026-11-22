@@ -36,7 +36,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=${PROJECT_READ_TEST_DB_USERNAME:sa}",
         "spring.datasource.password=${PROJECT_READ_TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=${PROJECT_READ_TEST_DDL_AUTO:create-drop}",
-        "logging.level.org.hibernate.SQL=OFF"
+        "logging.level.org.hibernate.SQL=OFF",
+        "app.exchange.krw-per-usd=1336.58",
+        "app.exchange.jpy-per-usd=159.93"
 })
 @ActiveProfiles({"dev", "test"})
 @AutoConfigureMockMvc
@@ -79,6 +81,33 @@ class ProjectQueryIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].achievementRate").value(137))
                 .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500))
                 .andExpect(jsonPath("$.data.content[0].fundedAmount").value(430500));
+    }
+
+    @Test
+    void displaysUnitPriceInTheViewerCurrencyWithoutChangingTheWonPrice() throws Exception {
+        long project = saveProject(saveArtist(), "display price", "RECRUITING", 12, END);
+        saveCountry(project, "JP", 12, 3);
+        Member fan = saveMember(MemberType.FAN, "JP");
+        String token = bearer(fan);
+
+        mvc.perform(get(PROJECTS + "/{id}", project))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayPrice.currency").value("KRW"))
+                .andExpect(jsonPath("$.data.displayPrice.amount").value(10500));
+
+        jdbc.update("UPDATE members SET display_currency = 'USD' WHERE id = ?", fan.getId());
+        mvc.perform(get(PROJECTS).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500))
+                .andExpect(jsonPath("$.data.content[0].displayPrice.currency").value("USD"))
+                .andExpect(jsonPath("$.data.content[0].displayPrice.amount").value(7.86));
+
+        jdbc.update("UPDATE members SET display_currency = 'JPY' WHERE id = ?", fan.getId());
+        mvc.perform(get(PROJECTS + "/{id}", project).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitPrice").value(10500))
+                .andExpect(jsonPath("$.data.displayPrice.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.displayPrice.amount").value(1256));
     }
 
     @Test

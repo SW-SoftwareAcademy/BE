@@ -25,6 +25,7 @@ import com.jogakbo.domain.project.repository.ProjectLikeRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,7 @@ public class ProjectQueryService {
     private final ProjectInquiryRepository inquiries;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
+    private final ExchangeRates exchangeRates;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         Optional<Member> viewer = fan(memberId);
@@ -69,8 +71,14 @@ public class ProjectQueryService {
             var projectCards = cards(viewer, projectIds.isEmpty() ? List.of() : projects.findAllByIdIn(projectIds));
             Map<Long, Survey> surveyRows = surveyIds.isEmpty() ? Map.of() : surveys.findAllByIdIn(surveyIds).stream()
                     .collect(Collectors.toMap(Survey::getId, Function.identity()));
-            var content = feed.stream().map(row -> row.isSurvey() ? ProjectListItem.from(surveyRows.get(row.getId()))
-                    : projectCards.get(row.getId())).toList();
+            String displayCurrency = viewer.map(Member::getDisplayCurrency).orElse("KRW");
+            var content = feed.stream().map(row -> {
+                if (!row.isSurvey()) {
+                    return projectCards.get(row.getId());
+                }
+                Survey survey = surveyRows.get(row.getId());
+                return ProjectListItem.from(survey, exchangeRates.display(survey.getPriceTiers().getFirst().unitPrice(), displayCurrency));
+            }).toList();
             return PageResponse.from(new PageImpl<>(content, request.pageable(), feed.getTotalElements()));
         }
         Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.pageable());
@@ -89,9 +97,10 @@ public class ProjectQueryService {
                         ParticipationPaymentRepository.ProjectPaymentCount::getPaidCount));
         Set<Long> viewerPaid = viewer.isEmpty() ? Set.of()
                 : payments.findPaidProjectIds(viewer.get().getId(), projectIds);
+        String displayCurrency = viewer.map(Member::getDisplayCurrency).orElse("KRW");
         return rows.stream().collect(Collectors.toMap(Project::getId, project -> ProjectListItem.from(project,
                 participants.getOrDefault(project.getId(), 0L), paidCounts.getOrDefault(project.getId(), 0L),
-                viewerPaid.contains(project.getId()))));
+                viewerPaid.contains(project.getId()), exchangeRates.display(project.getUnitPrice(), displayCurrency))));
     }
 
     public ProjectDetailResponse detail(Long memberId, long projectId) {
@@ -152,7 +161,8 @@ public class ProjectQueryService {
         return new ProjectDetailResponse(projectId, project.getTitle(), stage, artistSummary,
                 project.getImageUrls(), project.getUnitPrice(), project.getPriceTiers(), recruitment, schedule, shipping,
                 goodsInfo, project.getMaxQuantityPerPerson(), project.getKStory(), project.getLikeCount(),
-                liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure);
+                liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure,
+                exchangeRates.display(project.getUnitPrice(), viewer.map(Member::getDisplayCurrency).orElse("KRW")));
     }
 
     private Optional<Member> fan(Long memberId) {

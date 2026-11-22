@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(CardCheckoutIntegrationTest.GatewayConfig.class)
 @TestPropertySource(properties = {
         "app.portone.store-id=store-test", "app.portone.channel-key=channel-key-test",
-        "app.portone.api-secret=api-secret-test", "app.portone.webhook-secret=whsec_d2ViaG9vay1maXh0dXJl"
+        "app.portone.api-secret=api-secret-test", "app.portone.webhook-secret=whsec_d2ViaG9vay1maXh0dXJl",
+        "app.exchange.krw-per-usd=1336.58"
 })
 class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String START = "/api/v1/participations/{id}/payment";
@@ -108,16 +109,22 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(post(START, ticket.id())).andExpect(status().isUnauthorized());
         mvc.perform(post(START, ticket.id()).header("Authorization", otherFan())).andExpect(status().isNotFound());
         var first = start(ticket);
+        jdbc.update("UPDATE payments SET total_amount = 12000 WHERE participation_id = ?", ticket.id());
         var second = start(ticket);
         assertThat(second.path("pgPayment")).isEqualTo(first.path("pgPayment"));
         assertThat(gateway.registered.idempotencyKey()).isEqualTo("\"" + gatewayId(first) + "\"");
-        assertThat(json.readTree(gateway.registered.body()).path("totalAmount").asInt()).isEqualTo(11500);
-        assertThat(json.readTree(gateway.registered.body()).path("currency").asText()).isEqualTo("KRW");
+        assertThat(json.readTree(gateway.registered.body()).path("totalAmount").asInt()).isEqualTo(860);
+        assertThat(json.readTree(gateway.registered.body()).path("currency").asText()).isEqualTo("USD");
+        mvc.perform(get(START, ticket.id()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(12000))
+                .andExpect(jsonPath("$.data.charge.currency").value("USD"))
+                .andExpect(jsonPath("$.data.charge.amountMinor").value(860));
         assertThat(first.path("pgPayment").toString()).doesNotContain("api-secret-test", "whsec_");
 
         long paymentId = first.path("paymentId").asLong();
         mvc.perform(post(COMPLETE, paymentId).header("Authorization", otherFan())).andExpect(status().isNotFound());
-        gateway.reply(approved(gatewayId(first), 11500, "channel-key-test"));
+        gateway.reply(approved(gatewayId(first), 860, "channel-key-test"));
         mvc.perform(webhook(gatewayId(first), Instant.now(), false)).andExpect(status().isUnauthorized());
         assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
         mvc.perform(webhook(gatewayId(first), Instant.now().minusSeconds(601), true)).andExpect(status().isUnauthorized());
@@ -132,18 +139,41 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void keepsExistingKrwOrderInWonWithUsdPricingConfigured() throws Exception {
+        var ticket = payableTicket();
+        var pgId = "jogakbocardlegacykrw";
+        jdbc.update("UPDATE payments SET pg_payment_id = ? WHERE participation_id = ?", pgId, ticket.id());
+        var response = mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pgPayment.paymentId").value(pgId))
+                .andExpect(jsonPath("$.data.pgPayment.currency").value("KRW"))
+                .andExpect(jsonPath("$.data.pgPayment.totalAmount").value(11500))
+                .andReturn().getResponse().getContentAsString();
+        long paymentId = json.readTree(response).at("/data/paymentId").asLong();
+        var paid = (ObjectNode) json.readTree(approved(pgId, 11500, "channel-key-test"));
+        paid.put("currency", "KRW");
+        gateway.reply(paid.toString());
+        mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("PAID"));
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.charge.currency").value("KRW"))
+                .andExpect(jsonPath("$.data.charge.amountMinor").value(11500));
+    }
+
+    @Test
     void keepsApprovalWithIncorrectChannelOrAmountOutOfPaidTotals() throws Exception {
-        for (int amount : new int[] { 11499, 11500 }) {
+        for (int amount : new int[] { 859, 860 }) {
             var ticket = payableTicket();
             var checkout = start(ticket);
-            String channel = amount == 11500 ? "channel-key-different" : "channel-key-test";
+            String channel = amount == 860 ? "channel-key-different" : "channel-key-test";
             gateway.reply(approved(gatewayId(checkout), amount, channel));
             mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
             assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
             assertThat(jdbc.queryForObject("SELECT last_failure_code FROM payments WHERE participation_id = ?",
-                    String.class, ticket.id())).isEqualTo(amount == 11500 ? "CARD_APPROVAL_REVIEW" : "CARD_CANCELLATION_PENDING");
-            assertThat(gateway.cancelled).isEqualTo(amount == 11500 ? null : gatewayId(checkout));
+                    String.class, ticket.id())).isEqualTo(amount == 860 ? "CARD_APPROVAL_REVIEW" : "CARD_CANCELLATION_PENDING");
+            assertThat(gateway.cancelled).isEqualTo(amount == 860 ? null : gatewayId(checkout));
             gateway.cancelled = null;
             mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
         }
@@ -156,7 +186,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?",
                 jdbcTime(Instant.now().minus(1, ChronoUnit.MINUTES)), ticket.id());
         mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test"));
         mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
         assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
@@ -176,7 +206,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         Instant deadline = Instant.now().minus(1, ChronoUnit.MINUTES);
         jdbc.update("UPDATE payments SET payment_deadline = ?, status = 'EXPIRED' WHERE participation_id = ?",
                 jdbcTime(deadline), ticket.id());
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test", deadline.minusSeconds(1)));
 
         mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
         assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
@@ -193,7 +223,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         jdbc.update("UPDATE payments SET payment_deadline = ? WHERE participation_id = ?", jdbcTime(deadline), ticket.id());
         lifecycle.advance(ticket.projectId());
         assertThat(paymentStatus(ticket.id())).isEqualTo("EXPIRED");
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test", deadline.minusSeconds(1)));
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test", deadline.minusSeconds(1)));
 
         mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
         mvc.perform(post(COMPLETE, checkout.path("paymentId").asLong()).header("Authorization", ticket.token()))
@@ -217,7 +247,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("FAILED"));
         assertThat(paymentStatus(ticket.id())).isEqualTo("FAILED");
         assertThat(gatewayId(start(ticket))).isEqualTo(gatewayId(checkout));
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test"));
         mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
         assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
     }
@@ -235,7 +265,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isServiceUnavailable());
         assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
 
-        gateway.reply(approved(pgId, 11500, "channel-key-test"));
+        gateway.reply(approved(pgId, 860, "channel-key-test"));
         mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
         assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
 
@@ -252,11 +282,17 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
         assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
 
+        var partial = (ObjectNode) json.readTree(cancelled(pgId, "channel-key-test"));
+        ((ObjectNode) partial.path("amount")).put("cancelled", 859);
+        gateway.reply(partial.toString());
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+
         gateway.reply(cancelled(pgId, "channel-key-test"));
         mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
         assertThat(paymentStatus(ticket.id())).isEqualTo("REFUNDED");
         assertThat(jdbc.queryForObject("SELECT refunded_amount FROM payments WHERE participation_id = ?", Integer.class, ticket.id()))
-                .isEqualTo(11500);
+                .isEqualTo(860);
         assertThat(jdbc.queryForObject("SELECT refunded_at FROM payments WHERE participation_id = ?", LocalDateTime.class, ticket.id()))
                 .isNotNull();
 
@@ -275,7 +311,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         String title = jdbc.queryForObject("SELECT title FROM projects WHERE id = ?", String.class, ticket.projectId());
         jdbc.update("UPDATE payments SET shipping_tier_quantity = 5 WHERE id = ?", paymentId);
 
-        var paid = (ObjectNode) json.readTree(approved(pgId, 11500, "channel-key-test"));
+        var paid = (ObjectNode) json.readTree(approved(pgId, 860, "channel-key-test"));
         var method = (ObjectNode) paid.path("method");
         method.put("approvalNumber", "30218841");
         method.putObject("card").put("brand", "VISA").put("number", "4111111111114821");
@@ -299,6 +335,9 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.amounts.dutiesAndTaxes").value(0))
                 .andExpect(jsonPath("$.data.amounts.totalAmount").value(11500))
                 .andExpect(jsonPath("$.data.amounts.totalAmountUsd").value(nullValue()))
+                .andExpect(jsonPath("$.data.charge.currency").value("USD"))
+                .andExpect(jsonPath("$.data.charge.amountMinor").value(860))
+                .andExpect(jsonPath("$.data.charge.refundedAmountMinor").value(nullValue()))
                 .andExpect(jsonPath("$.data.method.type").value("CARD"))
                 .andExpect(jsonPath("$.data.method.brand").value("VISA"))
                 .andExpect(jsonPath("$.data.method.last4").value("4821"))
@@ -313,6 +352,8 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"))
                 .andExpect(jsonPath("$.data.amounts.totalAmount").value(11500))
+                .andExpect(jsonPath("$.data.charge.amountMinor").value(860))
+                .andExpect(jsonPath("$.data.charge.refundedAmountMinor").value(860))
                 .andExpect(jsonPath("$.data.paidAt").value(json.readTree(paidReceipt).at("/data/paidAt").asText()))
                 .andExpect(jsonPath("$.data.method.last4").value(nullValue()))
                 .andExpect(jsonPath("$.data.approvalNumber").value(nullValue()));
@@ -332,7 +373,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
 
-        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test"));
         mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
         mvc.perform(get(RECEIPT, paymentId).header("Authorization", otherFan()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
@@ -348,10 +389,10 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         var checkout = start(ticket);
         long paymentId = checkout.path("paymentId").asLong();
         String pgId = gatewayId(checkout);
-        gateway.reply(approved(pgId, 11500, "channel-key-test"));
+        gateway.reply(approved(pgId, 860, "channel-key-test"));
         mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
 
-        var mismatched = (ObjectNode) json.readTree(approved(pgId, 11501, "channel-key-test"));
+        var mismatched = (ObjectNode) json.readTree(approved(pgId, 861, "channel-key-test"));
         var method = (ObjectNode) mismatched.path("method");
         method.put("approvalNumber", "30218841");
         method.putObject("card").put("brand", "VISA").put("number", "************4821");
@@ -396,7 +437,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
 
     private JsonNode start(Ticket ticket) throws Exception {
         ResultActions result = mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pgPayment.totalAmount").value(11500));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pgPayment.totalAmount").value(860));
         return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
     }
 
@@ -414,15 +455,15 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
 
     private static String approved(String id, int amount, String channel, Instant paidAt) {
         return """
-                {"id":"%s","storeId":"store-test","status":"PAID","paidAt":"%s","amount":{"total":%d},
-                "currency":"KRW","channel":{"key":"%s"},"method":{"type":"PaymentMethodCard"}}
-                """.formatted(id, paidAt, amount, channel);
+                {"id":"%s","storeId":"store-test","status":"PAID","paidAt":"%s","amount":{"total":%d,"paid":%d},
+                "currency":"USD","channel":{"key":"%s"},"method":{"type":"PaymentMethodCard"}}
+                """.formatted(id, paidAt, amount, amount, channel);
     }
 
     private static String cancelled(String id, String channel) {
         return """
                 {"id":"%s","storeId":"store-test","status":"CANCELLED","cancelledAt":"%s",
-                "amount":{"total":11500,"cancelled":11500},"currency":"KRW","channel":{"key":"%s"}}
+                "amount":{"total":860,"cancelled":860},"currency":"USD","channel":{"key":"%s"}}
                 """.formatted(id, Instant.now(), channel);
     }
 

@@ -81,6 +81,7 @@ public class TicketController {
     @Operation(summary = "뱃표 결제 정보 조회", description = """
             결제가 열린 본인 뱃표의 확정 금액과 상태를 읽습니다. 경로에 내 뱃표 목록 또는 탑승 응답의 `participationId`를 넣으세요.
             `method.type`이 `CARD`인 뱃표는 ‘지금 결제하기’를 눌렀을 때 같은 뱃표 ID로 카드 결제를 요청합니다.
+            상품·배송·세금의 원화 기준 내역은 `amounts`에서 확인합니다. 카드 주문 생성 후 `charge`는 저장된 실제 청구액입니다.
             """)
     @GetMapping("/{participationId}/payment")
     public BaseResponse<TicketPaymentDetails> payment(
