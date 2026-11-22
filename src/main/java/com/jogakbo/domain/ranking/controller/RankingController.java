@@ -1,5 +1,8 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.controller;
 
+import com.jogakbo.domain.ranking.dto.response.RankingResponses;
+import com.jogakbo.domain.ranking.entity.RankingMode;
+import com.jogakbo.domain.ranking.service.RankingService;
 import com.jogakbo.global.common.BaseResponse;
 import com.jogakbo.global.common.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +35,24 @@ public class RankingController {
             @Parameter(description = "받을 순위 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(rankings.artists(memberId, RankingMode.artistCriterion(criteria), countryCode,
-                PageQuery.parse("0", size, RankingSnapshots.MAX_RANKINGS).getPageSize()));
+                PageQuery.parse("0", size).getPageSize()));
+    }
+
+    @Operation(summary = "인기 공동제작 랭킹 조회", description = """
+            공개 모집 중인 공동제작을 유효 탑승 수량으로 정렬합니다. 실시간은 5분마다 갱신합니다.
+            주간과 월간은 서울 시간 기준 직전 7일과 30일을 매일 집계합니다.
+            """)
+    @GetMapping("/projects")
+    public BaseResponse<RankingResponses.Projects> projects(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "탑승 수량을 집계할 기간",
+                    schema = @Schema(allowableValues = {"REALTIME", "WEEKLY", "MONTHLY"}, defaultValue = "REALTIME"))
+            @RequestParam(defaultValue = "REALTIME") String period,
+            @Parameter(description = "집계할 두 글자 국가 코드 또는 ALL. 생략하면 로그인한 팬의 현재 국가를 사용합니다.", example = "JP")
+            @RequestParam(required = false) String countryCode,
+            @Parameter(description = "받을 순위 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
+        return BaseResponse.success(rankings.projects(memberId, RankingMode.projectPeriod(period), countryCode,
+                PageQuery.parse("0", size).getPageSize()));
     }
 }

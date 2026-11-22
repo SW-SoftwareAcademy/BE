@@ -1,5 +1,6 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.service;
 
+import com.jogakbo.domain.ranking.entity.RankingMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.EnableScheduling;

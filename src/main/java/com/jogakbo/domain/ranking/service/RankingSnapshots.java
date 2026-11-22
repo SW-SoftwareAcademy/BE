@@ -1,8 +1,13 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jogakbo.domain.ranking.dto.response.RankingResponses;
+import com.jogakbo.domain.ranking.entity.RankingMode;
+import com.jogakbo.domain.ranking.entity.RankingSnapshot;
+import com.jogakbo.domain.ranking.repository.RankingReadRepository;
+import com.jogakbo.domain.ranking.repository.RankingSnapshotRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,7 +16,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -22,7 +26,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 class RankingSnapshots {
     static final String ALL = "ALL";
-    static final int MAX_RANKINGS = 100;
+    private static final int MAX_RANKINGS = 100;
     private static final int MIN_COUNTRY_RANKINGS = 3;
     private static final TypeReference<Map<String, List<Score>>> SCORE_MAP = new TypeReference<>() {};
     private final RankingSnapshotRepository snapshots;
@@ -118,7 +122,7 @@ class RankingSnapshots {
         }
 
         Integer changeValue() {
-            return previousRank == null || Objects.equals(previousRank, rank) ? null : Math.abs(previousRank - rank);
+            return previousRank == null || previousRank == rank ? null : Math.abs(previousRank - rank);
         }
     }
 }

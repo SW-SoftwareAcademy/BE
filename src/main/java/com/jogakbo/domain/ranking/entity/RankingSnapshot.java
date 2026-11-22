@@ -1,4 +1,4 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,7 +16,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "ranking_snapshots")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class RankingSnapshot {
+public class RankingSnapshot {
     @Id
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

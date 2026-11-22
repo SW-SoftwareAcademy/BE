@@ -1,10 +1,14 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.service;
 
 import com.jogakbo.domain.artist.entity.Artist;
 import com.jogakbo.domain.artist.entity.ArtistFollow;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.repository.MemberRepository;
+import com.jogakbo.domain.project.entity.Project;
+import com.jogakbo.domain.ranking.dto.response.RankingResponses;
+import com.jogakbo.domain.ranking.entity.RankingMode;
+import com.jogakbo.domain.ranking.repository.RankingReadRepository;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,7 +24,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.jogakbo.domain.ranking.RankingSnapshots.ALL;
+import static com.jogakbo.domain.ranking.service.RankingSnapshots.ALL;
 
 @Service
 @RequiredArgsConstructor
@@ -34,8 +38,9 @@ public class RankingService {
 
     public RankingResponses.Artists artists(Long memberId, RankingMode mode, String countryCode, int size) {
         String requested = requestedCountry(memberId, countryCode);
-        var window = RankingWindow.artist(Instant.now());
-        var snapshot = snapshot(mode, window);
+        Instant now = Instant.now();
+        var window = RankingWindow.forMode(mode, now);
+        var snapshot = snapshot(mode, window, RankingWindow.localTime(now));
         Set<Long> ids = snapshot.candidateIds(requested);
         Map<Long, Artist> artists = ids.isEmpty() ? Map.of() : scores.publicArtists(ids).stream()
                 .collect(Collectors.toMap(Artist::getId, Function.identity()));
@@ -49,15 +54,33 @@ public class RankingService {
                 window.start(), window.endExclusive().minusDays(1), rankings);
     }
 
-    public void refresh(RankingMode mode) {
-        snapshot(mode, RankingWindow.artist(Instant.now()));
+    public RankingResponses.Projects projects(Long memberId, RankingMode mode, String countryCode, int size) {
+        String requested = requestedCountry(memberId, countryCode);
+        Instant now = Instant.now();
+        LocalDateTime localNow = RankingWindow.localTime(now);
+        var snapshot = snapshot(mode, RankingWindow.forMode(mode, now), localNow);
+        Set<Long> ids = snapshot.candidateIds(requested);
+        Map<Long, Project> projects = ids.isEmpty() ? Map.of() : scores.openProjects(ids, localNow).stream()
+                .collect(Collectors.toMap(Project::getId, Function.identity()));
+        var selection = snapshot.select(requested, size, projects::containsKey);
+        var rankings = selection.rankings().stream().map(row -> new RankingResponses.ProjectRank(
+                row.rank(), row.changeType(), row.changeValue(),
+                RankingResponses.ProjectCard.from(projects.get(row.score().targetId())))).toList();
+        return new RankingResponses.Projects(mode, requested, selection.country(), !requested.equals(selection.country()), rankings);
     }
 
-    private RankingSnapshots.Snapshot snapshot(RankingMode mode, RankingWindow window) {
+    public void refresh(RankingMode mode) {
+        Instant now = Instant.now();
+        snapshot(mode, RankingWindow.forMode(mode, now), RankingWindow.localTime(now));
+    }
+
+    private RankingSnapshots.Snapshot snapshot(RankingMode mode, RankingWindow window, LocalDateTime now) {
         return snapshots.current(mode, window, () -> switch (mode) {
-            case BOARDING -> scores.artistBoardings(LocalDateTime.now());
+            case BOARDING -> scores.artistBoardings(now);
             case FOLLOWER_GROWTH, NEW_ARTIST -> scores.artistFollows(window.from(), window.until(),
                     mode == RankingMode.NEW_ARTIST, RankingWindow.timestamp(window.endExclusive().minusDays(30)));
+            case REALTIME, WEEKLY, MONTHLY -> scores.projectBoardings(
+                    now, mode == RankingMode.REALTIME, window.from(), window.until());
         });
     }
 

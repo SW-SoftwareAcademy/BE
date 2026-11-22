@@ -1,12 +1,14 @@
-package com.jogakbo.domain.ranking;
+package com.jogakbo.domain.ranking.repository;
 
+import com.jogakbo.domain.ranking.entity.RankingMode;
+import com.jogakbo.domain.ranking.entity.RankingSnapshot;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 import java.util.Optional;
 
-interface RankingSnapshotRepository extends Repository<RankingSnapshot, RankingMode> {
+public interface RankingSnapshotRepository extends Repository<RankingSnapshot, RankingMode> {
     Optional<RankingSnapshot> findById(RankingMode mode);
 
     // The first refresh of each window wins. Do not advance the key until both snapshots have been copied.

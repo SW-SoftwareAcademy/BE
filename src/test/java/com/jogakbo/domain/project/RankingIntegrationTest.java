@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "spring.datasource.url=${PROJECT_FEATURE_TEST_DB_URL:jdbc:h2:mem:rankings;MODE=MySQL;DB_CLOSE_DELAY=-1}")
 class RankingIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String ARTISTS = "/api/v1/rankings/artists";
+    private static final String PROJECTS_RANKING = "/api/v1/rankings/projects";
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     @Value("${spring.jpa.properties.hibernate.jdbc.time_zone}") String jdbcTimeZone;
@@ -117,6 +119,78 @@ class RankingIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(get(ARTISTS).param("size", "101"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get(ARTISTS).param("criteria", "MONTHLY"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+    }
+
+    @Test
+    void ranksOpenProjectsByPeriodAndExcludesCancelledAndWaitingBoardings() throws Exception {
+        long realtime = activeProject();
+        long weekly = activeProject();
+        long monthly = activeProject();
+        long closed = activeProject();
+        long hidden = activeProject();
+        Member viewer = saveMember(MemberType.FAN);
+        LocalDate today = LocalDate.now(SEOUL);
+        Instant yesterday = today.minusDays(1).atStartOfDay(SEOUL).toInstant();
+        Instant tenDaysAgo = today.minusDays(10).atStartOfDay(SEOUL).toInstant();
+        Instant thirtyFiveDaysAgo = today.minusDays(35).atStartOfDay(SEOUL).toInstant();
+        boarding(realtime, viewer, 20, "BOARDING", thirtyFiveDaysAgo);
+        boarding(weekly, viewer, 7, "BOARDING", yesterday);
+        boarding(monthly, viewer, 12, "BOARDING", tenDaysAgo);
+        boarding(weekly, saveMember(MemberType.FAN), 50, "WAITING", yesterday);
+        boarding(weekly, saveMember(MemberType.FAN), 60, "CANCELLED", yesterday);
+        boarding(closed, viewer, 80, "BOARDING", yesterday);
+        boarding(hidden, viewer, 90, "BOARDING", yesterday);
+        jdbc.update("UPDATE projects SET funding_end_at = ? WHERE id = ?", jdbcTime(yesterday), closed);
+        jdbc.update("UPDATE members SET status = 'SUSPENDED' WHERE id = (SELECT member_id FROM artists WHERE id = ?)", artistId(hidden));
+        jdbc.update("UPDATE projects SET current_quantity = 7 WHERE id = ?", weekly);
+        long oldSlot = Instant.now().minus(10, ChronoUnit.MINUTES).getEpochSecond();
+        String priorRanks = json.writeValueAsString(Map.of("JP", List.of(
+                Map.of("targetId", weekly, "value", 21), Map.of("targetId", realtime, "value", 20))));
+        jdbc.update("INSERT INTO ranking_snapshots (ranking_mode, window_key, current_rankings) VALUES (?, ?, ?)",
+                "REALTIME", oldSlot, priorRanks);
+
+        mvc.perform(get(PROJECTS_RANKING).header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.period").value("REALTIME"))
+                .andExpect(jsonPath("$.data.requestedCountryCode").value("JP"))
+                .andExpect(jsonPath("$.data.appliedCountryCode").value("JP"))
+                .andExpect(jsonPath("$.data.rankings.length()").value(3))
+                .andExpect(jsonPath("$.data.rankings[0].project.projectId").value(realtime))
+                .andExpect(jsonPath("$.data.rankings[0].changeType").value("UP"))
+                .andExpect(jsonPath("$.data.rankings[0].changeValue").value(1))
+                .andExpect(jsonPath("$.data.rankings[1].project.projectId").value(monthly))
+                .andExpect(jsonPath("$.data.rankings[2].project.projectId").value(weekly));
+
+        mvc.perform(get(PROJECTS_RANKING).param("period", "WEEKLY").param("countryCode", "JP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fallbackToAll").value(true))
+                .andExpect(jsonPath("$.data.appliedCountryCode").value("ALL"))
+                .andExpect(jsonPath("$.data.rankings.length()").value(1))
+                .andExpect(jsonPath("$.data.rankings[0].project.projectId").value(weekly))
+                .andExpect(jsonPath("$.data.rankings[0].project.currentQuantity").value(7));
+        mvc.perform(get(PROJECTS_RANKING).param("period", "MONTHLY").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rankings.length()").value(1))
+                .andExpect(jsonPath("$.data.rankings[0].project.projectId").value(monthly));
+
+        jdbc.update("UPDATE projects SET status = 'TAKEN_DOWN' WHERE id = ?", realtime);
+        mvc.perform(get(PROJECTS_RANKING))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rankings.length()").value(2))
+                .andExpect(jsonPath("$.data.rankings[0].project.projectId").value(monthly));
+    }
+
+    @Test
+    void documentsBothPublicRankingEndpointsAndRejectsMistypedPeriods() throws Exception {
+        mvc.perform(get(PROJECTS_RANKING).param("period", "FOLLOWER_GROWTH"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['" + ARTISTS + "'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['" + PROJECTS_RANKING + "'].get.security[0]").isEmpty())
+                .andExpect(jsonPath("$.paths['" + PROJECTS_RANKING + "'].get.parameters[0].schema.enum[0]").value("REALTIME"));
     }
 
     private static LocalDate monday() {
