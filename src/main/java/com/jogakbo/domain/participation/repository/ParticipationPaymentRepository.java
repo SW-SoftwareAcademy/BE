@@ -33,6 +33,16 @@ public interface ParticipationPaymentRepository extends Repository<Participation
             """)
     Optional<CardCheckoutReference> findCardCheckoutReference(String pgPaymentId);
 
+    @Query("""
+            select pay as payment, p.id as participationId, p.countryCode as countryCode, p.quantity as quantity,
+                   project.id as projectId, project.title as projectTitle
+            from ParticipationPayment pay, Participation p
+            join p.project project
+            where pay.participationId = p.id and pay.id = :paymentId and p.memberId = :memberId
+                and pay.paymentMethodType = CARD and pay.status in (PAID, REFUNDED) and pay.paidAt is not null
+            """)
+    Optional<CardReceiptRow> findCardReceipt(long paymentId, long memberId);
+
     List<ParticipationPayment> findByParticipationIdIn(Collection<Long> participationIds);
 
     @Query("""
@@ -109,6 +119,15 @@ public interface ParticipationPaymentRepository extends Repository<Participation
         String getPgPaymentId();
         ParticipationPayment.Status getPaymentStatus();
         LocalDateTime getPaidAt();
+    }
+
+    interface CardReceiptRow {
+        ParticipationPayment getPayment();
+        long getParticipationId();
+        String getCountryCode();
+        int getQuantity();
+        long getProjectId();
+        String getProjectTitle();
     }
 
     interface PaidTotal {

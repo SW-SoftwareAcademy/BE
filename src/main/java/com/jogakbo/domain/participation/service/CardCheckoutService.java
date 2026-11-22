@@ -1,8 +1,10 @@
 package com.jogakbo.domain.participation.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.response.CardCheckout;
+import com.jogakbo.domain.participation.dto.response.PaymentReceipt;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
@@ -27,10 +29,12 @@ import java.time.format.DateTimeParseException;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class CardCheckoutService {
     private static final String PAYMENT_PREFIX = "jogakbocard";
+    private static final Pattern CARD_LAST_FOUR = Pattern.compile("[0-9]{4}$");
     private final MemberAccess members;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
@@ -65,6 +69,43 @@ public class CardCheckoutService {
                 .filter(value -> value.getMemberId() == memberId && isCardCheckout(value.getPgPaymentId()))
                 .orElseThrow(CardCheckoutService::missingPayment);
         return synchronize(reference, false);
+    }
+
+    public PaymentReceipt receipt(Long memberId, long paymentId) {
+        members.findFan(memberId);
+        var row = payments.findCardReceipt(paymentId, memberId).orElseThrow(CardCheckoutService::missingPayment);
+        ParticipationPayment payment = row.getPayment();
+        JsonNode method = receiptMethod(payment);
+        JsonNode card = method.path("card");
+        var lastFour = CARD_LAST_FOUR.matcher(card.path("number").asText("").strip());
+        return new PaymentReceipt(payment.getId(), payment.getStatus(), row.getParticipationId(),
+                new PaymentReceipt.Project(row.getProjectId(), row.getProjectTitle()), row.getCountryCode(), row.getQuantity(),
+                new PaymentReceipt.Amounts(payment.getUnitPrice(), payment.getItemAmount(), payment.getBundleShippingFee(),
+                        payment.getShippingTierQuantity(), payment.getDomesticShippingFee(), payment.getDutiesAndTaxes(),
+                        payment.getTotalAmount(), null),
+                new PaymentReceipt.Method(payment.getPaymentMethodType(), receiptText(card.path("brand")),
+                        lastFour.find() ? lastFour.group() : null),
+                payment.getPaidAt(), receiptText(method.path("approvalNumber")));
+    }
+
+    private JsonNode receiptMethod(ParticipationPayment payment) {
+        String pgPaymentId = payment.getPgPaymentId();
+        if (!isCardCheckout(pgPaymentId)) {
+            return MissingNode.getInstance();
+        }
+        return portOne.lookupForReceipt(pgPaymentId)
+                .filter(gateway -> {
+                    String status = gateway.path("status").asText();
+                    return ("PAID".equals(status) || "CANCELLED".equals(status))
+                            && matchesCardOrder(gateway, payment) && matchesAmount(gateway, payment);
+                })
+                .map(gateway -> gateway.path("method"))
+                .orElse(MissingNode.getInstance());
+    }
+
+    private static String receiptText(JsonNode value) {
+        String text = value.asText("").strip();
+        return value.isTextual() && !text.isEmpty() ? text : null;
     }
 
     void synchronizeWebhook(String pgPaymentId, boolean cancellationWebhook) {

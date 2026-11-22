@@ -1,6 +1,7 @@
 package com.jogakbo.domain.project;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.participation.service.FundingLifecycleService;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String START = "/api/v1/participations/{id}/payment";
     private static final String COMPLETE = "/api/v1/payments/{id}/complete";
+    private static final String RECEIPT = "/api/v1/payments/{id}/receipt";
     private static final String WEBHOOK = "/api/v1/payments/webhook/portone";
 
     @Autowired GatewayFixture gateway;
@@ -63,6 +66,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         JsonNode paths = document.path("paths");
         JsonNode start = paths.path("/api/v1/participations/{participationId}/payment").path("post");
         JsonNode complete = paths.path("/api/v1/payments/{paymentId}/complete").path("post");
+        JsonNode receipt = paths.path("/api/v1/payments/{paymentId}/receipt").path("get");
         JsonNode webhook = paths.path(WEBHOOK).path("post");
 
         assertThat(start.path("description").asText()).contains("participationId", "data.paymentId", "data.pgPayment.paymentId");
@@ -71,6 +75,12 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(complete.has("requestBody")).isFalse();
         assertThat(start.at("/parameters/0/example").asLong()).isEqualTo(27);
         assertThat(complete.at("/parameters/0/example").asLong()).isEqualTo(501);
+        assertThat(receipt.at("/parameters/0/example").asLong()).isEqualTo(501);
+        assertThat(receipt.path("description").asText()).contains("PAID", "REFUNDED");
+        assertThat(document.at("/components/schemas/PaymentReceipt/properties/amounts/$ref").asText())
+                .isEqualTo("#/components/schemas/PaymentReceiptAmounts");
+        assertThat(document.at("/components/schemas/PaymentReceipt/properties/method/$ref").asText())
+                .isEqualTo("#/components/schemas/PaymentReceiptMethod");
         JsonNode example = start.at("/responses/200/content/application~1json/examples/결제창 요청 값/value/data");
         assertThat(example.path("paymentId").asLong()).isEqualTo(501);
         assertThat(example.at("/pgPayment/paymentId").asText()).startsWith("jogakbocard");
@@ -254,6 +264,110 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
         mvc.perform(post(COMPLETE, paymentId).header("Authorization", ticket.token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"));
+    }
+
+    @Test
+    void returnsSameReceiptAmountsAfterRefundWithOnlyVerifiedCardDetails() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        String pgId = gatewayId(checkout);
+        String title = jdbc.queryForObject("SELECT title FROM projects WHERE id = ?", String.class, ticket.projectId());
+        jdbc.update("UPDATE payments SET shipping_tier_quantity = 5 WHERE id = ?", paymentId);
+
+        var paid = (ObjectNode) json.readTree(approved(pgId, 11500, "channel-key-test"));
+        var method = (ObjectNode) paid.path("method");
+        method.put("approvalNumber", "30218841");
+        method.putObject("card").put("brand", "VISA").put("number", "4111111111114821");
+        gateway.reply(paid.toString());
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+
+        var paidReceipt = mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentId").value(paymentId))
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.participationId").value(ticket.id()))
+                .andExpect(jsonPath("$.data.project.projectId").value(ticket.projectId()))
+                .andExpect(jsonPath("$.data.project.title").value(title))
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.quantity").value(1))
+                .andExpect(jsonPath("$.data.amounts.unitPrice").value(10500))
+                .andExpect(jsonPath("$.data.amounts.itemAmount").value(10500))
+                .andExpect(jsonPath("$.data.amounts.bundleShippingFee").value(1000))
+                .andExpect(jsonPath("$.data.amounts.shippingTierQuantity").value(5))
+                .andExpect(jsonPath("$.data.amounts.domesticShippingFee").value(0))
+                .andExpect(jsonPath("$.data.amounts.dutiesAndTaxes").value(0))
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(11500))
+                .andExpect(jsonPath("$.data.amounts.totalAmountUsd").value(nullValue()))
+                .andExpect(jsonPath("$.data.method.type").value("CARD"))
+                .andExpect(jsonPath("$.data.method.brand").value("VISA"))
+                .andExpect(jsonPath("$.data.method.last4").value("4821"))
+                .andExpect(jsonPath("$.data.approvalNumber").value("30218841"))
+                .andExpect(jsonPath("$.data.paidAt").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(paidReceipt).doesNotContain("4111111111114821");
+
+        gateway.reply(cancelled(pgId, "channel-key-test"));
+        mvc.perform(webhook("Transaction.Cancelled", pgId, Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("REFUNDED"))
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(11500))
+                .andExpect(jsonPath("$.data.paidAt").value(json.readTree(paidReceipt).at("/data/paidAt").asText()))
+                .andExpect(jsonPath("$.data.method.last4").value(nullValue()))
+                .andExpect(jsonPath("$.data.approvalNumber").value(nullValue()));
+    }
+
+    @Test
+    void restrictsReceiptsToTheFanWhoPaidByCard() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        mvc.perform(get(RECEIPT, paymentId)).andExpect(status().isUnauthorized());
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", bearer(saveMember(MemberType.ARTIST))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(RECEIPT, 0).header("Authorization", ticket.token())).andExpect(status().isBadRequest());
+        mvc.perform(get(RECEIPT, Long.MAX_VALUE).header("Authorization", ticket.token()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
+
+        gateway.reply(approved(gatewayId(checkout), 11500, "channel-key-test"));
+        mvc.perform(webhook(gatewayId(checkout), Instant.now(), true)).andExpect(status().isOk());
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", otherFan()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
+
+        jdbc.update("UPDATE payments SET payment_method_type = 'USDC' WHERE id = ?", paymentId);
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));
+    }
+
+    @Test
+    void returnsLocalReceiptWhenPortOneDetailsAreUnavailableOrDoNotMatch() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long paymentId = checkout.path("paymentId").asLong();
+        String pgId = gatewayId(checkout);
+        gateway.reply(approved(pgId, 11500, "channel-key-test"));
+        mvc.perform(webhook(pgId, Instant.now(), true)).andExpect(status().isOk());
+
+        var mismatched = (ObjectNode) json.readTree(approved(pgId, 11501, "channel-key-test"));
+        var method = (ObjectNode) mismatched.path("method");
+        method.put("approvalNumber", "30218841");
+        method.putObject("card").put("brand", "VISA").put("number", "************4821");
+        gateway.reply(mismatched.toString());
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amounts.totalAmount").value(11500))
+                .andExpect(jsonPath("$.data.method.brand").value(nullValue()))
+                .andExpect(jsonPath("$.data.approvalNumber").value(nullValue()));
+
+        gateway.failLookup();
+        mvc.perform(get(RECEIPT, paymentId).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.method.last4").value(nullValue()))
+                .andExpect(jsonPath("$.data.approvalNumber").value(nullValue()));
     }
 
     private String otherFan() {

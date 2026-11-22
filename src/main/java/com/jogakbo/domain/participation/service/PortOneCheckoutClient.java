@@ -30,6 +30,7 @@ class PortOneCheckoutClient {
     private final String apiSecret;
     private final SecretKey webhookSigningKey;
     private final RestClient rest;
+    private final RestClient receiptRest;
 
     PortOneCheckoutClient(@Value("${app.portone.store-id:}") String storeId,
                           @Value("${app.portone.channel-key:}") String channelKey,
@@ -45,6 +46,9 @@ class PortOneCheckoutClient {
         factory.setReadTimeout(Duration.ofSeconds(60));
         rest = builder.baseUrl("https://api.portone.io").requestFactory(factory)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "PortOne " + apiSecret).build();
+        var receiptFactory = new JdkClientHttpRequestFactory(http);
+        receiptFactory.setReadTimeout(Duration.ofSeconds(3));
+        receiptRest = builder.requestFactory(receiptFactory).build();
     }
 
     String storeId() { return storeId; }
@@ -95,8 +99,23 @@ class PortOneCheckoutClient {
     }
 
     Optional<JsonNode> lookup(String paymentId) {
+        return lookup(rest, paymentId);
+    }
+
+    Optional<JsonNode> lookupForReceipt(String paymentId) {
+        if (storeId.isBlank() || channelKey.isBlank() || apiSecret.isBlank()) {
+            return Optional.empty();
+        }
         try {
-            return Optional.ofNullable(rest.get()
+            return lookup(receiptRest, paymentId);
+        } catch (CustomException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<JsonNode> lookup(RestClient client, String paymentId) {
+        try {
+            return Optional.ofNullable(client.get()
                     .uri(builder -> builder.path("/payments/{paymentId}").queryParam("storeId", storeId).build(paymentId))
                     .retrieve().body(JsonNode.class));
         } catch (RestClientResponseException e) {
