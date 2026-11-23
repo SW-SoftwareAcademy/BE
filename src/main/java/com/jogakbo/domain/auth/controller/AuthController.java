@@ -93,7 +93,7 @@ public class AuthController {
     @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = """
-                            {"email": "fan.jp@example.com", "password": "Jogakbo1234!"}
+                            {"email": "example@gmail.com", "password": "Test1234"}
                             """))))
     @PostMapping("/login")
     public BaseResponse<SessionResponse> login(@Valid @RequestBody LoginRequest request) {
