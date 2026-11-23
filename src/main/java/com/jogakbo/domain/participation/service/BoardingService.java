@@ -21,6 +21,7 @@ import com.jogakbo.domain.project.exception.ProjectErrorCode;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.global.exception.CustomException;
+import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.exception.InvalidInputException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,7 @@ public class BoardingService {
     private final ParticipationCardRepository cards;
     private final ParticipationWalletRepository wallets;
     private final PaymentLifecycleService paymentLifecycle;
+    private final ExchangeRates exchangeRates;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardingQuote quote(Long memberId, long projectId, int quantity) {
@@ -58,7 +60,8 @@ public class BoardingService {
         long waitingCount = waiting ? tickets.countByProjectIdAndCountryCodeAndStatus(projectId, country.getCountryCode(), WAITING) : 0;
         Integer nextNumber = waiting ? tickets.lastWaitingNumber(projectId, country.getCountryCode()) + 1 : null;
         return BoardingPricing.calculate(project, country, quantity)
-                .response(project, country, quantity, waiting, waitingCount, nextNumber);
+                .response(project, country, quantity, waiting, waitingCount, nextNumber,
+                        exchangeRates.displayQuote(member.getDisplayCurrency()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -99,7 +102,8 @@ public class BoardingService {
         }
         return new BoardingResponse(ticket.getId(), ticket.getType(), ticket.getStatus(),
                 ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(), projectId, project.getTitle(), project.getArtist().getArtistName(),
-                country.getCountryCode(), quantity, now, pricing.estimate().totalAmount(), nextTier);
+                country.getCountryCode(), quantity, now, pricing.estimate().totalAmount(), nextTier,
+                exchangeRates.display(pricing.estimate().totalAmount(), member.getDisplayCurrency()));
     }
 
     private ProjectCountry destination(long projectId, String countryCode) {

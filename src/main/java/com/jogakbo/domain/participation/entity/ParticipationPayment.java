@@ -53,6 +53,10 @@ public class ParticipationPayment {
     private LocalDateTime paymentDeadline;
     @Column(length = 100)
     private String pgPaymentId;
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 3)
+    private String chargeCurrency;
+    private Integer chargeAmountMinor;
     @Column(length = 50)
     private String lastFailureCode;
     private LocalDateTime nextRetryAt;
@@ -111,9 +115,19 @@ public class ParticipationPayment {
         return paidAt != null || status == Status.PAID || status == Status.REFUNDED;
     }
 
-    public void assignCheckout(String paymentId, LocalDateTime now) {
+    public void assignCheckout(String paymentId, String chargeCurrency, int chargeAmountMinor, LocalDateTime now) {
         pgPaymentId = paymentId;
+        this.chargeCurrency = chargeCurrency;
+        this.chargeAmountMinor = chargeAmountMinor;
         updatedAt = now;
+    }
+
+    public String checkoutCurrency() {
+        return chargeCurrency == null ? currency : chargeCurrency;
+    }
+
+    public int checkoutAmountMinor() {
+        return chargeAmountMinor == null ? totalAmount : chargeAmountMinor;
     }
 
     public void recordCardApproval(LocalDateTime approvedAt, LocalDateTime now) {

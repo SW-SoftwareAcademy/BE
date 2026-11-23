@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -40,6 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@TestPropertySource(properties = {"app.exchange.krw-per-usd=1000", "app.exchange.jpy-per-usd=100"})
 class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String QUOTE = PROJECTS + "/{id}/quote";
     private static final String BOARD = PROJECTS + "/{id}/participations";
@@ -56,6 +58,30 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     @Autowired ParticipationPaymentRepository paymentRecords;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired PasswordResetTokenRepository passwordResetTokens;
+
+    @Test
+    void displaysQuoteAndTicketAmountsInTheSameCurrencyWithoutChangingStoredWonAmounts() throws Exception {
+        long project = recruitingProject(2);
+        Member member = saveMember(MemberType.FAN);
+        jdbc.update("UPDATE members SET display_currency = 'JPY' WHERE id = ?", member.getId());
+        String token = bearer(member);
+        mvc.perform(get(QUOTE, project).param("quantity", "2").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalAmount").value(28600))
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.amount").value(2860))
+                .andExpect(jsonPath("$.data.shipping.displayFeePerUnit.amount").value(150));
+        long id = ticketId(mvc.perform(boardRequest(project, token, 2, card(member)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.displayEstimatedAmount.currency").value("JPY")));
+        closeRecruitment(project);
+        mvc.perform(get(TICKET, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayAmounts.dutiesAndTaxes.amount").value(210));
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayAmounts.totalAmount.amount").value(2860));
+        mvc.perform(get(TICKETS + "/me").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].displayPaymentAmount.currency").value("JPY"));
+    }
 
     @Test
     void quoteUsesProjectedShippingTierAndMemberCountry() throws Exception {
