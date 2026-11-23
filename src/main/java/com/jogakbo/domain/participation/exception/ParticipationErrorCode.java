@@ -21,6 +21,7 @@ public enum ParticipationErrorCode implements BaseErrorCode {
     CARD_CHECKOUT_UNAVAILABLE(HttpStatus.CONFLICT, "PAYMENT409_06", "지금은 이 뱃표를 카드로 결제할 수 없습니다."),
     USDC_UNAVAILABLE(HttpStatus.CONFLICT, "PAYMENT409_05", "현재 위치에서는 USDC로 결제할 수 없습니다."),
     CARD_PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT503_01", "결제 대행사 응답을 확인하지 못했습니다."),
+    CARD_CHARGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT503_02", "카드 청구 금액을 확정하지 못했습니다."),
     INVALID_PAYMENT_WEBHOOK(HttpStatus.UNAUTHORIZED, "PAYMENT401_01", "결제 알림을 검증할 수 없습니다.");
 
     private final HttpStatus httpStatus;

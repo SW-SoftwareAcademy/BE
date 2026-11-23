@@ -67,6 +67,12 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  exchange:
+    krw-per-usd: ${FX_KRW_PER_USD:}
+    jpy-per-usd: ${FX_JPY_PER_USD:}
+    open-exchange-rates-app-id: ${FX_OPEN_EXCHANGE_RATES_APP_ID:}
+    refresh-interval: ${FX_REFRESH_INTERVAL:PT1H}
+    max-age: ${FX_MAX_AGE:PT4H}
   files:
     storage-directory: ${FILE_STORAGE_DIRECTORY:${user.home}/.jogakbo/uploads}
   auth:

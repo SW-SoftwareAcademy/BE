@@ -22,6 +22,8 @@ import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
 import com.jogakbo.domain.survey.repository.SurveyResponseRepository.CountryTotal;
 import com.jogakbo.global.common.PageResponse;
+import com.jogakbo.global.common.ExchangeRates;
+import com.jogakbo.global.common.PriceDisplay;
 import com.jogakbo.global.exception.BaseErrorCode;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -51,6 +53,7 @@ public class SurveyService {
     private final GoodsProposalRepository proposals;
     private final ProposalPublication publication;
     private final ObjectMapper mapper;
+    private final ExchangeRates exchangeRates;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Created register(Long memberId, String idempotencyKey, SurveyRegistration input) {
@@ -97,6 +100,7 @@ public class SurveyService {
                         && member.getStatus() == MemberStatus.ACTIVE)
                 .orElse(null);
         String country = viewer == null ? null : viewer.getCountryCode();
+        var quote = exchangeRates.displayQuote(viewer == null ? "KRW" : viewer.getDisplayCurrency());
         var own = viewer == null ? null : responses.findBySurveyIdAndMemberId(surveyId, viewer.getId())
                 .map(response -> new MyResponse(response.getQuantity(), response.getCountryCode())).orElse(null);
         var totals = responses.totalsByCountry(surveyId);
@@ -108,14 +112,17 @@ public class SurveyService {
         Result result = switch (survey.getStatus()) {
             case OPEN -> null;
             case OPENED_AS_PROJECT -> project == null ? null : new Result(project.getId(), project.getGoalAmount(),
-                    project.getGoalQuantity(), project.getUnitPrice(), null);
-            case CANCELLED -> new Result(null, null, null, null, survey.getArtistMessage());
+                    project.getGoalQuantity(), project.getUnitPrice(), null,
+                    quote.price(project.getGoalAmount()), quote.price(project.getUnitPrice()));
+            case CANCELLED -> new Result(null, null, null, null, survey.getArtistMessage(), null, null);
         };
         return new Detail(survey.getId(), survey.getSurveyType(), survey.getStatus(), survey.isClosed(LocalDateTime.now()),
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
                 survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
                 summary.requestedQuantity(), summary.estimatedUnitPrice(), survey.getPriceTiers(), countries,
-                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), sourceProposal, own, result);
+                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), sourceProposal, own, result,
+                quote.price(summary.estimatedUnitPrice()), survey.getPriceTiers().stream()
+                .map(tier -> new DisplayPriceTier(tier.minQuantity(), quote.price(tier.unitPrice()))).toList());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -137,16 +144,18 @@ public class SurveyService {
         }
         var totals = summary(survey, responses.totalsByCountry(surveyId));
         return new SurveyResponses.Saved(surveyId, quantity, country, totals.respondentCount(),
-                totals.requestedQuantity(), totals.estimatedUnitPrice());
+                totals.requestedQuantity(), totals.estimatedUnitPrice(),
+                exchangeRates.display(totals.estimatedUnitPrice(), member.getDisplayCurrency()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SurveyResponses.Removed removeResponse(Long memberId, Long surveyId) {
-        memberAccess.lockFan(memberId);
+        Member member = memberAccess.lockFan(memberId);
         Survey survey = lockOpen(surveyId);
         responses.findBySurveyIdAndMemberId(surveyId, memberId).ifPresent(responses::delete);
         var totals = summary(survey, responses.totalsByCountry(surveyId));
-        return new SurveyResponses.Removed(surveyId, totals.respondentCount(), totals.requestedQuantity(), totals.estimatedUnitPrice());
+        return new SurveyResponses.Removed(surveyId, totals.respondentCount(), totals.requestedQuantity(), totals.estimatedUnitPrice(),
+                exchangeRates.display(totals.estimatedUnitPrice(), member.getDisplayCurrency()));
     }
 
     @Transactional(readOnly = true)
@@ -199,7 +208,9 @@ public class SurveyService {
                          String title, ArtistSummary artist,
                          List<String> imageUrls, LocalDate deadline, long respondentCount, long requestedQuantity, int estimatedUnitPrice,
                          List<Survey.PriceTier> priceTiers, List<CountryResponse> countryResponses, Spec spec,
-                         SourceProposal sourceProposal, MyResponse myResponse, Result result) {}
+                         SourceProposal sourceProposal, MyResponse myResponse, Result result,
+                         PriceDisplay displayEstimatedUnitPrice, List<DisplayPriceTier> displayPriceTiers) {}
+    public record DisplayPriceTier(int minQuantity, PriceDisplay unitPrice) {}
     public record ArtistSummary(Long artistId, String name) {}
     public record CountryResponse(String countryCode, long quantity, boolean isMyCountry) {}
     public record SourceProposal(String proposerNickname) {}
@@ -208,7 +219,7 @@ public class SurveyService {
     @Schema(name = "SurveyResult")
     public record Result(Long projectId, Long goalAmount, Integer goalQuantity, Integer unitPrice,
                          @Schema(description = "진행하지 않기로 한 경우 작가의 선택 안내", example = "다음 기획에서 만나요.")
-                         String artistMessage) {}
+                         String artistMessage, PriceDisplay displayGoalAmount, PriceDisplay displayUnitPrice) {}
 
     @Getter
     @RequiredArgsConstructor

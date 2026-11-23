@@ -25,6 +25,8 @@ import com.jogakbo.domain.project.repository.ProjectLikeRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.global.common.ExchangeRates;
+import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
@@ -55,9 +57,11 @@ public class ProjectQueryService {
     private final ProjectInquiryRepository inquiries;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
+    private final ExchangeRates exchangeRates;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         Optional<Member> viewer = fan(memberId);
+        var quote = exchangeRates.displayQuote(viewer.map(Member::getDisplayCurrency).orElse("KRW"));
         String countryCode = request.countryCode();
         if (countryCode == null) {
             countryCode = viewer.map(Member::getCountryCode).orElse(null);
@@ -66,19 +70,19 @@ public class ProjectQueryService {
             var feed = projects.findPublicFeed("ALL".equals(request.status()), countryCode, LocalDateTime.now(), request.pageable());
             var projectIds = feed.stream().filter(row -> !row.isSurvey()).map(ProjectRepository.FeedRow::getId).toList();
             var surveyIds = feed.stream().filter(ProjectRepository.FeedRow::isSurvey).map(ProjectRepository.FeedRow::getId).toList();
-            var projectCards = cards(viewer, projectIds.isEmpty() ? List.of() : projects.findAllByIdIn(projectIds));
+            var projectCards = cards(viewer, projectIds.isEmpty() ? List.of() : projects.findAllByIdIn(projectIds), quote);
             Map<Long, Survey> surveyRows = surveyIds.isEmpty() ? Map.of() : surveys.findAllByIdIn(surveyIds).stream()
                     .collect(Collectors.toMap(Survey::getId, Function.identity()));
-            var content = feed.stream().map(row -> row.isSurvey() ? ProjectListItem.from(surveyRows.get(row.getId()))
-                    : projectCards.get(row.getId())).toList();
+            var content = feed.stream().map(row -> row.isSurvey()
+                    ? ProjectListItem.from(surveyRows.get(row.getId()), quote) : projectCards.get(row.getId())).toList();
             return PageResponse.from(new PageImpl<>(content, request.pageable(), feed.getTotalElements()));
         }
         Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.pageable());
-        var cards = cards(viewer, projectsPage.getContent());
+        var cards = cards(viewer, projectsPage.getContent(), quote);
         return PageResponse.from(projectsPage.map(project -> cards.get(project.getId())));
     }
 
-    private Map<Long, ProjectListItem> cards(Optional<Member> viewer, List<Project> rows) {
+    private Map<Long, ProjectListItem> cards(Optional<Member> viewer, List<Project> rows, DisplayQuote quote) {
         if (rows.isEmpty()) return Map.of();
         List<Long> projectIds = rows.stream().map(Project::getId).toList();
         Map<Long, Long> participants = projectCountries.findParticipantTotals(projectIds).stream().collect(Collectors.toMap(
@@ -91,7 +95,7 @@ public class ProjectQueryService {
                 : payments.findPaidProjectIds(viewer.get().getId(), projectIds);
         return rows.stream().collect(Collectors.toMap(Project::getId, project -> ProjectListItem.from(project,
                 participants.getOrDefault(project.getId(), 0L), paidCounts.getOrDefault(project.getId(), 0L),
-                viewerPaid.contains(project.getId()))));
+                viewerPaid.contains(project.getId()), quote)));
     }
 
     public ProjectDetailResponse detail(Long memberId, long projectId) {
@@ -102,12 +106,13 @@ public class ProjectQueryService {
         }
 
         Optional<Member> viewer = fan(memberId);
+        var quote = exchangeRates.displayQuote(viewer.map(Member::getDisplayCurrency).orElse("KRW"));
         String countryCode = viewer.map(Member::getCountryCode).orElse(null);
         List<ProjectCountry> countries = projectCountries.findAllByProjectIdOrderByCountryCode(projectId);
         List<ProjectDetailResponse.ShippingCountry> shippingCountries = countries.stream()
                 .map(country -> new ProjectDetailResponse.ShippingCountry(country.getCountryCode(),
                         country.getParticipantCount(), country.getQuantity(), country.getFeePerUnit(),
-                        country.getCountryCode().equals(countryCode)))
+                        country.getCountryCode().equals(countryCode), quote.price(country.getFeePerUnit())))
                 .toList();
         var shipping = new ProjectDetailResponse.Shipping(
                 countryCode == null || shippingCountries.stream().anyMatch(ProjectDetailResponse.ShippingCountry::isMyCountry),
@@ -116,7 +121,8 @@ public class ProjectQueryService {
         long participants = countries.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var recruitment = new ProjectDetailResponse.Recruitment(project.getGoalQuantity(), project.getCurrentQuantity(),
                 participants, project.getFundingEndAt(), project.getFundedAmount(),
-                project.getGoalAmount(), project.getAchievementRate());
+                project.getGoalAmount(), project.getAchievementRate(),
+                quote.price(project.getFundedAmount()), quote.price(project.getGoalAmount()));
         var schedule = new ProjectDetailResponse.Schedule(project.getFundingStartAt().toLocalDate(),
                 project.getFundingEndAt().toLocalDate(),
                 Optional.ofNullable(project.getPaymentOpenedAt()).map(LocalDateTime::toLocalDate).orElse(null),
@@ -127,11 +133,13 @@ public class ProjectQueryService {
         boolean viewerPaid = viewer.isPresent() && !payments.findPaidProjectIds(memberId, List.of(projectId)).isEmpty();
         var stage = ProjectDisplayState.forViewer(project, viewerPaid);
         boolean inPayment = stage == ProjectDisplayState.PAYMENT;
-        ProjectDetailResponse.PaymentProgress payment = inPayment || stage == ProjectDisplayState.PAYMENT_COMPLETE
-                ? new ProjectDetailResponse.PaymentProgress(participants,
-                        payments.countInProject(projectId, ParticipationPayment.Status.PAID), project.getPaymentDeadline(),
-                        payments.findPaidTotal(projectId).getPaidAmount(), project.getPaymentCompletedAt())
-                : null;
+        ProjectDetailResponse.PaymentProgress payment = null;
+        if (inPayment || stage == ProjectDisplayState.PAYMENT_COMPLETE) {
+            long paidAmount = payments.findPaidTotal(projectId).getPaidAmount();
+            payment = new ProjectDetailResponse.PaymentProgress(participants,
+                    payments.countInProject(projectId, ParticipationPayment.Status.PAID), project.getPaymentDeadline(),
+                    paidAmount, project.getPaymentCompletedAt(), quote.price(paidAmount));
+        }
         Long waitingCount = inPayment ? tickets.countByProjectIdAndStatus(projectId, ParticipationStatus.WAITING) : null;
         var myParticipation = viewer.filter(ignored -> project.getFailureDecisionPendingAt() == null).flatMap(member -> tickets.findFirstByMemberIdAndProjectIdAndStatusInOrderByIdDesc(
                         member.getId(), projectId, ParticipationStatus.ACTIVE))
@@ -152,7 +160,10 @@ public class ProjectQueryService {
         return new ProjectDetailResponse(projectId, project.getTitle(), stage, artistSummary,
                 project.getImageUrls(), project.getUnitPrice(), project.getPriceTiers(), recruitment, schedule, shipping,
                 goodsInfo, project.getMaxQuantityPerPerson(), project.getKStory(), project.getLikeCount(),
-                liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure);
+                liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure,
+                quote.price(project.getUnitPrice()), project.getPriceTiers().stream()
+                .map(tier -> new ProjectDetailResponse.DisplayPriceTier(tier.fromQuantity(), quote.price(tier.unitPrice())))
+                .toList());
     }
 
     private Optional<Member> fan(Long memberId) {

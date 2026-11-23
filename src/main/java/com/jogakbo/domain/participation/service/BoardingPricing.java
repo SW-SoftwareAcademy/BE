@@ -1,10 +1,12 @@
 package com.jogakbo.domain.participation.service;
 
 import com.jogakbo.domain.participation.dto.response.BoardingQuote;
+import com.jogakbo.domain.participation.dto.response.DisplayAmounts;
 import com.jogakbo.domain.participation.entity.Participation.Estimate;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.global.exception.InvalidInputException;
+import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,12 +52,16 @@ record BoardingPricing(Estimate estimate, int feePerUnit, ProjectCountry.Shippin
     }
 
     BoardingQuote response(Project project, ProjectCountry country, int quantity,
-                           boolean waiting, long waitingCount, Integer expectedWaitingNumber) {
+                           boolean waiting, long waitingCount, Integer expectedWaitingNumber, DisplayQuote quote) {
+        Integer nextFee = nextTier == null ? null : nextTier.feePerUnit();
         var shipping = new BoardingQuote.Shipping(country.getQuantity(), feePerUnit, estimate.bundleShippingFee(),
-                nextTier == null ? null : nextTier.fromQuantity(), nextTier == null ? null : nextTier.feePerUnit());
+                nextTier == null ? null : nextTier.fromQuantity(), nextFee, quote.price(feePerUnit), quote.price(nextFee));
+        var display = new DisplayAmounts(quote.price(project.getUnitPrice()), quote.price(estimate.itemAmount()),
+                quote.price(estimate.bundleShippingFee()), quote.price(estimate.domesticShippingFee()),
+                quote.price(estimate.dutiesAndTaxes()), quote.price(estimate.totalAmount()), null);
         return new BoardingQuote(project.getId(), country.getCountryCode(), quantity, project.getMaxQuantityPerPerson(),
                 project.getUnitPrice(), estimate.itemAmount(), shipping, estimate.domesticShippingFee(),
-                estimate.dutiesAndTaxes(), estimate.totalAmount(), null, waiting, waitingCount, expectedWaitingNumber);
+                estimate.dutiesAndTaxes(), estimate.totalAmount(), null, waiting, waitingCount, expectedWaitingNumber, display);
     }
 
     Integer quantityToNextTier(ProjectCountry country, int quantity) {

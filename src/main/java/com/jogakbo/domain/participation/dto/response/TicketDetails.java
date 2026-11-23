@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.global.common.PriceDisplay;
+
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.domain.participation.entity.PaymentMethodType;
@@ -12,7 +14,8 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             Integer boardingNumber, Integer waitingNumber, ProjectSummary project,
                             String countryCode, int quantity, LocalDateTime boardedAt, List<TimelineStep> timeline,
                             PaymentProgress paymentProgress, Destination destination, Amounts amounts, Payment payment,
-                            Delivery delivery, Closure closure, Share share, TicketDisplayState displayState) {
+                            Delivery delivery, Closure closure, Share share, TicketDisplayState displayState,
+                            DisplayAmounts displayAmounts) {
     public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName) {}
     public record TimelineStep(Step step, LocalDate date, boolean current) {}
     public enum Step { BOARDED, GOAL_REACHED, PAYMENT, DEPARTED, PRODUCTION, SHIPPED, ARRIVED_AT_HUB, LOCAL_DELIVERY }
@@ -23,6 +26,7 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
     public record Payment(Long paymentId, PaymentMethodType method, LocalDateTime paidAt) {}
     public record Delivery(String carrier, String trackingNumber, String trackingUrl,
                            LocalDateTime shippedAt, LocalDateTime receivedAt) {}
-    public record Closure(Participation.ClosureReason reason, LocalDateTime closedAt, Integer refundAmount) {}
+    public record Closure(Participation.ClosureReason reason, LocalDateTime closedAt, Integer refundAmount,
+                          PriceDisplay displayRefundAmount) {}
     public record Share(LocalDateTime departedAt, long participantCount) {}
 }
