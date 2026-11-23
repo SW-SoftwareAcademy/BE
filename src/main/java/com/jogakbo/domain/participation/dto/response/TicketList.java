@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.global.common.PriceDisplay;
+
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.global.common.PageInfo;
 
@@ -14,5 +16,6 @@ public record TicketList(Map<String, Long> counts, PendingPayment pendingPayment
                        ProjectSummary project, String countryCode, int quantity, Integer paymentAmount,
                        LocalDateTime paymentDeadline, Integer currentQuantity, Integer goalQuantity,
                        LocalDateTime recruitDeadline, Long paidCount, Long participantCount, String progressNote,
-                       LocalDateTime finishedAt, Integer refundAmount, TicketDisplayState displayState) {}
+                       LocalDateTime finishedAt, Integer refundAmount, TicketDisplayState displayState,
+                       PriceDisplay displayPaymentAmount, PriceDisplay displayRefundAmount) {}
 }

@@ -34,18 +34,30 @@ public class ExchangeRates {
     }
 
     public PriceDisplay display(long krw, String currency) {
-        BigDecimal won = BigDecimal.valueOf(krw);
+        return displayQuote(currency).price(krw);
+    }
+
+    public DisplayQuote displayQuote(String currency) {
         Snapshot snapshot = current().orElse(null);
         if (snapshot != null && snapshot.krwPerUsd() != null) {
             if ("USD".equals(currency)) {
-                return new PriceDisplay("USD", toUsd(won, snapshot.krwPerUsd()));
+                return new DisplayQuote("USD", BigDecimal.ONE, snapshot.krwPerUsd(), 2);
             }
             if ("JPY".equals(currency) && snapshot.jpyPerUsd() != null) {
-                return new PriceDisplay("JPY", won.multiply(snapshot.jpyPerUsd())
-                        .divide(snapshot.krwPerUsd(), 0, RoundingMode.HALF_UP));
+                return new DisplayQuote("JPY", snapshot.jpyPerUsd(), snapshot.krwPerUsd(), 0);
             }
         }
-        return new PriceDisplay("KRW", won);
+        return new DisplayQuote("KRW", BigDecimal.ONE, BigDecimal.ONE, 0);
+    }
+
+    public record DisplayQuote(String currency, BigDecimal multiplier, BigDecimal divisor, int scale) {
+        public PriceDisplay price(Number krw) {
+            if (krw == null) {
+                return null;
+            }
+            return new PriceDisplay(currency, BigDecimal.valueOf(krw.longValue()).multiply(multiplier)
+                    .divide(divisor, scale, RoundingMode.HALF_UP));
+        }
     }
 
     synchronized void update(BigDecimal krw, BigDecimal jpy, Instant publishedAt) {

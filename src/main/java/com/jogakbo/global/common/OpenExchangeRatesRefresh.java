@@ -1,9 +1,11 @@
 package com.jogakbo.global.common;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -16,6 +18,7 @@ import java.time.Instant;
 import java.util.Map;
 
 @Component
+@EnableScheduling
 @Slf4j
 class OpenExchangeRatesRefresh {
     private final String appId;
@@ -50,5 +53,6 @@ class OpenExchangeRatesRefresh {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record Latest(String base, Long timestamp, Map<String, BigDecimal> rates) {}
 }

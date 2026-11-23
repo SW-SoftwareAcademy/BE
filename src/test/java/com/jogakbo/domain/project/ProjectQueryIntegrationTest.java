@@ -100,6 +100,7 @@ class ProjectQueryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500))
                 .andExpect(jsonPath("$.data.content[0].displayPrice.currency").value("USD"))
+                .andExpect(jsonPath("$.data.content[0].displayGoalAmount.currency").value("USD"))
                 .andExpect(jsonPath("$.data.content[0].displayPrice.amount").value(7.86));
 
         jdbc.update("UPDATE members SET display_currency = 'JPY' WHERE id = ?", fan.getId());
@@ -107,6 +108,9 @@ class ProjectQueryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unitPrice").value(10500))
                 .andExpect(jsonPath("$.data.displayPrice.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.recruitment.displayFundedAmount.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.shipping.countries[0].displayFeePerUnit.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.displayPriceTiers[0].unitPrice.currency").value("JPY"))
                 .andExpect(jsonPath("$.data.displayPrice.amount").value(1256));
     }
 

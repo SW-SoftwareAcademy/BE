@@ -337,6 +337,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.amounts.totalAmountUsd").value(nullValue()))
                 .andExpect(jsonPath("$.data.charge.currency").value("USD"))
                 .andExpect(jsonPath("$.data.charge.amountMinor").value(860))
+                .andExpect(jsonPath("$.data.charge.amount").value(8.60))
                 .andExpect(jsonPath("$.data.charge.refundedAmountMinor").value(nullValue()))
                 .andExpect(jsonPath("$.data.method.type").value("CARD"))
                 .andExpect(jsonPath("$.data.method.brand").value("VISA"))

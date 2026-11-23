@@ -5,6 +5,7 @@ import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.CardCharge;
+import com.jogakbo.domain.participation.dto.response.DisplayAmounts;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketDisplayState;
 import com.jogakbo.domain.participation.dto.response.TicketDetails.Step;
@@ -23,6 +24,8 @@ import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.global.common.PageInfo;
+import com.jogakbo.global.common.ExchangeRates;
+import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
 import com.jogakbo.global.exception.CustomException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -53,20 +56,22 @@ public class TicketQueryService {
     private final ParticipationWalletRepository wallets;
     private final ProjectCountryRepository countries;
     private final MemberAddressRepository addresses;
+    private final ExchangeRates exchangeRates;
 
     public TicketList list(Long memberId, TicketListRequest request) {
-        members.findFan(memberId);
+        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
         var page = tickets.findTicketPage(memberId, request.statuses(), request.departed(), request.page());
         List<Participation> pending = request.active() ? tickets.findByMemberIdAndStatus(memberId, PAYMENT_PENDING)
                 : List.of();
         Map<Long, ParticipationPayment> paymentRecords = paymentRecords(page.getContent(), pending);
         Map<Long, Progress> progressByProject = progressByProject(page.getContent());
         var items = page.getContent().stream()
-                .map(ticket -> listItem(ticket, paymentRecords.get(ticket.getId()), progressByProject)).toList();
+                .map(ticket -> listItem(ticket, paymentRecords.get(ticket.getId()), progressByProject, quote)).toList();
         return new TicketList(counts(memberId, request), pendingPayment(pending, paymentRecords), items, PageInfo.from(page));
     }
 
     public TicketDetails detail(Long memberId, long id) {
+        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
         Project project = ticket.getProject();
         ParticipationPayment payment = payments.findByParticipationId(id).orElse(null);
@@ -81,24 +86,31 @@ public class TicketQueryService {
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
         var paid = payment != null && payment.getPaidAt() != null
                 ? new TicketDetails.Payment(payment.getId(), payment.getPaymentMethodType(), payment.getPaidAt()) : null;
+        Integer refundAmount = refund(payment);
+        var refundDisplay = quote.price(refundAmount);
         var closure = ticket.getClosureReason() == null ? null
-                : new TicketDetails.Closure(ticket.getClosureReason(), ticket.getClosedAt(), refund(payment));
+                : new TicketDetails.Closure(ticket.getClosureReason(), ticket.getClosedAt(), refundAmount, refundDisplay);
         if (effectiveStatus != ticket.getStatus()) {
             var reason = switch (effectiveStatus) {
                 case EXPIRED -> Participation.ClosureReason.PAYMENT_EXPIRED;
                 case WAITING_ENDED -> Participation.ClosureReason.WAITING_ENDED;
                 default -> Participation.ClosureReason.RECRUIT_FAILED;
             };
-            closure = new TicketDetails.Closure(reason, project.getFailureDecisionPendingAt(), refund(payment));
+            closure = new TicketDetails.Closure(reason, project.getFailureDecisionPendingAt(), refundAmount, refundDisplay);
         }
+        var amounts = amounts(ticket, payment);
+        var display = amounts == null ? null : new DisplayAmounts(quote.price(project.getUnitPrice()),
+                quote.price(amounts.itemAmount()), quote.price(amounts.bundleShippingFee()), quote.price(amounts.domesticShippingFee()),
+                quote.price(amounts.dutiesAndTaxes()), quote.price(amounts.totalAmount()), null);
         return new TicketDetails(id, ticket.getType(), effectiveStatus, ticket.visibleBoardingNumber(),
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
-                timeline(ticket, payment, country), progress, destination(ticket), amounts(ticket, payment), paid,
+                timeline(ticket, payment, country), progress, destination(ticket), amounts, paid,
                 delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount),
-                TicketDisplayState.from(ticket, payment));
+                TicketDisplayState.from(ticket, payment), display);
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
+        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
         if (ticket.getStatus() == ParticipationStatus.CANCELLED || ticket.getStatus() == ParticipationStatus.BOARDING
                 || ticket.getStatus() == ParticipationStatus.WAITING) {
@@ -113,6 +125,9 @@ public class TicketQueryService {
                 payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
                 payment.getDutiesAndTaxes(), payment.getTotalAmount(), null, decimal(payment.getTotalAmountUsdc()),
                 ticket.getEstimatedAmount());
+        var display = new DisplayAmounts(quote.price(amounts.unitPrice()), quote.price(amounts.itemAmount()),
+                quote.price(amounts.bundleShippingFee()), quote.price(amounts.domesticShippingFee()),
+                quote.price(amounts.dutiesAndTaxes()), quote.price(amounts.totalAmount()), quote.price(amounts.quotedTotalAmount()));
         boolean cardPayment = payment.getPaymentMethodType() == PaymentMethodType.CARD;
         var card = !cardPayment || payment.getCardId() == null ? null :
                 cards.findByIdAndMemberId(payment.getCardId(), memberId)
@@ -128,11 +143,10 @@ public class TicketQueryService {
                         charge.amountMinor(), charge.currency()) : null;
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
                 ticket.getQuantity(), payment.getId(), payment.getStatus(), payment.getPaymentDeadline(),
-                amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge);
+                amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display);
     }
 
     private Participation ownedTicket(Long memberId, long id) {
-        members.findFan(memberId);
         return tickets.findByIdAndMemberId(id, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
     }
@@ -171,7 +185,8 @@ public class TicketQueryService {
                 .map(first -> new TicketList.PendingPayment(candidates.size(), first.at(), first.id())).orElse(null);
     }
 
-    private TicketList.Item listItem(Participation ticket, ParticipationPayment payment, Map<Long, Progress> progressByProject) {
+    private TicketList.Item listItem(Participation ticket, ParticipationPayment payment, Map<Long, Progress> progressByProject,
+                                     DisplayQuote quote) {
         Project project = ticket.getProject();
         ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
@@ -179,16 +194,18 @@ public class TicketQueryService {
                 project.getArtist().getArtistName());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
                 ? progressByProject.get(project.getId()) : null;
+        Integer paymentAmount = status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null;
+        Integer refundAmount = refund(payment);
         return new TicketList.Item(ticket.getId(), status, ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(),
                 summary, ticket.getCountryCode(), ticket.getQuantity(),
-                status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null,
+                paymentAmount,
                 status == PAYMENT_PENDING ? deadline(ticket, payment) : null,
                 boarding ? project.getCurrentQuantity() : null, boarding ? project.getGoalQuantity() : null,
                 boarding ? project.getFundingEndAt() : null, progress == null ? null : progress.paid(),
                 progress == null ? null : progress.total(), null,
                 status != ticket.getStatus() ? project.getFailureDecisionPendingAt()
                         : ticket.getReceivedAt() == null ? ticket.getClosedAt() : ticket.getReceivedAt(),
-                refund(payment), TicketDisplayState.from(ticket, payment));
+                refundAmount, TicketDisplayState.from(ticket, payment), quote.price(paymentAmount), quote.price(refundAmount));
     }
 
     private Map<Long, Progress> progressByProject(List<Participation> page) {
