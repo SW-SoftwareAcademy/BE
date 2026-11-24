@@ -65,7 +65,7 @@ public class SecurityConfig {
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists",
                             "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/posts",
-                            "/api/v1/posts/{postId:[0-9]+}").permitAll();
+                            "/api/v1/posts/{postId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/reviews").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/projects",
                             "/api/v1/projects/{projectId:[0-9]+}",
                             "/api/v1/projects/{projectId:[0-9]+}/inquiries",
