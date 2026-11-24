@@ -60,7 +60,7 @@ class UserCommonIntegrationTest {
                 .andExpect(jsonPath("$.data.countries[*].countryCode", contains("JP", "US", "PH", "KR")))
                 .andExpect(jsonPath("$.data.countries[*].name", contains("일본", "미국", "필리핀", "한국")))
                 .andExpect(jsonPath("$.data.countries[*].usdcAvailable", contains(true, true, true, false)))
-                .andExpect(jsonPath("$.data.registrationPolicy").doesNotExist());
+                .andExpect(jsonPath("$.data.registrationPolicy.version").isNumber());
     }
 
     @Test

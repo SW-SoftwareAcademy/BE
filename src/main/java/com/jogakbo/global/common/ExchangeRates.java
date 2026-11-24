@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 
 @Component
@@ -36,6 +38,16 @@ public class ExchangeRates {
     public PriceDisplay display(long krw, String currency) {
         return displayQuote(currency).price(krw);
     }
+
+    public Optional<RegistrationRate> registrationRate() {
+        return current().filter(snapshot -> snapshot.krwPerUsd() != null).map(snapshot -> new RegistrationRate(
+                "KRW", "USD", BigDecimal.ONE.divide(snapshot.krwPerUsd(), 18, RoundingMode.HALF_UP)
+                        .stripTrailingZeros().toPlainString(),
+                snapshot.publishedAt().equals(Instant.EPOCH) ? null
+                        : LocalDateTime.ofInstant(snapshot.publishedAt(), ZoneId.of("Asia/Seoul"))));
+    }
+
+    public record RegistrationRate(String baseCurrency, String quoteCurrency, String rate, LocalDateTime asOf) {}
 
     public DisplayQuote displayQuote(String currency) {
         Snapshot snapshot = current().orElse(null);

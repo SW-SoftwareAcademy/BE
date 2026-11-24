@@ -73,6 +73,18 @@ public class ProjectShippingPolicies {
         return current().shipping().keySet();
     }
 
+    @Transactional(readOnly = true)
+    public RegistrationSnapshot registrationSnapshot() {
+        var snapshot = current();
+        var shipping = new TreeMap<String, List<ShippingTier>>();
+        snapshot.shipping().forEach((country, tiers) -> {
+            if (SUPPORTED_COUNTRIES.contains(country)) shipping.put(country, List.copyOf(tiers));
+        });
+        return new RegistrationSnapshot(snapshot.version(), Map.copyOf(shipping));
+    }
+
+    public record RegistrationSnapshot(long version, Map<String, List<ShippingTier>> shipping) {}
+
     private static void validateTiers(List<ShippingTier> tiers) {
         int previousQuantity = 0;
         int previousFee = Integer.MAX_VALUE;
