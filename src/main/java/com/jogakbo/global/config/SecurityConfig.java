@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.participation.controller.SandboxPaymentController;
 import com.jogakbo.security.RestAccessDeniedHandler;
 import com.jogakbo.security.RestAuthenticationEntryPoint;
 import com.jogakbo.security.jwt.JwtAuthenticationFilter;
@@ -73,6 +74,10 @@ public class SecurityConfig {
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
+                    }
+                    if (environment.acceptsProfiles(Profiles.of("dev & !prod"))
+                            && "127.0.0.1".equals(environment.getProperty("server.address"))) {
+                        authorize.requestMatchers(HttpMethod.POST, SandboxPaymentController.PATH).permitAll();
                     }
 
                     authorize.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");

@@ -68,6 +68,17 @@ public class CardCheckoutService {
         return checkout;
     }
 
+    public CardCheckout.PgPayment registerSandbox(String orderId, String sandboxChannelKey) {
+        if (sandboxChannelKey.isBlank() || !sandboxChannelKey.equals(portOne.channelKey())) {
+            throw new CustomException(ParticipationErrorCode.CARD_PROVIDER_UNAVAILABLE);
+        }
+        portOne.requireConfigured();
+        var request = new CardCheckout.PgPayment(portOne.storeId(), sandboxChannelKey, orderId,
+                "Jogakbo SDK Demo", 100, "USD");
+        portOne.register(request.paymentId(), request.totalAmount(), request.currency());
+        return request;
+    }
+
     public CardCheckout.Result complete(Long memberId, long paymentId) {
         members.findFan(memberId);
         var reference = payments.findCardCheckoutReference(paymentId)

@@ -39,6 +39,9 @@ public class CardPaymentController {
 
             - **경로**에 탑승 응답 또는 `GET /api/v1/participations/me`에서 받은 `participationId`를 넣으세요.
               예시 `POST /api/v1/participations/27/payment`. 요청 본문은 비웁니다.
+            - **포트원 결제 정보 사전 등록**은 조각보 서버가 `POST https://api.portone.io/payments/{paymentId}/pre-register`로 호출합니다.
+              여기서 `paymentId`는 포트원 주문 ID(`data.pgPayment.paymentId`)입니다.
+              [포트원 V2 REST API 공식 문서](https://developers.portone.io/api/rest-v2/payment?v=v2)에서 ‘결제 정보 사전 등록’을 확인하세요.
             - **결제창**은 앱에서 엑심베이 V2 SDK로 엽니다. 응답 `data.pgPayment`의 `storeId`, `channelKey`, `paymentId`,
               `orderName`, `totalAmount`, `currency`를 SDK에 전달하세요. 결제창을 열기 전에 실제 청구액을 표시하세요.
               예를 들어 `USD`의 `2428`은 US$24.28입니다. 기존 `KRW` 주문의 단위는 원입니다.

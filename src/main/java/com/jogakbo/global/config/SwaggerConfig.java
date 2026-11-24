@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.participation.controller.SandboxPaymentController;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -47,10 +48,12 @@ public class SwaggerConfig {
                             new SecurityRequirement().addList(SECURITY_SCHEME_NAME)));
                 }
             });
-            var webhook = api.getPaths().get("/api/v1/payments/webhook/portone");
-            if (webhook != null) {
-                webhook.getPost().setSecurity(List.of());
-            }
+            List.of("/api/v1/payments/webhook/portone", SandboxPaymentController.PATH).forEach(path -> {
+                var item = api.getPaths().get(path);
+                if (item != null) {
+                    item.getPost().setSecurity(List.of());
+                }
+            });
         };
     }
 }
