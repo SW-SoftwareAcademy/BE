@@ -85,7 +85,7 @@ public class ProjectRegistrationService {
         if (paymentDeadline != null && (!paymentDeadline.isAfter(fundingEnd) || paymentDeadline.getYear() > 9999)) {
             throw new InvalidInputException("paymentDeadline: 전체 결제 마감은 모집 마감 이후여야 합니다.");
         }
-        if (paymentDeadline == null && fundingEnd.plusHours(48).getYear() > 9999) {
+        if (paymentDeadline == null && fundingEnd.plusHours(Project.DEFAULT_PAYMENT_WINDOW_HOURS).getYear() > 9999) {
             throw new InvalidInputException("fundingEndDate: 기본 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");
         }
         if (Math.ceilDiv(input.goalAmount(), input.unitPrice()) > Integer.MAX_VALUE

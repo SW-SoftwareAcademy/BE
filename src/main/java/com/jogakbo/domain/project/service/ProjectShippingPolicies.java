@@ -5,6 +5,8 @@ import com.jogakbo.domain.common.entity.OperationAuditLog;
 import com.jogakbo.domain.common.exception.OperationErrorCode;
 import com.jogakbo.domain.common.repository.OperationAuditLogRepository;
 import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.participation.entity.Participation;
+import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.dto.request.CountrySupportUpdate;
 import com.jogakbo.domain.project.dto.request.ShippingPolicyUpdate;
 import com.jogakbo.domain.project.entity.ProjectCountry.ShippingTier;
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Isolation;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.math.BigDecimal;
 
 @Service
 @RequiredArgsConstructor
@@ -38,8 +41,10 @@ public class ProjectShippingPolicies {
         members.findAdmin(adminId);
         Snapshot snapshot = current();
         List<Country> shipping = snapshot.shipping().entrySet().stream()
-                .sorted(Map.Entry.comparingByKey()).map(entry -> new Country(entry.getKey(), entry.getValue())).toList();
-        return new View(snapshot.version(), shipping, "NEW_PROJECTS", snapshot.savedAt(), countrySupport(snapshot));
+                .sorted(Map.Entry.comparingByKey()).map(entry -> new Country(entry.getKey(), entry.getValue(), null, null)).toList();
+        var payment = new PaymentPolicy(null, Participation.PERSONAL_PAYMENT_WINDOW_HOURS, null, null, null, null,
+                null, null, Project.DEFAULT_PAYMENT_WINDOW_HOURS);
+        return new View(snapshot.version(), shipping, "NEW_PROJECTS", snapshot.savedAt(), countrySupport(snapshot), payment);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -187,10 +192,25 @@ public class ProjectShippingPolicies {
                                  List<String> paymentMethods, boolean toggleAllowed, String disabledReason) {}
     public record CountrySupportSaved(String countryCode, boolean enabled, long version, String effectiveScope) {}
     @Schema(name = "ShippingPolicyCountry")
-    public record Country(@Schema(example = "JP") String countryCode, List<ShippingTier> tiers) {}
+    public record Country(@Schema(example = "JP") String countryCode, List<ShippingTier> tiers,
+                          @Schema(description = "신규 등록용 국내 배송비 정책 미정. null은 0원이 아닙니다.", nullable = true) Integer domesticShippingFee,
+                          @Schema(description = "신규 등록용 세율 정책 미정. 화면 예시를 적용하지 않습니다.", nullable = true) BigDecimal dutiesTaxRate) {}
+    @Schema(name = "OperationPaymentPolicy")
+    public record PaymentPolicy(
+            @Schema(description = "판매 수수료 운영 설정 미정", nullable = true) BigDecimal feeRate,
+            @Schema(description = "현재 구현의 개인 결제 가능 시간. 전체 프로젝트 기한으로 제한됩니다.", example = "24") int paymentWindowHours,
+            @Schema(description = "등록 카드 자동 결제 재시도 미연동", nullable = true) Integer retryIntervalHours,
+            @Schema(description = "등록 카드 자동 결제 재시도 미연동", nullable = true) Integer maxAutomaticRetries,
+            @Schema(description = "공용 다시 알림 정책 미연동", nullable = true) Integer reminderIntervalHours,
+            @Schema(description = "카드 정산 운영 기한 미정", nullable = true) Integer cardSettlementWithinDays,
+            @Schema(description = "USDC 정산 단계 미연동", nullable = true) String usdcPayoutStage,
+            @Schema(description = "실제 연동 네트워크 미설정", nullable = true) String network,
+            @Schema(description = "개별 지정하지 않은 공동제작 전체 결제 기간 기본값", example = "48") int projectPaymentWindowHours
+    ) {}
     public record View(@Schema(example = "4") long version, List<Country> shipping,
                        @Schema(example = "NEW_PROJECTS") String effectiveScope,
-                       @Schema(example = "2026-11-19T14:20:00") LocalDateTime updatedAt, List<CountrySupport> countries) {}
+                       @Schema(example = "2026-11-19T14:20:00") LocalDateTime updatedAt, List<CountrySupport> countries,
+                       PaymentPolicy paymentPolicy) {}
     public record Saved(@Schema(example = "5") long version, @Schema(example = "NEW_PROJECTS") String effectiveScope,
                         @Schema(example = "9") long existingProjectCountUnchanged,
                         @Schema(example = "2026-11-19T14:30:00") LocalDateTime savedAt) {}

@@ -190,6 +190,28 @@ class CommonOperationIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void operationReadUsesImplementedPaymentWindowsAndDoesNotInventFeesTaxesOrSettlementPolicy() throws Exception {
+        String admin = admin();
+        shipping(admin, 0, 3000);
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM operation_audit_logs", Long.class);
+        mvc.perform(get(SETTINGS).header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentPolicy.paymentWindowHours").value(24))
+                .andExpect(jsonPath("$.data.paymentPolicy.projectPaymentWindowHours").value(48))
+                .andExpect(jsonPath("$.data.paymentPolicy.feeRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentPolicy.retryIntervalHours").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentPolicy.cardSettlementWithinDays").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentPolicy.network").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.shipping[0].domesticShippingFee").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.shipping[0].dutiesTaxRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.countries[2].displayCurrency").value("PHP"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM operation_audit_logs", Long.class)).isEqualTo(before);
+        mvc.perform(get(SETTINGS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SETTINGS).header("Authorization", bearer(saveMember(MemberType.FAN)))).andExpect(status().isForbidden());
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.OperationPaymentPolicy.properties.projectPaymentWindowHours").exists());
+    }
+
+    @Test
     void openApiDocumentsRestrictedToggleAndRegistrationVersion() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + SETTINGS + "/countries/{countryCode}'].patch.responses['409']").exists())

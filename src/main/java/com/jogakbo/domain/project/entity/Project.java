@@ -46,6 +46,7 @@ import java.util.Objects;
         constraints = Project.PRICE_TIERS_OPTIONAL + " OR (JSON_TYPE(price_tiers) = 'ARRAY' AND JSON_LENGTH(price_tiers) > 0)"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Project extends BaseTimeEntity {
+    public static final int DEFAULT_PAYMENT_WINDOW_HOURS = 48;
     static final String PRICE_TIERS_OPTIONAL =
             "status NOT IN ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')";
 
@@ -165,7 +166,7 @@ public class Project extends BaseTimeEntity {
         status = ProjectStatus.PAYMENT;
         paymentOpenedAt = now;
         if (paymentDeadline == null) {
-            paymentDeadline = now.plusHours(48);
+            paymentDeadline = now.plusHours(DEFAULT_PAYMENT_WINDOW_HOURS);
         }
         if (!paymentDeadline.isAfter(now)) {
             throw new IllegalStateException("전체 결제 기한은 모집 마감 이후여야 합니다.");

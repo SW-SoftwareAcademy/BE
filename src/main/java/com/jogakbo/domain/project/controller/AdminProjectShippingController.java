@@ -23,9 +23,13 @@ import org.springframework.web.bind.annotation.*;
 public class AdminProjectShippingController {
     private final ProjectShippingPolicies policies;
 
-    @Operation(summary = "운영 배송비 설정 조회", description = """
-            새 공동제작에 적용할 나라별 묶음 배송비와 정책 버전을 조회합니다.
+    @Operation(summary = "운영 설정 조회", description = """
+            새 공동제작에 적용할 나라별 묶음 배송비와 같은 정책 버전의 지원 국가, 현재 결제 정책을 조회합니다.
             배송비를 수정할 때 이 응답의 version을 expectedVersion으로 보냅니다.
+            countries의 displayCurrency는 국가 메타데이터이며 회원의 표시 통화 허용값이나 실제 승인 통화를 바꾸지 않습니다.
+            확정된 개인 결제 기간은 paymentWindowHours=24, 프로젝트 기본 전체 기간은 projectPaymentWindowHours=48입니다.
+            미정 수수료·세율·국내 배송비·자동결제 재시도·정산·네트워크는 null로 명시합니다. 0 또는 서비스 준비 완료를 뜻하지 않습니다.
+            조회는 값을 변경하지 않으며 수수료·결제 정책 변경 API는 제공하지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "401", description = "인증 필요")
