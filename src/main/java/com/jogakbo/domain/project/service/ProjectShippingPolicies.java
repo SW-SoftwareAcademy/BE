@@ -1,6 +1,11 @@
 package com.jogakbo.domain.project.service;
 
 import com.jogakbo.domain.member.service.MemberAccess;
+import com.jogakbo.domain.common.entity.OperationAuditLog;
+import com.jogakbo.domain.common.exception.OperationErrorCode;
+import com.jogakbo.domain.common.repository.OperationAuditLogRepository;
+import com.jogakbo.domain.member.entity.Member;
+import com.jogakbo.domain.project.dto.request.CountrySupportUpdate;
 import com.jogakbo.domain.project.dto.request.ShippingPolicyUpdate;
 import com.jogakbo.domain.project.entity.ProjectCountry.ShippingTier;
 import com.jogakbo.domain.project.entity.ProjectShippingPolicy;
@@ -14,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -25,6 +31,7 @@ public class ProjectShippingPolicies {
     private final ProjectShippingPolicyRepository policies;
     private final MemberAccess members;
     private final ProjectRepository projects;
+    private final OperationAuditLogRepository auditLogs;
 
     @Transactional(readOnly = true)
     public View view(Long adminId) {
@@ -32,13 +39,13 @@ public class ProjectShippingPolicies {
         Snapshot snapshot = current();
         List<Country> shipping = snapshot.shipping().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey()).map(entry -> new Country(entry.getKey(), entry.getValue())).toList();
-        return new View(snapshot.version(), shipping, "NEW_PROJECTS", snapshot.savedAt());
+        return new View(snapshot.version(), shipping, "NEW_PROJECTS", snapshot.savedAt(), countrySupport(snapshot));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Saved update(Long adminId, ShippingPolicyUpdate input) {
-        members.findAdmin(adminId);
-        Snapshot current = current();
+        Member admin = members.findAdmin(adminId);
+        Snapshot current = lockCurrent();
         if (input.expectedVersion() != current.version()) throw conflict();
         Map<String, List<ShippingTier>> merged = new HashMap<>(current.shipping());
         Set<String> seen = new HashSet<>();
@@ -52,7 +59,7 @@ public class ProjectShippingPolicies {
         }
         ProjectShippingPolicy saved;
         try {
-            saved = policies.saveAndFlush(new ProjectShippingPolicy(current.version() + 1, merged, adminId));
+            saved = policies.saveAndFlush(new ProjectShippingPolicy(current.version() + 1, merged, current.disabledCountries(), adminId));
         } catch (DataIntegrityViolationException exception) {
             String message = exception.getMostSpecificCause().getMessage();
             if (message != null && message.toLowerCase(Locale.ROOT).contains("uk_project_shipping_policy_version")) {
@@ -60,24 +67,69 @@ public class ProjectShippingPolicies {
             }
             throw exception;
         }
+        audit(admin, current, saved, "SHIPPING_POLICY_UPDATED", "나라별 묶음 배송비", "신규 공동제작 배송비 설정 변경");
         return new Saved(saved.getVersion(), "NEW_PROJECTS", projects.count(), saved.getSavedAt());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CountrySupportSaved updateCountry(Long adminId, String code, CountrySupportUpdate input) {
+        Member admin = members.findAdmin(adminId);
+        if (!code.matches("[A-Z]{2}")) throw new InvalidInputException("countryCode: 대문자 두 글자 코드를 입력해 주세요.");
+        if (!SUPPORTED_COUNTRIES.contains(code)) {
+            if (Set.of("KR", "CN", "TH").contains(code)) throw new CustomException(OperationErrorCode.CONFLICT);
+            throw new CustomException(OperationErrorCode.NOT_FOUND);
+        }
+        Snapshot current = lockCurrent();
+        if (input.expectedVersion() != current.version()) throw new CustomException(OperationErrorCode.CONFLICT);
+        if (input.enabled() == !current.disabledCountries().contains(code)) {
+            return new CountrySupportSaved(code, input.enabled(), current.version(), "NEW_PROJECTS");
+        }
+        var disabled = new HashSet<>(current.disabledCountries());
+        if (input.enabled()) disabled.remove(code); else disabled.add(code);
+        ProjectShippingPolicy saved;
+        try {
+            saved = policies.saveAndFlush(new ProjectShippingPolicy(current.version() + 1, current.shipping(), disabled, adminId));
+        } catch (DataIntegrityViolationException exception) {
+            String detail = exception.getMostSpecificCause().getMessage();
+            if (detail != null && detail.toLowerCase(Locale.ROOT).contains("uk_project_shipping_policy_version")) {
+                throw new CustomException(OperationErrorCode.CONFLICT);
+            }
+            throw exception;
+        }
+        audit(admin, current, saved, "COUNTRY_SUPPORT_CHANGED", code + " 신규 배송 지원",
+                code + (input.enabled() ? " 배송 지원 사용" : " 배송 지원 중지"));
+        return new CountrySupportSaved(code, input.enabled(), saved.getVersion(), "NEW_PROJECTS");
     }
 
     Snapshot current() {
         return policies.findFirstByOrderByVersionDesc()
-                .map(policy -> new Snapshot(policy.getVersion(), policy.getShipping(), policy.getSavedAt()))
-                .orElseGet(() -> new Snapshot(0, Map.of(), null));
+                .map(ProjectShippingPolicies::snapshot)
+                .orElseGet(() -> new Snapshot(0, Map.of(), Set.of(), null));
+    }
+
+    Snapshot lockCurrent() {
+        // Recheck the head after waiting: another writer may have appended a newer snapshot.
+        for (;;) {
+            var head = policies.findFirstByOrderByVersionDesc();
+            if (head.isEmpty()) return new Snapshot(0, Map.of(), Set.of(), null);
+            var locked = policies.findLockedById(head.get().getId()).orElseThrow();
+            if (current().version() == locked.getVersion()) return snapshot(locked);
+        }
+    }
+
+    private static Snapshot snapshot(ProjectShippingPolicy policy) {
+        return new Snapshot(policy.getVersion(), policy.getShipping(), policy.getDisabledCountries(), policy.getSavedAt());
     }
 
     public Set<String> configuredShippingCountries() {
-        return current().shipping().keySet();
+        return current().availableShipping().keySet();
     }
 
     @Transactional(readOnly = true)
     public RegistrationSnapshot registrationSnapshot() {
         var snapshot = current();
         var shipping = new TreeMap<String, List<ShippingTier>>();
-        snapshot.shipping().forEach((country, tiers) -> {
+        snapshot.availableShipping().forEach((country, tiers) -> {
             if (SUPPORTED_COUNTRIES.contains(country)) shipping.put(country, List.copyOf(tiers));
         });
         return new RegistrationSnapshot(snapshot.version(), Map.copyOf(shipping));
@@ -102,12 +154,43 @@ public class ProjectShippingPolicies {
         return new CustomException(ProjectErrorCode.STUDIO_CONFLICT);
     }
 
-    record Snapshot(long version, Map<String, List<ShippingTier>> shipping, LocalDateTime savedAt) {}
+    private void audit(Member admin, Snapshot before, ProjectShippingPolicy after, String action, String title, String summary) {
+        auditLogs.save(OperationAuditLog.settings(action, after.getId(), title, admin.getId(), admin.getNickname(), summary,
+                auditValues(before.version(), before.shipping(), before.disabledCountries()),
+                auditValues(after.getVersion(), after.getShipping(), after.getDisabledCountries())));
+    }
+
+    private static Map<String, Object> auditValues(long version, Map<String, List<ShippingTier>> shipping, Set<String> disabled) {
+        return Map.of("version", version, "shipping", shipping, "disabledCountries", disabled.stream().sorted().toList());
+    }
+
+    private static List<CountrySupport> countrySupport(Snapshot snapshot) {
+        return List.of(
+                new CountrySupport("JP", "JPY", !snapshot.disabledCountries().contains("JP"), List.of("CARD", "USDC"), true, null),
+                new CountrySupport("US", "USD", !snapshot.disabledCountries().contains("US"), List.of("CARD", "USDC"), true, null),
+                new CountrySupport("PH", "PHP", !snapshot.disabledCountries().contains("PH"), List.of("CARD", "USDC"), true, null),
+                new CountrySupport("CN", "CNY", false, List.of(), false, "운영 지원 범위가 확정되지 않았습니다."),
+                new CountrySupport("TH", "THB", false, List.of(), false, "운영 지원 범위가 확정되지 않았습니다."));
+    }
+
+    record Snapshot(long version, Map<String, List<ShippingTier>> shipping, Set<String> disabledCountries, LocalDateTime savedAt) {
+        Map<String, List<ShippingTier>> availableShipping() {
+            var available = new HashMap<String, List<ShippingTier>>();
+            shipping.forEach((code, tiers) -> {
+                if (SUPPORTED_COUNTRIES.contains(code) && !disabledCountries.contains(code)) available.put(code, tiers);
+            });
+            return Map.copyOf(available);
+        }
+    }
+    @Schema(name = "OperationCountrySupport")
+    public record CountrySupport(String countryCode, String displayCurrency, boolean enabled,
+                                 List<String> paymentMethods, boolean toggleAllowed, String disabledReason) {}
+    public record CountrySupportSaved(String countryCode, boolean enabled, long version, String effectiveScope) {}
     @Schema(name = "ShippingPolicyCountry")
     public record Country(@Schema(example = "JP") String countryCode, List<ShippingTier> tiers) {}
     public record View(@Schema(example = "4") long version, List<Country> shipping,
                        @Schema(example = "NEW_PROJECTS") String effectiveScope,
-                       @Schema(example = "2026-11-19T14:20:00") LocalDateTime updatedAt) {}
+                       @Schema(example = "2026-11-19T14:20:00") LocalDateTime updatedAt, List<CountrySupport> countries) {}
     public record Saved(@Schema(example = "5") long version, @Schema(example = "NEW_PROJECTS") String effectiveScope,
                         @Schema(example = "9") long existingProjectCountUnchanged,
                         @Schema(example = "2026-11-19T14:30:00") LocalDateTime savedAt) {}

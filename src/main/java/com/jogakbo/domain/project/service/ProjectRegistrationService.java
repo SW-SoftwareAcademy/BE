@@ -25,6 +25,7 @@ import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.domain.survey.service.SurveyResultNotifications;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import com.jogakbo.domain.common.exception.OperationErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -95,9 +96,12 @@ public class ProjectRegistrationService {
                 .filter(survey -> survey.getStatus() == Survey.Status.OPEN && survey.isClosed(now))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE));
         var sourceProposal = publication.lockForProject(input.sourceProposalId(), input.sourceSurveyId(), artist.getId());
-        var policy = policies.current();
+        var policy = policies.lockCurrent();
+        if (input.expectedOperationPolicyVersion() != null && input.expectedOperationPolicyVersion() != policy.version()) {
+            throw new CustomException(OperationErrorCode.REGISTRATION_POLICY_CHANGED, Map.of("currentVersion", policy.version()));
+        }
         var destinations = new LinkedHashSet<>(input.shipCountryCodes());
-        if (destinations.size() != input.shipCountryCodes().size() || !policy.shipping().keySet().containsAll(destinations)) {
+        if (destinations.size() != input.shipCountryCodes().size() || !policy.availableShipping().keySet().containsAll(destinations)) {
             throw new InvalidInputException("shipCountryCodes: 배송 정책이 설정된 국가를 중복 없이 선택해 주세요.");
         }
         if (new HashSet<>(input.imageFileIds()).size() != input.imageFileIds().size()) {
