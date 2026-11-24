@@ -70,7 +70,10 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         JsonNode receipt = paths.path("/api/v1/payments/{paymentId}/receipt").path("get");
         JsonNode webhook = paths.path(WEBHOOK).path("post");
 
-        assertThat(start.path("description").asText()).contains("participationId", "data.paymentId", "data.pgPayment.paymentId");
+        assertThat(start.path("description").asText()).contains(
+                "participationId", "data.paymentId", "data.pgPayment.paymentId",
+                "POST https://api.portone.io/payments/{paymentId}/pre-register",
+                "https://developers.portone.io/api/rest-v2/payment?v=v2");
         assertThat(complete.path("description").asText()).contains("data.paymentId", "WAITING", "REVIEW_REQUIRED");
         assertThat(start.has("requestBody")).isFalse();
         assertThat(complete.has("requestBody")).isFalse();
