@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "app.portone.store-id=store-test", "app.portone.channel-key=channel-key-test",
         "app.portone.api-secret=api-secret-test", "app.portone.webhook-secret=whsec_d2ViaG9vay1maXh0dXJl",
+        "server.address=127.0.0.1", "app.portone.sandbox-channel-key=channel-key-test",
         "app.exchange.krw-per-usd=1336.58"
 })
 class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
@@ -58,6 +59,30 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         gateway.reply(null);
         gateway.registered = null;
         gateway.cancelled = null;
+    }
+
+    @Test
+    void exposesLocalSandboxRegistrationInSwaggerAndRegistersWithoutWritingPayments() throws Exception {
+        String path = "/payments/{paymentId}/pre-register";
+        var docs = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(json.readTree(docs.getContentAsString()).path("paths").path(path).path("post").path("security").isEmpty())
+                .isTrue();
+        var paymentCount = jdbc.queryForObject("SELECT COUNT(*) FROM payments", Long.class);
+
+        mvc.perform(post(path, "new")).andExpect(status().isForbidden());
+        mvc.perform(post(path, "real-order").header("Origin", "http://localhost:80"))
+                .andExpect(status().isBadRequest());
+        assertThat(gateway.registered).isNull();
+
+        var response = mvc.perform(post(path, "new").header("Origin", "http://localhost:80"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalAmount").value(100))
+                .andExpect(jsonPath("$.data.currency").value("USD"))
+                .andReturn().getResponse();
+        String orderId = json.readTree(response.getContentAsString()).at("/data/paymentId").asText();
+        assertThat(orderId).matches("jogakbo-demo-[a-f0-9]{32}");
+        assertThat(gateway.registered.idempotencyKey()).isEqualTo("\"" + orderId + "\"");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payments", Long.class)).isEqualTo(paymentCount);
     }
 
     @Test
