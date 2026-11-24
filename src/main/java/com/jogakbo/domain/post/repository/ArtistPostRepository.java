@@ -11,6 +11,8 @@ import org.springframework.data.repository.Repository;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.List;
 
 public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
     String PUBLIC_POST = """
@@ -23,6 +25,7 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
             """;
 
     ArtistPost save(ArtistPost post);
+    List<ArtistPost> findAllByIdIn(Collection<Long> ids);
     Optional<ArtistPost> findByIdAndArtistId(Long id, Long artistId);
 
     Page<ArtistPost> findAllByArtistIdOrderByCreatedAtDescIdDesc(Long artistId, Pageable page);
