@@ -26,6 +26,7 @@ public class LoginService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionService sessionService;
+    private final com.jogakbo.domain.member.service.MemberSuspensionExpiry suspensionExpiry;
 
     @Transactional(noRollbackFor = CustomException.class)
     public SessionResponse login(LoginRequest request, boolean admin) {
@@ -54,6 +55,7 @@ public class LoginService {
             throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS,
                     admin ? Map.of("remainingAttempts", remainingAttempts) : null);
         }
+        suspensionExpiry.restoreIfExpired(member);
         SessionService.requireActive(member);
         member.resetLoginFailures();
         return sessionService.create(member);

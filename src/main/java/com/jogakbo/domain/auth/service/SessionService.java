@@ -25,10 +25,12 @@ public class SessionService {
     private final MemberRepository memberRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final ApplicationEventPublisher events;
+    private final com.jogakbo.domain.member.service.MemberSuspensionExpiry suspensionExpiry;
 
     @Transactional
     public SessionResponse create(Member member) {
         Member locked = memberRepository.findLockedById(member.getId()).orElseThrow();
+        suspensionExpiry.restoreIfExpired(locked);
         requireActive(locked);
         revoke(locked);
         locked.updateActiveSession(UUID.randomUUID().toString());
