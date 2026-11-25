@@ -23,7 +23,8 @@ import java.util.UUID;
         "spring.datasource.username=${PROJECT_FEATURE_TEST_DB_USERNAME:sa}",
         "spring.datasource.password=${PROJECT_FEATURE_TEST_DB_PASSWORD:}",
         "spring.jpa.hibernate.ddl-auto=${PROJECT_FEATURE_TEST_DDL_AUTO:create-drop}",
-        "logging.level.org.hibernate.SQL=OFF"
+        "logging.level.org.hibernate.SQL=OFF",
+        "app.refunds.scheduling-enabled=false"
 })
 @ActiveProfiles({"dev", "test"})
 @AutoConfigureMockMvc

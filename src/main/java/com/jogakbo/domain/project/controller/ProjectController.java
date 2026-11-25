@@ -67,7 +67,7 @@ public class ProjectController {
             모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
             로그인하면 내 나라 배송 가능 여부와 본인의 작가 팔로우·공동제작 좋아요 여부가 표시됩니다.
             로그인한 팬에게는 현재 탑승 상태를 표시하며, 결제 진행 중이면 대기 인원과 결제 완료 인원을 표시합니다.
-            TAKEN_DOWN은200과 최소 정보입니다. refundStatus=POLICY_PENDING은 환불 대상 정책 확인 대기이며 완료가 아닙니다. 실제 작업이 없으면 null입니다.
+            TAKEN_DOWN은200과 최소 정보입니다. refundStatus는 NO_REFUND/IN_PROGRESS/ACTION_REQUIRED/INTEGRATION_PENDING/COMPLETED 환불 진행 요약이며, POLICY_PENDING은 정책 확정 전에 내려간 옛 작업입니다. 실제 작업이 없으면 null입니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")

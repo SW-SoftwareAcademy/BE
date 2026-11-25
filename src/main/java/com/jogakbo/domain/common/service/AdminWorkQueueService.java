@@ -99,6 +99,18 @@ public class AdminWorkQueueService {
                     (LocalDateTime) row[2], now));
         }
 
+        var refundRows = em.createQuery("""
+                select r, p.title from PaymentRefund r, Project p
+                where p.id = r.projectId and r.status in ('ACTION_REQUIRED', 'ACCOUNT_SUBMITTED')
+                """, Object[].class).getResultList();
+        for (Object[] row : refundRows) {
+            var refund = (com.jogakbo.domain.participation.entity.PaymentRefund) row[0];
+            String label = refund.status() == com.jogakbo.domain.participation.entity.PaymentRefund.Status.ACCOUNT_SUBMITTED
+                    ? "환불 계좌 이체 · " : "환불 처리 필요 · ";
+            items.add(item("REFUND_ACTION_REQUIRED", refund.getPaymentId(), refund.getStatus(), label + row[1], (String) row[1],
+                    refund.getUpdatedAt(), now));
+        }
+
         long projectWarnings = 0;
         var attention = studio.adminList(adminId, "", ProjectStudioQuery.State.ALL, true, PageRequest.of(0, ATTENTION_LIMIT)).content();
         var attentionIds = attention.stream().map(StudioProjectResponse.Item::id).toList();
@@ -139,7 +151,7 @@ public class AdminWorkQueueService {
         int to = Math.min(from + page.getPageSize(), items.size());
         var content = items.subList(from, to);
         var counts = new WorkQueueResponse.Counts(applications, changes, reportRows.size(), (long) settlements.size(), payments.size(),
-                refundWorks.size(), projectWarnings, (long) inquiries.size());
+                refundWorks.size(), projectWarnings, (long) inquiries.size(), refundRows.size());
         return new WorkQueueResponse(List.copyOf(content), PageInfo.from(new PageImpl<>(content, page, items.size())), now, counts,
                 List.of());
     }

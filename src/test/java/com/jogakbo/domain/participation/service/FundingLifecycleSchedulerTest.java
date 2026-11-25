@@ -49,7 +49,7 @@ class FundingLifecycleSchedulerTest {
         Project project = mock(Project.class);
         PaymentLifecycleService payments = mock(PaymentLifecycleService.class);
         var lifecycle = new FundingLifecycleService(projects, mock(ProjectCountryRepository.class),
-                mock(ParticipationRepository.class), mock(TicketPaymentOpening.class), payments);
+                mock(ParticipationRepository.class), mock(TicketPaymentOpening.class), payments, mock(PaymentRefundService.class));
         var lockAcquired = new AtomicBoolean();
         LocalDateTime batchTime = LocalDateTime.of(2026, 11, 19, 12, 0);
         LocalDateTime processingTime = batchTime.plusMinutes(5);

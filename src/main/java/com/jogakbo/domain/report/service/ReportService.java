@@ -110,7 +110,7 @@ public class ReportService {
         after.put("reportStates", ids.stream().collect(java.util.stream.Collectors.toMap(Object::toString, ignored -> "PROCESSED")));
         after.put("takenDownProjectIds", effect.takenDownProjectIds());
         Map<String, Object> refunds = effect.takenDownProjectIds().isEmpty() ? null
-                : Map.of("status", "POLICY_PENDING", "projectIds", effect.takenDownProjectIds());
+                : Map.of("projectIds", effect.takenDownProjectIds(), "projects", effect.refundSummary());
         var audit = audits.save(OperationAuditLog.moderation(request.action().name(), type.name(), id, view.title(),
                 adminId, admin.getNickname(), reason, before, after,
                 Map.of("participants", effect.participantNotifications(), "reporters", reporterNotifications,

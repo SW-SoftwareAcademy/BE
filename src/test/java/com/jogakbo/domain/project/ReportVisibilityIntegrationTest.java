@@ -113,7 +113,7 @@ class ReportVisibilityIntegrationTest extends ReportTestSupport {
                 .andExpect(jsonPath("$.data.checkoutState").value("EXPIRED"))
                 .andExpect(jsonPath("$.data.pgPayment").isEmpty()).andExpect(jsonPath("$.data.charge").isNotEmpty());
         mvc.perform(get(PROJECTS + "/" + project)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.refundStatus").value("POLICY_PENDING")).andExpect(jsonPath("$.data.artist").isEmpty());
+                .andExpect(jsonPath("$.data.refundStatus").value("NO_REFUND")).andExpect(jsonPath("$.data.artist").isEmpty());
         assertThat(sqlString("select status from payments where participation_id=?", ticket)).isEqualTo("ACTION_REQUIRED");
     }
 
