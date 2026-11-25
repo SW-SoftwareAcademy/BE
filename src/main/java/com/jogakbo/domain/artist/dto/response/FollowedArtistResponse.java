@@ -10,6 +10,6 @@ public record FollowedArtistResponse(
         @Schema(description = "공개 모집 중·결제 진행·제작 중 공동제작 수. 수요조사·실패·발송 완료 제외")
         int activeProjectCount,
         boolean notificationEnabled,
-        @Schema(description = "last_checked_at 이후 게시물이 있으면 true. 확인 시각이 없으면 팔로우 시각 기준. 조회만으로 확인 시각을 갱신하지 않음")
+        @Schema(description = "last_checked_at 이후 게시물이 있으면 true. 없으면 팔로우 시각 기준. 작가 게시물 첫 페이지를 열면 본인의 확인 시각 갱신")
         boolean hasNewPost
 ) {}

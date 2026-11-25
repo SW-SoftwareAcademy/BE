@@ -84,7 +84,7 @@ public class ArtistController {
             생략하면 전체, SURVEY는 응답 가능한 조사, UPCOMING은 모집·미완료 결제,
             SAILING은 결제 완료·제작, COMPLETED는 발송 완료·실패(목표 미달 결정 대기 포함)입니다.
             로그인한 팬의 응답 수량·탑승/대기 상태만 반환합니다. 비로그인은 내 상태가 null입니다.
-            수요조사 설명은 저장 원본이 없어 null이며 임의 문구를 생성하지 않습니다.
+            수요조사 설명은 발행 시 저장한 소개 문구이며, 기존/미입력 자료는 null입니다.
             원화 기준 금액과 회원 표시 통화의 참고 금액을 구분합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공. 없는 항목은 빈 목록")

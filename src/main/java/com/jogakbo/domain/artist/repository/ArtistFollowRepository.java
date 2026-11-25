@@ -2,6 +2,7 @@ package com.jogakbo.domain.artist.repository;
 
 import com.jogakbo.domain.artist.entity.ArtistFollow;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.Repository;
 
 import java.util.Collection;
@@ -30,6 +31,14 @@ public interface ArtistFollowRepository extends Repository<ArtistFollow, Long> {
     ArtistFollow save(ArtistFollow follow);
 
     void delete(ArtistFollow follow);
+
+    @Modifying
+    @Query("""
+            update ArtistFollow f set f.lastCheckedAt = :checkedAt
+            where f.memberId = :memberId and f.artistId = :artistId
+            and (f.lastCheckedAt is null or f.lastCheckedAt < :checkedAt)
+            """)
+    int markChecked(Long memberId, Long artistId, java.time.LocalDateTime checkedAt);
 
     @Query("select count(f) " + PUBLIC_FOLLOWINGS)
     long countPublicFollowings(Long memberId);

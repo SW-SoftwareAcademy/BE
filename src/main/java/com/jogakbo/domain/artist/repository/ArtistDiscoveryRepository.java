@@ -1,7 +1,7 @@
 package com.jogakbo.domain.artist.repository;
 
 import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -13,12 +13,22 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Calendar;
+import java.util.TimeZone;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.util.stream.Collectors;
 
 @Repository
-@RequiredArgsConstructor
 public class ArtistDiscoveryRepository {
     private final NamedParameterJdbcTemplate jdbc;
+    private final TimeZone jdbcTimeZone;
+
+    public ArtistDiscoveryRepository(NamedParameterJdbcTemplate jdbc,
+                                    @Value("${spring.jpa.properties.hibernate.jdbc.time_zone:Asia/Seoul}") String timeZone) {
+        this.jdbc = jdbc;
+        this.jdbcTimeZone = TimeZone.getTimeZone(java.time.ZoneId.of(timeZone));
+    }
 
     // 발행 전·내려간 배와 목표 미달 결정 대기는 활동 집계에서 제외합니다.
     private static final String PUBLIC_PROJECT = """
@@ -106,9 +116,11 @@ public class ArtistDiscoveryRepository {
     public Map<Long, Metrics> metrics(Collection<Long> ids, LocalDateTime now) {
         if (ids.isEmpty()) return Map.of();
         return jdbc.query("select c.id,c.active_count,c.latest_post from (" + CATALOG + ") c where c.id in (:ids)",
-                parameters(now).addValue("ids", ids), (rs, row) -> Map.entry(rs.getLong("id"),
-                        new Metrics(rs.getInt("active_count"), rs.getTimestamp("latest_post") == null
-                                ? null : rs.getTimestamp("latest_post").toLocalDateTime())))
+                parameters(now).addValue("ids", ids), (rs, row) -> {
+                    Timestamp latest = rs.getTimestamp("latest_post", Calendar.getInstance(jdbcTimeZone));
+                    return Map.entry(rs.getLong("id"), new Metrics(rs.getInt("active_count"),
+                            latest == null ? null : latest.toLocalDateTime()));
+                })
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
@@ -117,7 +129,7 @@ public class ArtistDiscoveryRepository {
         return jdbc.queryForList("""
                 select id from (
                     select id,artist_id,created_at,row_number() over(partition by artist_id order by created_at desc,id desc) as preview_rank
-                    from posts where artist_id in (:ids) and created_at <= :postCutoff and image_urls is not null
+                    from posts where artist_id in (:ids) and created_at <= :postCutoff and image_urls is not null and length(image_urls) > 2
                 ) ranked where preview_rank <= 3 order by created_at desc,id desc
                 """, parameters(now).addValue("ids", ids), Long.class);
     }
@@ -131,9 +143,19 @@ public class ArtistDiscoveryRepository {
     }
 
     private MapSqlParameterSource parameters(LocalDateTime now) {
-        return new MapSqlParameterSource("now", now).addValue("newSince", now.minusDays(30))
-                .addValue("soon", now.plusDays(3))
-                .addValue("postCutoff", now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1));
+        var params = new MapSqlParameterSource();
+        timestamp(params, "now", now);
+        timestamp(params, "newSince", now.minusDays(30));
+        timestamp(params, "soon", now.plusDays(3));
+        timestamp(params, "postCutoff", now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1));
+        return params;
+    }
+
+    // JPA의 Calendar 기반 TIMESTAMP 바인딩/추출과 맞춰 UTC JVM에서도 동일한 데이터를 조회합니다.
+    private void timestamp(MapSqlParameterSource params, String name, LocalDateTime value) {
+        Calendar calendar = Calendar.getInstance(jdbcTimeZone);
+        calendar.setTime(Timestamp.valueOf(value));
+        params.addValue(name, calendar, Types.TIMESTAMP);
     }
 
     public record Metrics(int activeProjectCount, LocalDateTime latestPostAt) {}

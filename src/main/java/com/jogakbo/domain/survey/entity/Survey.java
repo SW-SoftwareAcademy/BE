@@ -29,6 +29,8 @@ public class Survey extends BaseTimeEntity {
     private Artist artist;
     @Column(nullable = false, length = 100)
     private String title;
+    @Column(columnDefinition = "TEXT")
+    private String description;
     @Column(nullable = false, length = 20)
     private String goodsType;
     @Column(nullable = false, length = 10)
@@ -82,6 +84,10 @@ public class Survey extends BaseTimeEntity {
 
     public boolean isClosed(LocalDateTime now) {
         return status != Status.OPEN || !now.isBefore(deadline);
+    }
+
+    public void updateDescription(String description) {
+        this.description = description == null || description.isBlank() ? null : description.strip();
     }
 
     public int estimatedUnitPrice(long quantity) {

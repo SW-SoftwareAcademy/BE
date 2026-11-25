@@ -13,6 +13,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
+import java.time.LocalDate;
+import java.io.ByteArrayOutputStream;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.http.MediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -82,6 +90,9 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
                 LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1),owner);
         mvc.perform(get(ARTISTS).param("keyword",term)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].artistId").value(owner))
+                .andExpect(jsonPath("$.data.content[0].previewImageUrls.length()").value(3));
+        for(int i=0;i<3;i++)posts.save(new ArtistPost(owner,"이미지 없는 소식",null,List.of()));
+        mvc.perform(get(ARTISTS).param("keyword",term)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].previewImageUrls.length()").value(3));
         String title=unique();
         project(owner,title,"KEYRING","RECRUITING",4);
@@ -203,7 +214,8 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
                 Boolean.class,fan.getId(),older)).isFalse();
         assertThat(jdbc.queryForObject("SELECT last_checked_at FROM artist_follows WHERE member_id=? AND artist_id=?",
                 LocalDateTime.class,fan.getId(),older)).isBefore(LocalDateTime.now().minusDays(2));
-        jdbc.update("UPDATE artist_follows SET last_checked_at=? WHERE member_id=? AND artist_id=?",LocalDateTime.now().plusSeconds(1),fan.getId(),older);
+        jdbc.update("UPDATE artist_follows SET last_checked_at=(SELECT max(created_at) FROM posts WHERE artist_id=?) WHERE member_id=? AND artist_id=?",
+                older,fan.getId(),older);
         mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(fan)).param("size","1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].hasNewPost").value(false));
         mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(other)).param("memberId",fan.getId().toString()))
@@ -218,6 +230,72 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.components.schemas.ArtistSurveyBoat.properties.myResponseQuantity").exists())
                 .andExpect(jsonPath("$.components.schemas.ArtistProjectBoat.properties.myParticipation").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/artists'].get.responses['503']").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void publishesOptionalSurveyDescriptionAndKeepsRegistrationRetriesCompatible() throws Exception {
+        long artist=artist(unique(),null);
+        long project=jdbc.queryForObject("SELECT id FROM projects WHERE artist_id=?",Long.class,artist);
+        String token=owner(project);
+        long image=upload(token);
+        Map<String,Object> body=new HashMap<>(Map.of("title","소개 문구가 있는 수요조사","goodsType","KEYRING",
+                "imageFileIds",List.of(image),"priceTiers",List.of(Map.of("minQuantity",1,"unitPrice",10000)),
+                "deadline",LocalDate.now().plusDays(3).toString(),"goalAmount",300000));
+        body.put("description","  단청을 키링으로 만들어요\n원하는 수량을 알려 주세요  ");
+        String key=unique();
+        var result=mvc.perform(post("/api/v1/surveys").header("Authorization",token).header("Idempotency-Key",key)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andReturn();
+        long survey=json.readTree(result.getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        mvc.perform(post("/api/v1/surveys").header("Authorization",token).header("Idempotency-Key",key)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.surveyId").value(survey));
+        mvc.perform(get(BOATS,artist).param("status","SURVEY")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].description").value("단청을 키링으로 만들어요\n원하는 수량을 알려 주세요"));
+        body.put("description","다른 문구");
+        mvc.perform(post("/api/v1/surveys").header("Authorization",token).header("Idempotency-Key",key)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().isConflict());
+        body.remove("description");
+        var registration=json.readValue(json.writeValueAsString(body),com.jogakbo.domain.survey.dto.SurveyRegistration.class);
+        assertThat(json.writeValueAsString(registration)).doesNotContain("description");
+        mvc.perform(post("/api/v1/surveys").header("Authorization",token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void marksOnlyTheViewersFirstPageAsCheckedAndDoesNotMoveTheTimestampBackwards() throws Exception {
+        long artist=artist(unique(),null);
+        Member fan=saveMember(MemberType.FAN);
+        Member other=saveMember(MemberType.FAN);
+        follow(fan,artist,LocalDateTime.now().minusDays(5),LocalDateTime.now().minusDays(3));
+        follow(other,artist,LocalDateTime.now().minusDays(5),LocalDateTime.now().minusDays(3));
+        long post=posts.save(new ArtistPost(artist,"열람할 소식",null,List.of())).getId();
+        mvc.perform(get("/api/v1/artists/{id}/posts",artist)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/artists/{id}/posts",artist).header("Authorization",bearer(fan)).param("page","1"))
+                .andExpect(status().isOk());
+        mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].hasNewPost").value(true));
+        mvc.perform(get("/api/v1/artists/{id}/posts",artist).header("Authorization",bearer(other))).andExpect(status().isOk());
+        mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].hasNewPost").value(true));
+        mvc.perform(get("/api/v1/artists/{id}/posts",artist).header("Authorization",bearer(fan))).andExpect(status().isOk());
+        mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].hasNewPost").value(false));
+        var checked=jdbc.queryForObject("SELECT last_checked_at FROM artist_follows WHERE member_id=? AND artist_id=?",
+                LocalDateTime.class,fan.getId(),artist);
+        jdbc.update("UPDATE posts SET created_at=? WHERE id=?",LocalDateTime.now().minusDays(10),post);
+        mvc.perform(get("/api/v1/artists/{id}/posts",artist).header("Authorization",bearer(fan))).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT last_checked_at FROM artist_follows WHERE member_id=? AND artist_id=?",
+                LocalDateTime.class,fan.getId(),artist)).isEqualTo(checked);
+    }
+
+    private long upload(String token) throws Exception {
+        var bytes=new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1,1,BufferedImage.TYPE_INT_RGB),"png",bytes);
+        var file=new MockMultipartFile("file","fixture.png","image/png",bytes.toByteArray());
+        var result=mvc.perform(multipart("/api/v1/files").file(file).param("purpose","PROJECT_IMAGE")
+                        .header("Authorization",token)).andExpect(status().isCreated()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).at("/data/fileId").asLong();
     }
 
     private String unique(){return UUID.randomUUID().toString().substring(0,10);}

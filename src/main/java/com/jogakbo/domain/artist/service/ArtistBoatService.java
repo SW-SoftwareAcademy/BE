@@ -99,7 +99,7 @@ public class ArtistBoatService {
             var total = totals.get(s.getId());
             long quantity = total == null ? 0 : total.getRequestedQuantity();
             int price = s.estimatedUnitPrice(quantity);
-            return new SurveyBoat("SURVEY", s.getId(), s.getTitle(), null, thumbnail(s.getImageUrls()),
+            return new SurveyBoat("SURVEY", s.getId(), s.getTitle(), s.getDescription(), thumbnail(s.getImageUrls()),
                     s.getDeadline().toLocalDate(), total == null ? 0 : total.getRespondentCount(), quantity,
                     price, s.getPriceTiers(), own.get(s.getId()), quote.price(price), s.getPriceTiers().stream()
                     .map(tier -> new DisplayPriceTier(tier.minQuantity(), quote.price(tier.unitPrice()))).toList());
