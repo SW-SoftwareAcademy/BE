@@ -24,8 +24,8 @@ class AdminWorkQueueIntegrationTest extends ReportTestSupport {
         mvc.perform(get(QUEUE).header("Authorization", bearer(saveMember(MemberType.FAN)))).andExpect(status().isForbidden());
         JsonNode before = data(mvc.perform(get(QUEUE).header("Authorization", admin)).andExpect(status().isOk()).andReturn());
         assertThat(before.at("/counts/settlements").isNumber()).isTrue();
-        assertThat(before.at("/counts/supportInquiries").isNull()).isTrue();
-        assertThat(before.get("unavailableCounts").toString()).contains("supportInquiries").doesNotContain("settlements");
+        assertThat(before.at("/counts/supportInquiries").isNumber()).isTrue();
+        assertThat(before.get("unavailableCounts").isEmpty()).isTrue();
 
         Member applicant = saveMember(MemberType.FAN);
         long application = request(applicant, "APPLICATION", "신청작가", LocalDateTime.of(2020, 1, 1, 9, 0));
