@@ -64,6 +64,16 @@ public class ModerationService {
         return new Effect(List.copyOf(takenDown), Map.copyOf(previousProjectStates), participants, artistNotifications);
     }
 
+    /** 관리자 직접 내림(B14). 신고 처리의 내림과 같은 탑승자 알림·POLICY_PENDING 환불 작업을 남기고 작가에게 사유를 알린다. */
+    public Effect takeDownDirectly(Project lockedProject, Long actorId, String reason) {
+        String previous = lockedProject.getStatus().name();
+        int participants = takeDown(lockedProject, actorId, reason);
+        int artistNotifications = notify(lockedProject.getArtist().getMember().getId(), Notification.TargetType.PROJECT,
+                lockedProject.getId(), lang -> ModerationMessages.artistProjectTakenDown(reason, lang));
+        return new Effect(List.of(lockedProject.getId()), Map.of(lockedProject.getId().toString(), previous),
+                participants, artistNotifications);
+    }
+
     private int takeDown(Project project, Long actorId, String reason) {
         project.takeDown();
         if (!refunds.existsByProjectId(project.getId())) refunds.save(new ModerationRefundWork(project.getId(), actorId, reason));

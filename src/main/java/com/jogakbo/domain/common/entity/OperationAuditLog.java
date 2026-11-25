@@ -52,6 +52,26 @@ public class OperationAuditLog {
         return log;
     }
 
+    /** 회원·공동제작·알림 등 관리자 운영 조치. 값에 null(예: 무기한 정지 종료 시각)을 허용한다. */
+    public static OperationAuditLog operation(String category, String action, String targetType, Long targetId, String title,
+                                              Long actorId, String actorName, String summary, String reason,
+                                              Map<String, Object> before, Map<String, Object> after,
+                                              Map<String, Object> notifications, Map<String, Object> refunds) {
+        var log = settings(action, targetId, title, actorId, actorName, summary, Map.of(), Map.of());
+        log.category = category;
+        log.targetType = targetType;
+        log.reason = reason;
+        log.beforeValues = nullable(before);
+        log.afterValues = nullable(after);
+        log.notificationSummary = notifications == null ? null : nullable(notifications);
+        log.refundSummary = refunds == null ? null : nullable(refunds);
+        return log;
+    }
+
+    private static Map<String, Object> nullable(Map<String, Object> values) {
+        return java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(values));
+    }
+
     public static OperationAuditLog settings(String action, Long targetId, String title, Long actorId, String actorName,
                                             String summary, Map<String, Object> before, Map<String, Object> after) {
         var log = new OperationAuditLog();

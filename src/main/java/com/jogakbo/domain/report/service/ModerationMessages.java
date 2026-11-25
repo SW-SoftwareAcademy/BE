@@ -39,6 +39,19 @@ final class ModerationMessages {
         return new Text(title, body.length() <= 500 ? body : body.substring(0, 500));
     }
 
+    static Text artistProjectTakenDown(String reason, String language) {
+        String title;
+        String prefix;
+        switch (language) {
+            case "en" -> { title = "Project taken down"; prefix = "An operator took down your project. Reason: "; }
+            case "ja" -> { title = "共同制作の取り下げ"; prefix = "運営により共同制作が取り下げられました。理由: "; }
+            case "fil" -> { title = "Ibinaba ang proyekto"; prefix = "Ibinaba ng operator ang iyong proyekto. Dahilan: "; }
+            default -> { title = "공동제작 내림 안내"; prefix = "운영팀이 공동제작을 내렸어요. 사유: "; }
+        }
+        String body = prefix + reason;
+        return new Text(title, body.length() <= 500 ? body : body.substring(0, 500));
+    }
+
     static Text project(String language) {
         return switch (language) {
             case "en" -> new Text("Project moderation notice", "A project you joined was taken down. Payment records are preserved. Refund eligibility policy is pending.");
