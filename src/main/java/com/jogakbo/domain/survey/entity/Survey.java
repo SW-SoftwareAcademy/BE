@@ -31,6 +31,12 @@ public class Survey extends BaseTimeEntity {
     private String title;
     @Column(columnDefinition = "TEXT")
     private String description;
+    @Column(columnDefinition = "TEXT")
+    private String specDescription;
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<String> shipCountryCodes;
+    @Column(columnDefinition = "TEXT")
+    private String shipNote;
     @Column(nullable = false, length = 20)
     private String goodsType;
     @Column(nullable = false, length = 10)
@@ -88,6 +94,16 @@ public class Survey extends BaseTimeEntity {
 
     public void updateDescription(String description) {
         this.description = description == null || description.isBlank() ? null : description.strip();
+    }
+
+    public void updateSpec(String description, List<String> countryCodes, String note) {
+        specDescription = description == null || description.isBlank() ? null : description.strip();
+        shipCountryCodes = countryCodes == null ? List.of() : List.copyOf(countryCodes);
+        shipNote = note == null || note.isBlank() ? null : note.strip();
+    }
+
+    public List<String> getShipCountryCodes() {
+        return Objects.requireNonNullElse(shipCountryCodes, List.of());
     }
 
     public int estimatedUnitPrice(long quantity) {
