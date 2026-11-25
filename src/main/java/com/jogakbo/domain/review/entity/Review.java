@@ -31,6 +31,11 @@ public class Review {
     private String content;
     @Column(nullable = false)
     private int helpfulCount;
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean hidden;
+
+    public void hide() { hidden = true; }
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

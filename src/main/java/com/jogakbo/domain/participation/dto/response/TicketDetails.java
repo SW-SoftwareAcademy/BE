@@ -18,7 +18,9 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             Delivery delivery, Closure closure, Share share, TicketDisplayState displayState,
                             DisplayAmounts displayAmounts,
                             @Schema(description = "이 공동제작에 연결된 작가의 최신 공개 게시물. 없으면 null") ProjectUpdate latestProjectUpdate) {
-    public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName) {}
+    public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제 진입을 차단하고 프로젝트 상세의 실제 refundStatus를 확인합니다.")
+                                 com.jogakbo.domain.project.entity.ProjectStatus status) {}
     public record TimelineStep(Step step, LocalDate date, boolean current) {}
     public enum Step { BOARDED, GOAL_REACHED, PAYMENT, DEPARTED, PRODUCTION, SHIPPED, ARRIVED_AT_HUB, LOCAL_DELIVERY }
     public record PaymentProgress(long participantCount, long paidCount, LocalDateTime paymentDeadline) {}

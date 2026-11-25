@@ -203,6 +203,8 @@ public class Project extends BaseTimeEntity {
         status = ProjectStatus.SHIPPED;
     }
 
+    public void takeDown() { status = ProjectStatus.TAKEN_DOWN; }
+
     public void awaitFailureDecision(String reason, LocalDateTime now) {
         status = ProjectStatus.FAILED;
         failureReason = reason;

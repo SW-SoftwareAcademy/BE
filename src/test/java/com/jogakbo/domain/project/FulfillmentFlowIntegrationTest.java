@@ -176,8 +176,14 @@ class FulfillmentFlowIntegrationTest extends ProjectLifecycleTestSupport {
         posts.save(new ArtistPost(artistId, "other project", otherProject, List.of()));
         posts.save(new ArtistPost(otherArtistId, "wrong owner", id, List.of()));
         posts.save(new ArtistPost(artistId, "unlinked", null, List.of()));
+        var hidden = posts.save(new ArtistPost(artistId, "hidden project update", id, List.of()));
+        jdbc.update("UPDATE posts SET hidden=true WHERE id=?", hidden.getId());
         mvc.perform(get("/api/v1/participations/{id}", ticket).header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.latestProjectUpdate.content").value("this project"));
+        jdbc.update("UPDATE projects SET status='TAKEN_DOWN' WHERE id=?", id);
+        mvc.perform(get("/api/v1/participations/{id}", ticket).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.status").value("TAKEN_DOWN"))
+                .andExpect(jsonPath("$.data.latestProjectUpdate").isEmpty());
     }
 
     @Test

@@ -28,6 +28,11 @@ public class ArtistPost extends BaseTimeEntity {
     private Long linkedProjectId;
     @Column(nullable = false)
     private int likeCount;
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean hidden;
+
+    public void hide() { hidden = true; }
     @JdbcTypeCode(SqlTypes.JSON)
     private List<String> imageUrls;
 
