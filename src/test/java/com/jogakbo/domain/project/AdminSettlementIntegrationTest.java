@@ -35,7 +35,8 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
     @Test void holdCompleteSnapshotReplayAndQueue()throws Exception{
         String admin=admin();long s=settlement();account(s);
         mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.ledgerReconciled").isEmpty()).andExpect(jsonPath("$.data.bankAccount.accountNumberMasked").value("****1234"));
+                .andExpect(jsonPath("$.data.ledgerReconciled").isEmpty()).andExpect(jsonPath("$.data.bankAccount.accountNumberMasked").value("****1234"))
+                .andExpect(jsonPath("$.data.payoutAccount.accountAccessRequired").value(true));
         call(admin,s,"hold","hold",Map.of("reason","확인중","expectedVersion",0),200);
         call(admin,s,"hold","hold2",Map.of("reason","확인중","expectedVersion",1),409);
         var body=Map.of("bankTransferConfirmed",true,"expectedVersion",1);

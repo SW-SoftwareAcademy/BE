@@ -69,7 +69,11 @@ public class PaymentReminderService {
         var targets = pending(projectId, now).stream()
                 .filter(t -> input.participationIds() == null || input.participationIds().contains(t.getId())).toList();
         LocalDateTime next = nextAvailableAt(projectId);
-        if (targets.isEmpty()) return new Result(projectId, 0, 0, 0, null, next, next);
+        if (targets.isEmpty()) {
+            var empty = new PaymentReminder(projectId, memberId, actor.getRole().name(), 0, 0, now, hash, fingerprint, next);
+            em.persist(empty);
+            return result(empty);
+        }
         if (next != null && now.isBefore(next)) {
             throw new RetryAfterException(ProjectErrorCode.REMINDER_COOLDOWN, Duration.between(now, next).toSeconds(),
                     Map.of("nextAvailableAt", next, "nextReminderAvailableAt", next));
@@ -87,7 +91,7 @@ public class PaymentReminderService {
                     }, project.getTitle()));
         }
         var reminder = new PaymentReminder(projectId, memberId, actor.getRole().name(), unique.size(),
-                targets.stream().mapToInt(Participation::getQuantity).sum(), now, hash, fingerprint);
+                targets.stream().mapToInt(Participation::getQuantity).sum(), now, hash, fingerprint, next);
         em.persist(reminder);
         return result(reminder);
     }
@@ -105,14 +109,14 @@ public class PaymentReminderService {
     }
 
     public LocalDateTime nextAvailableAt(Long projectId) {
-        LocalDateTime last = em.createQuery("select max(r.sentAt) from PaymentReminder r where r.projectId=:id", LocalDateTime.class)
+        LocalDateTime last = em.createQuery("select max(r.sentAt) from PaymentReminder r where r.projectId=:id and r.recipientCount>0", LocalDateTime.class)
                 .setParameter("id", projectId).getSingleResult();
         return last == null ? null : last.plusHours(12);
     }
     private static CustomException conflict() { return new CustomException(ProjectErrorCode.STUDIO_CONFLICT); }
     private static Result result(PaymentReminder r) {
         return new Result(r.getProjectId(), r.getRecipientCount(), r.getRecipientCount(), r.getRecipientQuantity(),
-                r.getSentAt(), r.getSentAt().plusHours(12), r.getSentAt().plusHours(12));
+                r.getRecipientCount() == 0 ? null : r.getSentAt(), r.getNextAvailableAt(), r.getNextAvailableAt());
     }
     public record Result(Long projectId, int notifiedCount, int sentCount, int sentQuantity, LocalDateTime sentAt,
                          LocalDateTime nextReminderAvailableAt, LocalDateTime nextAvailableAt) {}

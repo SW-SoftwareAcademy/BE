@@ -19,11 +19,13 @@ public class PaymentReminder {
     private int recipientCount;
     private int recipientQuantity;
     @Column(nullable = false) private LocalDateTime sentAt;
+    private LocalDateTime nextAvailableAt;
     @Column(length = 64) private String keyHash;
     @Column(nullable = false, length = 64) private String fingerprint;
 
-    public PaymentReminder(Long projectId, Long actor, String role, int count, int quantity, LocalDateTime at, String key, String fingerprint) {
+    public PaymentReminder(Long projectId, Long actor, String role, int count, int quantity, LocalDateTime at, String key, String fingerprint, LocalDateTime previousNext) {
         this.projectId = projectId; actorMemberId = actor; actorRole = role; recipientCount = count;
         recipientQuantity = quantity; sentAt = at; keyHash = key; this.fingerprint = fingerprint;
+        nextAvailableAt = count > 0 ? at.plusHours(12) : previousNext;
     }
 }

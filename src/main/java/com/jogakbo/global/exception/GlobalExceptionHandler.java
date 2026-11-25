@@ -58,6 +58,11 @@ public class GlobalExceptionHandler {
         return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getMessage());
     }
 
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<BaseResponse<Void>> handleTypeMismatch(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception) {
+        return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getName() + ": 형식을 확인해 주세요.");
+    }
+
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<BaseResponse<Void>> handleMissingParameter(MissingServletRequestParameterException exception) {
         return errorResponse(GlobalErrorCode.INVALID_INPUT_VALUE, exception.getParameterName() + ": 필수입니다.");

@@ -41,9 +41,11 @@ class FulfillmentFlowIntegrationTest extends ProjectLifecycleTestSupport {
                 java.sql.Timestamp.class, id)).isNull();
         assertThat(version(id)).isZero();
         assertThat(noticeCount(ticket)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from settlements where project_id=?",Long.class,id)).isZero();
         doCallRealMethod().when(notifications).publish(anyLong(), any(), any());
         mvc.perform(ship(artist, id, "JP", "rollback", 0, "EMS", "EE000000000KR", null)).andExpect(status().isOk());
         assertThat(noticeCount(ticket)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from settlements where project_id=?",Long.class,id)).isEqualTo(1);
     }
 
     @Test

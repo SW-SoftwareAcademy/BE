@@ -74,10 +74,14 @@ public class SettlementQueryService {
                 "paidQuantity",s.getPaidQuantity(),"unitPrice",s.getUnitPriceSnapshot(),"departedAt",s.getDepartedAt(),"allCountriesShippedAt",s.getAllCountriesShippedAt());
         if(admin){
             var actions=new ArrayList<String>();
-            if(s.getStatus()!=Settlement.Status.COMPLETED){if(s.getStatus()==Settlement.Status.WAITING)actions.add("HOLD");actions.add(account==null?"REQUEST_PAYOUT_ACCOUNT":"CONFIRM_BANK_PAYOUT");}
+            if(s.getStatus()!=Settlement.Status.COMPLETED && s.getCardNet()>0){if(s.getStatus()==Settlement.Status.WAITING)actions.add("HOLD");actions.add(account==null?"REQUEST_PAYOUT_ACCOUNT":"CONFIRM_BANK_PAYOUT");}
+            Object payoutAccount=bank==null?null:map("bankName",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutBankName():account.getBankName(),
+                    "accountNumberMasked",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutAccountMasked():account.masked(),
+                    "holderName",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutHolderName():account.getHolderName(),
+                    "accountAccessRequired",true,"holderNameVerified",false);
             var shipments=em.createQuery("select c from ProjectCountry c where c.projectId=:id and c.shippedAt is not null order by c.countryCode",ProjectCountry.class).setParameter("id",p.getId()).getResultStream()
                     .map(c->map("countryCode",c.getCountryCode(),"shippedAt",c.getShippedAt())).toList();
-            result.putAll(map("artist",map("artistId",s.getArtistId(),"name",p.getArtist().getArtistName(),"verifiedLegalName",null),"payoutAccount",bank,"shipments",shipments,"ledgerReconciled",null,"allowedActions",actions,
+            result.putAll(map("artist",map("artistId",s.getArtistId(),"name",p.getArtist().getArtistName(),"verifiedLegalName",null),"payoutAccount",payoutAccount,"shipments",shipments,"ledgerReconciled",null,"allowedActions",actions,
                     "successfulPayoutCount",em.createQuery("select count(x) from Settlement x where x.artistId=:id and x.status=:done",Long.class).setParameter("id",s.getArtistId()).setParameter("done",Settlement.Status.COMPLETED).getSingleResult()));
         }
         return result;

@@ -48,11 +48,17 @@ class PaymentReminderIntegrationTest extends ReportTestSupport {
     @Test void zeroRecipientsConsumesNoCooldownAndStaleOrOtherOwnerRejects() throws Exception {
         long id=paymentProject(); String token=owner(id);
         assertThat(send(token,id,"empty",version(id))).isEqualTo(200);
-        assertThat(jdbc.queryForObject("select count(*) from payment_reminders where project_id=?",Long.class,id)).isZero();
+        assertThat(jdbc.queryForObject("select sum(recipient_count) from payment_reminders where project_id=?",Long.class,id)).isZero();
         assertThat(send(token,id,"stale",version(id)+1)).isEqualTo(409);
         assertThat(send(owner(saveProject("PAYMENT",0)),id,"hidden",version(id))).isEqualTo(404);
         long t=pending(id,1); jdbc.update("update payments set payment_deadline=? where participation_id=?",LocalDateTime.now().minusSeconds(1),t);
         assertThat(send(token,id,"expired",version(id))).isEqualTo(200);
+        // Keep the raw JDBC fixture beyond the configured KST calendar conversion in UTC runs.
+        jdbc.update("update payments set payment_deadline=? where participation_id=?",LocalDateTime.now().plusHours(10),t);
+        assertThat(send(token,id,"empty",version(id))).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select sum(recipient_count) from payment_reminders where project_id=?",Long.class,id)).isZero();
+        assertThat(send(token,id,"now-send",version(id))).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select sum(recipient_count) from payment_reminders where project_id=?",Long.class,id)).isEqualTo(1);
     }
     @Test void concurrentRequestsSendOnce() throws Exception {
         long id=paymentProject(); pending(id,1); String token=owner(id); long v=version(id);

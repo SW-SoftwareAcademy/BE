@@ -26,10 +26,13 @@ class SettlementCreationIntegrationTest extends ReportTestSupport {
         assertThat(jdbc.queryForObject("select card_fee from settlements where project_id=?",Long.class,p)).isEqualTo(1050);
         assertThat(jdbc.queryForObject("select usdc_net from settlements where project_id=?",Long.class,p)).isEqualTo(9009);
         assertThat(sqlString("select usdc_payout_status from settlements where project_id=?",p)).isEqualTo("INTEGRATION_PENDING");
-        assertThat(jdbc.queryForObject("select due_at from settlements where project_id=?",LocalDateTime.class,p)).isEqualTo(LocalDateTime.of(2026,11,17,23,59,59));
         long id=jdbc.queryForObject("select id from settlements where project_id=?",Long.class,p);
-        mvc.perform(get("/api/v1/artists/me/settlements/"+id).header("Authorization",owner(p))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.netAmount").value(9459)).andExpect(jsonPath("$.data.usdc.payoutAmountUsdc").isEmpty());
+        var detail=data(mvc.perform(get("/api/v1/artists/me/settlements/"+id).header("Authorization",owner(p))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.netAmount").value(9459)).andExpect(jsonPath("$.data.usdc.payoutAmountUsdc").isEmpty()).andReturn());
+        // Use the API/JPA business timestamps: raw JdbcTemplate Timestamp reads use the JVM zone,
+        // whereas Hibernate uses the configured Asia/Seoul JDBC calendar.
+        var shippedAt=LocalDateTime.parse(detail.get("allCountriesShippedAt").asText());
+        assertThat(LocalDateTime.parse(detail.get("dueAt").asText())).isEqualTo(shippedAt.toLocalDate().plusDays(3).atTime(23,59,59));
         mvc.perform(get("/api/v1/artists/me/settlements/"+id).header("Authorization",owner(saveProject("RECRUITING",0)))).andExpect(status().isNotFound());
         jdbc.update("update payments set item_amount=999 where participation_id=?",card);creator.repair(p);
         assertThat(jdbc.queryForObject("select card_gross from settlements where project_id=?",Long.class,p)).isEqualTo(10509);
