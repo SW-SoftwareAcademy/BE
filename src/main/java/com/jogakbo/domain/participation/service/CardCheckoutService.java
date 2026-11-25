@@ -109,6 +109,15 @@ public class CardCheckoutService {
                 payment.getPaidAt(), receiptText(method.path("approvalNumber")));
     }
 
+    /** 관리자 조회도 영수증과 동일한 검증된 PG 원본의 마스킹 요약만 사용한다. */
+    public PaymentReceipt.Method adminReceiptCard(Long adminId, ParticipationPayment payment) {
+        members.findAdmin(adminId);
+        JsonNode card = receiptMethod(payment).path("card");
+        var lastFour = CARD_LAST_FOUR.matcher(card.path("number").asText("").strip());
+        return new PaymentReceipt.Method(payment.getPaymentMethodType(), receiptText(card.path("brand")),
+                lastFour.find() ? lastFour.group() : null);
+    }
+
     private JsonNode receiptMethod(ParticipationPayment payment) {
         String pgPaymentId = payment.getPgPaymentId();
         if (!isCardCheckout(pgPaymentId)) {
