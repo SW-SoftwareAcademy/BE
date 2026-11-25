@@ -3,6 +3,7 @@ package com.jogakbo.domain.project;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.notification.service.NotificationPublisher;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import java.util.List;
 
@@ -10,6 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+// The spy creates a separate context; its create-drop schema must be isolated too.
+@TestPropertySource(properties = {
+        "spring.datasource.url=${PROJECT_FEATURE_TEST_DB_URL:jdbc:h2:mem:report_transactions;MODE=MySQL;DB_CLOSE_DELAY=-1}"
+})
 class ReportTransactionIntegrationTest extends ReportTestSupport {
     @MockitoSpyBean NotificationPublisher notifications;
 
