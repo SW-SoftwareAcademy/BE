@@ -54,7 +54,17 @@ public class TicketController {
         return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
     }
 
-    @Operation(summary = "뱃표 상세 조회", description = "뱃표·결제 원상태는 보존합니다. project.status=TAKEN_DOWN이면 결제 버튼을 차단하고 프로젝트 상세 refundStatus를 확인합니다. 미완료 환불을 완료로 표시하지 않습니다.")
+    @Operation(summary = "뱃표 상세 조회", description = """
+            본인 뱃표의 실제 저장된 제작·발송 이력과 latestProjectUpdate(연결된 최신 공개 작가 게시물)를 반환합니다.
+            delivery.leg=INTERNATIONAL이며 carrier/trackingNumber/trackingUrl은 국가 물류센터까지의 국제 구간입니다.
+            trackingUrl은 저장 링크를 우선하고, 생략된 EMS 13자리 번호는 공식 조회 링크를 자동 생성합니다.
+            지원하지 않는 업체는 링크가 null입니다. 앱은 유효한 링크가 있을 때 외부 브라우저로 엽니다.
+            물류센터 도착·현지 배송 이벤트는 수집하지 않으므로 arrivedAtHub/localDelivery는 null이고
+            ARRIVED_AT_HUB/LOCAL_DELIVERY 타임라인 날짜와 current를 합성하지 않습니다.
+            receivedAt은 팬 본인이 실제 수령 후 확인한 시각이며 배송사의 배달 완료 이벤트와 다릅니다.
+            뱃표·결제 원상태는 보존합니다. project.status=TAKEN_DOWN이면 결제 버튼을 차단하고
+            프로젝트 상세 refundStatus를 확인합니다. 미완료 환불을 완료로 표시하지 않습니다.
+            """)
     @GetMapping("/{participationId}")
     public BaseResponse<TicketDetails> detail(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
@@ -70,7 +80,12 @@ public class TicketController {
         return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
     }
 
-    @Operation(summary = "수령 확인", description = "발송 완료된 뱃표를 수령 완료 처리합니다.")
+    @Operation(summary = "수령 확인", description = """
+            실제 굿즈를 받은 팬 본인이 발송 완료 뱃표를 수령 완료로 확인합니다.
+            이미 수령한 뱃표의 재요청은 같은 receivedAt을 반환합니다. 다른 팬의 뱃표는 404입니다.
+            배송 조회 링크 방문이나 국제 발송만으로 자동 수령 처리하지 않습니다. 자동 수령 기간은 없습니다.
+            성공 후 진행 중/지난 뱃표 목록과 상세를 다시 조회하세요.
+            """)
     @PostMapping("/{participationId}/receipt")
     public BaseResponse<TicketReceipt> receive(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,

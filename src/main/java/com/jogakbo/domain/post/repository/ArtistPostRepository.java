@@ -36,6 +36,10 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
     @Query("select p " + PUBLIC_POST + " and p.id = :id")
     Optional<ArtistPost> findPublicById(Long id);
 
+    @Query("select p " + PUBLIC_POST + " and p.artistId = :artistId and p.linkedProjectId = :projectId"
+            + " and p.linkType = 'PROJECT' order by p.createdAt desc, p.id desc")
+    List<ArtistPost> findProjectUpdates(Long artistId, Long projectId, Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p " + PUBLIC_POST + " and p.id = :id")
     Optional<ArtistPost> findLockedPublicById(Long id);

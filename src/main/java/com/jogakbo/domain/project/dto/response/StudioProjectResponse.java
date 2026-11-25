@@ -56,7 +56,10 @@ public final class StudioProjectResponse {
                           @Schema(example = "EMS") String carrier, @Schema(example = "EG12345678JP") String trackingNumber,
                           @Schema(example = "https://example.com/tracking") String trackingUrl,
                           @Schema(example = "2027-01-12T14:20:00") LocalDateTime shippedAt,
-                          @Schema(example = "2500") int feePerUnit, ProjectCountry.ShippingTier nextShippingTier) {}
+                          @Schema(example = "2500") int feePerUnit, ProjectCountry.ShippingTier nextShippingTier,
+                          @Schema(description = "결제 완료이며 유효한 제작·발송·수령 뱃표 인원") long shipmentParticipantCount,
+                          @Schema(description = "결제 완료이며 유효한 제작·발송·수령 굿즈 수량") long shipmentQuantity,
+                          @Schema(description = "이번에 발송 가능한 PRODUCTION 뱃표 인원. 발송 후 0") long pendingShipmentCount) {}
     public record Production(@Schema(example = "2027-01-04T10:00:00") LocalDateTime startedAt,
                              @Schema(example = "2027-01-08T12:30:00") LocalDateTime sampleCompletedAt,
                              @Schema(example = "2027-01-18T13:00:00") LocalDateTime completedAt,
