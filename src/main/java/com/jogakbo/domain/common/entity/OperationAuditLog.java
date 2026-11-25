@@ -34,6 +34,23 @@ public class OperationAuditLog {
     @JdbcTypeCode(SqlTypes.JSON) @Column(name = "after_values", nullable = false, updatable = false)
     private Map<String, Object> afterValues;
     @Column(nullable = false, updatable = false) private LocalDateTime occurredAt;
+    @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false)
+    private Map<String, Object> notificationSummary;
+    @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false)
+    private Map<String, Object> refundSummary;
+
+    public static OperationAuditLog moderation(String action, String targetType, Long targetId, String title,
+                                               Long actorId, String actorName, String reason,
+                                               Map<String, Object> before, Map<String, Object> after,
+                                               Map<String, Object> notifications, Map<String, Object> refunds) {
+        var log = settings(action, targetId, title, actorId, actorName, action, before, after);
+        log.category = "REPORT";
+        log.targetType = targetType;
+        log.reason = reason;
+        log.notificationSummary = Map.copyOf(notifications);
+        log.refundSummary = refunds == null ? null : Map.copyOf(refunds);
+        return log;
+    }
 
     public static OperationAuditLog settings(String action, Long targetId, String title, Long actorId, String actorName,
                                             String summary, Map<String, Object> before, Map<String, Object> after) {

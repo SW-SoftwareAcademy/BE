@@ -27,12 +27,19 @@ public final class AuditLogResponses {
                          @Schema(description = "입력된 사유가 없는 설정 변경은 null", nullable = true) String reason,
                          Map<String, Object> before, Map<String, Object> after,
                          NotificationSummary notificationSummary,
-                         @Schema(description = "이번 운영 설정 변경에는 환불 작업이 없습니다.", nullable = true) Object refundSummary,
+                         @Schema(description = "환불 작업이 없으면 null. POLICY_PENDING은 대상 범위 미정이며 환불 완료를 뜻하지 않습니다.", nullable = true) Object refundSummary,
                          LocalDateTime occurredAt) {
         public static Detail from(OperationAuditLog log) {
             return new Detail(log.getId(), log.getActionType(), new Target(log.getTargetType(), log.getTargetId()),
                     log.getActorId(), log.getReason(), log.getBeforeValues(), log.getAfterValues(),
-                    new NotificationSummary(0, 0, 0), null, log.getOccurredAt());
+                    notifications(log.getNotificationSummary()), log.getRefundSummary(), log.getOccurredAt());
+        }
+
+        private static NotificationSummary notifications(Map<String, Object> values) {
+            if (values == null) return new NotificationSummary(0, 0, 0);
+            return new NotificationSummary(((Number) values.getOrDefault("participants", 0)).intValue(),
+                    ((Number) values.getOrDefault("reporters", 0)).intValue(),
+                    ((Number) values.getOrDefault("artist", 0)).intValue());
         }
     }
 }

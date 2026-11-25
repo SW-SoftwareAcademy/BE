@@ -15,9 +15,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ReviewRepository extends Repository<Review, Long> {
+    Optional<Review> findById(Long id);
     String PUBLIC_REVIEW = """
             from Review r join r.participation t join t.project p join p.artist a join a.member m
-            where p.status <> com.jogakbo.domain.project.entity.ProjectStatus.TAKEN_DOWN and
+            where r.hidden = false and p.status <> com.jogakbo.domain.project.entity.ProjectStatus.TAKEN_DOWN and
             """ + ArtistRepository.PUBLIC_ARTIST_OWNER;
 
     @EntityGraph(attributePaths = {"participation", "participation.project", "participation.project.artist"})
