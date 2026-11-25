@@ -31,6 +31,7 @@ public class ReportService {
     private final ReportTargetRepository targets;
     private final ReportRepository reports;
     private final ReportResolutionRepository resolutions;
+    private final ReportResolutionKeyRepository resolutionKeys;
     private final OperationAuditLogRepository audits;
     private final ModerationService moderation;
     private final ObjectMapper json;
@@ -71,14 +72,18 @@ public class ReportService {
         String fingerprint = fingerprint(type, id, ids, request, reason);
         String keyHash = idempotencyKey == null ? null : hash(idempotencyKey);
         if (keyHash != null) {
-            var keyed = resolutions.findByActorIdAndKeyHash(adminId, keyHash);
+            var keyed = resolutionKeys.findByActorIdAndKeyHash(adminId, keyHash).map(ReportResolutionKey::getResolution)
+                    .or(() -> resolutions.findByActorIdAndKeyHash(adminId, keyHash));
             if (keyed.isPresent()) {
                 if (!keyed.get().getFingerprint().equals(fingerprint)) throw conflict();
                 return result(target, keyed.get());
             }
         }
         var previous = resolutions.findByActorIdAndFingerprint(adminId, fingerprint);
-        if (previous.isPresent()) return result(target, previous.get());
+        if (previous.isPresent()) {
+            if (keyHash != null) resolutionKeys.save(new ReportResolutionKey(previous.get(), keyHash));
+            return result(target, previous.get());
+        }
         if (target.getRevision() != request.expectedVersion()) throw conflict();
         if (!access.allowed(view).contains(request.action())) throw conflict();
         List<Report> selected = reports.findByTargetIdAndStatusOrderByCreatedAtAscIdAsc(target.getId(), Report.Status.RECEIVED)
@@ -87,6 +92,7 @@ public class ReportService {
         var before = new LinkedHashMap<>(snapshot(view, target));
         var resolution = resolutions.save(new ReportResolution(adminId, view.artist().getId(), target.getId(), fingerprint,
                 keyHash, request.action(), reason, ids));
+        if (keyHash != null) resolutionKeys.save(new ReportResolutionKey(resolution, keyHash));
         var effect = moderation.apply(view, request.action(), adminId, reason);
         before.put("projectStates", effect.previousProjectStates());
         before.put("reportStates", ids.stream().collect(java.util.stream.Collectors.toMap(Object::toString, ignored -> "RECEIVED")));

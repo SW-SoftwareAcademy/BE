@@ -19,6 +19,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ReportIntegrationTest extends ReportTestSupport {
 
     @Test
+    void newKeysOnCachedRequestsRemainBoundAndCannotBeReusedForDifferentActions() throws Exception {
+        long project = saveProject("RECRUITING", 0);
+        String admin = admin();
+        long report = submit(project, bearer(saveMember(MemberType.FAN))), version = revision(project);
+        var original = resolve(admin, "PROJECT", project, List.of(report), "WARN_ARTIST", "확정 경고", version, null, 200);
+        for (String key : List.of("cached-one-" + project, "cached-two-" + project)) {
+            assertThat(resolve(admin, "PROJECT", project, List.of(report), "WARN_ARTIST", "확정 경고", version, key, 200)).isEqualTo(original);
+            long next = submit(project, bearer(saveMember(MemberType.FAN)));
+            resolve(admin, "PROJECT", project, List.of(next), "NO_ISSUE", null, revision(project), key, 409);
+            assertThat(sqlString("select status from reports where id=?", next)).isEqualTo("RECEIVED");
+        }
+        assertThat(jdbc.queryForObject("select warning_count from artists where id=?", Integer.class, artistId(project))).isEqualTo(1);
+    }
+
+    @Test
     void warningInvalidatesOtherTargetDetailsForTheSameArtist() throws Exception {
         long project = saveProject("RECRUITING", 0), other = copyProject(project, "PAYMENT");
         long first = submit(project, bearer(saveMember(MemberType.FAN)));

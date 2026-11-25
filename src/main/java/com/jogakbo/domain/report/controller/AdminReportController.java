@@ -56,6 +56,7 @@ public class AdminReportController {
             경고3회 및 직접 인증 해제는 작가모드를 차단하고 RECRUITING/PAYMENT/PRODUCTION 공동제작을 내립니다.
             내림 시 알림·감사·POLICY_PENDING 환불 작업을 원자적으로 기록합니다. 환불 대상 정책 미정으로 실제 환불은 실행하지 않습니다.
             같은 관리자·동일 요청은 같은 결과를 재사용합니다. Idempotency-Key 재사용 시 요청이 다르면409입니다.
+            동일 요청을 새 키로 재시도해도 그 키는 기존 결과에 연결하며, 이후 다른 요청에 재사용할 수 없습니다.
             알림은 같은 트랜잭션에 저장하며 외부 푸시 실패가 신고 조치를 다시 실행하지 않습니다.
             """)
     @ApiResponse(responseCode = "404", description = "REPORT404_50: 신고 대상 없음")
