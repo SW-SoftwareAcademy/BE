@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.participation.controller.SandboxPaymentController;
 import com.jogakbo.security.RestAccessDeniedHandler;
 import com.jogakbo.security.RestAuthenticationEntryPoint;
 import com.jogakbo.security.jwt.JwtAuthenticationFilter;
@@ -61,11 +62,13 @@ public class SecurityConfig {
                     authorize.requestMatchers(HttpMethod.GET, "/actuator/health/readiness").permitAll();
                     authorize.requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook/portone").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/countries", "/api/v1/support/faqs").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/rankings/artists", "/api/v1/rankings/projects").permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists/{artistId:[0-9]+}/boats").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists",
                             "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/posts",
-                            "/api/v1/posts/{postId:[0-9]+}").permitAll();
+                            "/api/v1/posts/{postId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/reviews").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/projects",
                             "/api/v1/projects/{projectId:[0-9]+}",
                             "/api/v1/projects/{projectId:[0-9]+}/inquiries",
@@ -73,6 +76,10 @@ public class SecurityConfig {
 
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
+                    }
+                    if (environment.acceptsProfiles(Profiles.of("dev & !prod"))
+                            && "127.0.0.1".equals(environment.getProperty("server.address"))) {
+                        authorize.requestMatchers(HttpMethod.POST, SandboxPaymentController.PATH).permitAll();
                     }
 
                     authorize.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");

@@ -23,10 +23,13 @@ public class ProjectShipmentController {
     private final ProjectShipmentService shipments;
 
     @Operation(summary = "나라별 발송 완료 처리", description = """
-            본인 공동제작을 제작 완료 처리한 뒤 해당 국가의 결제된 뱃표를 발송 완료 처리합니다.
+            본인 공동제작의 샘플 사진 등록과 제작 완료 처리 후 해당 국가의 결제된 뱃표를 발송 완료 처리합니다.
+            국가 물류센터까지의 국제 발송이며 현지 집 배송 완료를 의미하지 않습니다.
             운송장 정보가 팬의 뱃표에 표시되고 해당 탑승자에게 알림을 보냅니다.
             결제된 발송 대상이 있는 모든 국가를 처리하면 공동제작도 발송 완료로 바뀝니다.
             같은 Idempotency-Key로 같은 발송 정보를 다시 보내면 처음 처리한 결과를 반환합니다.
+            링크 생략 시 EMS 13자리 번호는 조회 응답에서 공식 링크를 자동 생성하며 다른 업체는 null입니다.
+            실제 배송 이벤트 수집·운송장 정정·자동 수령은 수행하지 않습니다.
             """,
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProjectShipmentRequest.class),

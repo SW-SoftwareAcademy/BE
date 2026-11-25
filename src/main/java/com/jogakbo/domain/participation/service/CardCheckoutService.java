@@ -34,6 +34,9 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import static com.jogakbo.domain.participation.service.CardCheckoutPolicy.deadline;
+import static com.jogakbo.domain.participation.service.CardCheckoutPolicy.payable;
+
 @Service
 public class CardCheckoutService {
     private static final String PAYMENT_PREFIX = "jogakbocard";
@@ -68,6 +71,17 @@ public class CardCheckoutService {
         return checkout;
     }
 
+    public CardCheckout.PgPayment registerSandbox(String orderId, String sandboxChannelKey) {
+        if (sandboxChannelKey.isBlank() || !sandboxChannelKey.equals(portOne.channelKey())) {
+            throw new CustomException(ParticipationErrorCode.CARD_PROVIDER_UNAVAILABLE);
+        }
+        portOne.requireConfigured();
+        var request = new CardCheckout.PgPayment(portOne.storeId(), sandboxChannelKey, orderId,
+                "Jogakbo SDK Demo", 100, "USD");
+        portOne.register(request.paymentId(), request.totalAmount(), request.currency());
+        return request;
+    }
+
     public CardCheckout.Result complete(Long memberId, long paymentId) {
         members.findFan(memberId);
         var reference = payments.findCardCheckoutReference(paymentId)
@@ -84,7 +98,8 @@ public class CardCheckoutService {
         JsonNode card = method.path("card");
         var lastFour = CARD_LAST_FOUR.matcher(card.path("number").asText("").strip());
         return new PaymentReceipt(payment.getId(), payment.getStatus(), row.getParticipationId(),
-                new PaymentReceipt.Project(row.getProjectId(), row.getProjectTitle()), row.getCountryCode(), row.getQuantity(),
+                new PaymentReceipt.Project(row.getProjectId(), payment.getCheckoutOrderName() == null
+                        ? row.getProjectTitle() : payment.getCheckoutOrderName()), row.getCountryCode(), row.getQuantity(),
                 new PaymentReceipt.Amounts(payment.getUnitPrice(), payment.getItemAmount(), payment.getBundleShippingFee(),
                         payment.getShippingTierQuantity(), payment.getDomesticShippingFee(), payment.getDutiesAndTaxes(),
                         payment.getTotalAmount(), null),
@@ -92,6 +107,15 @@ public class CardCheckoutService {
                 new PaymentReceipt.Method(payment.getPaymentMethodType(), receiptText(card.path("brand")),
                         lastFour.find() ? lastFour.group() : null),
                 payment.getPaidAt(), receiptText(method.path("approvalNumber")));
+    }
+
+    /** 관리자 조회도 영수증과 동일한 검증된 PG 원본의 마스킹 요약만 사용한다. */
+    public PaymentReceipt.Method adminReceiptCard(Long adminId, ParticipationPayment payment) {
+        members.findAdmin(adminId);
+        JsonNode card = receiptMethod(payment).path("card");
+        var lastFour = CARD_LAST_FOUR.matcher(card.path("number").asText("").strip());
+        return new PaymentReceipt.Method(payment.getPaymentMethodType(), receiptText(card.path("brand")),
+                lastFour.find() ? lastFour.group() : null);
     }
 
     private JsonNode receiptMethod(ParticipationPayment payment) {
@@ -128,25 +152,22 @@ public class CardCheckoutService {
         Participation ticket = ownedTicket(participationId, memberId);
         ParticipationPayment payment = payment(participationId);
         LocalDateTime now = LocalDateTime.now();
-        if (payment.getPaymentMethodType() != PaymentMethodType.CARD || payment.hasBeenPaid()
-                || payment.getStatus() == ParticipationPayment.Status.EXPIRED || !isPayable(ticket, project)
-                || !now.isBefore(deadline(project, payment))
-                || ParticipationPayment.CARD_APPROVAL_REVIEW.equals(payment.getLastFailureCode())
-                || ParticipationPayment.CARD_CANCELLATION_PENDING.equals(payment.getLastFailureCode())
-                || ParticipationPayment.CARD_APPROVAL_CANCELLED.equals(payment.getLastFailureCode())
-                || (payment.getPgPaymentId() != null && !isCardCheckout(payment.getPgPaymentId()))) {
+        if (!CardCheckoutPolicy.canPay(ticket, payment, now)) {
             throw new CustomException(ParticipationErrorCode.CARD_CHECKOUT_UNAVAILABLE);
         }
         portOne.requireConfigured();
+        requireCheckoutChannel(payment);
         if (payment.getPgPaymentId() == null) {
             int cents = exchangeRates.usd(payment.getTotalAmount()).map(amount -> amount.movePointRight(2))
                     .filter(amount -> amount.signum() > 0 && amount.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0)
                     .orElseThrow(() -> new CustomException(ParticipationErrorCode.CARD_CHARGE_UNAVAILABLE))
                     .intValueExact();
             payment.assignCheckout(PAYMENT_PREFIX + UUID.randomUUID().toString().replace("-", ""), "USD", cents, now);
+            payment.snapshotCheckout(portOne.storeId(), portOne.channelKey(), project.getTitle());
         }
         return new CardCheckout(payment.getId(), deadline(project, payment), new CardCheckout.PgPayment(
-                portOne.storeId(), portOne.channelKey(), payment.getPgPaymentId(), project.getTitle(),
+                portOne.storeId(), portOne.channelKey(), payment.getPgPaymentId(),
+                payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
                 payment.checkoutAmountMinor(), payment.checkoutCurrency()));
     }
 
@@ -174,13 +195,17 @@ public class CardCheckoutService {
         }
         LocalDateTime now = LocalDateTime.now();
         String remoteStatus = gateway == null ? "" : gateway.path("status").asText();
-        boolean cancelled = "CANCELLED".equals(remoteStatus) && matchesOrder(gateway, payment);
+        boolean cancelled = "CANCELLED".equals(remoteStatus) && matchesOrder(gateway, payment)
+                && matchesAmount(gateway, payment) && sameMinorAmount(gateway.path("amount").path("cancelled"), payment)
+                && paymentTime(gateway, "cancelledAt") != null
+                && !paymentTime(gateway, "cancelledAt").isAfter(now)
+                && !paymentTime(gateway, "cancelledAt").isBefore(payment.getCreatedAt());
         CardCheckout.State storedState = confirmedState(payment.getStatus(), payment.getPaidAt());
         if (storedState != null) {
             if (storedState == CardCheckout.State.PAID && cancellationWebhook && cancelled && matchesAmount(gateway, payment)) {
                 JsonNode amount = gateway.path("amount").path("cancelled");
                 LocalDateTime cancelledAt = paymentTime(gateway, "cancelledAt");
-                if (sameMinorAmount(amount, payment) && cancelledAt != null) {
+                if (sameMinorAmount(amount, payment) && cancelledAt != null && !cancelledAt.isBefore(payment.getPaidAt())) {
                     payment.recordCardRefund(amount.intValue(), cancelledAt, now);
                     return outcome(payment, CardCheckout.State.REFUNDED);
                 }
@@ -188,8 +213,24 @@ public class CardCheckoutService {
             return outcome(payment, storedState);
         }
         if (cancelled) {
+            LocalDateTime paidAt = paymentTime(gateway, "paidAt");
+            LocalDateTime cancelledAt = paymentTime(gateway, "cancelledAt");
+            // A full cancellation can be delivered before the approval event. Keep the actual receipt
+            // without allocating a seat or counting an already refunded payment toward the goal.
+            if (!ParticipationPayment.CARD_CANCELLATION_PENDING.equals(payment.getLastFailureCode())
+                    && !ParticipationPayment.CARD_APPROVAL_CANCELLED.equals(payment.getLastFailureCode())
+                    && paidAt != null && !paidAt.isBefore(payment.getCreatedAt())
+                    && paidAt.isBefore(deadline(project, payment)) && !paidAt.isAfter(cancelledAt)) {
+                payment.recordCardApproval(paidAt, now);
+                payment.recordCardRefund(payment.checkoutAmountMinor(), cancelledAt, now);
+                return outcome(payment, CardCheckout.State.REFUNDED);
+            }
             payment.recordInvalidApprovalCancellation(now);
             return outcome(payment, CardCheckout.State.CANCELLED);
+        }
+        if ("CANCELLED".equals(remoteStatus)) {
+            payment.recordCardApprovalForReview(now);
+            return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
         }
         if (ParticipationPayment.CARD_APPROVAL_CANCELLED.equals(payment.getLastFailureCode())) {
             return outcome(payment, CardCheckout.State.CANCELLED);
@@ -212,7 +253,7 @@ public class CardCheckoutService {
                 payment.recordCardApprovalForReview(now);
                 return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
             }
-            if (!validApproval || !isPayable(ticket, project)) {
+            if (!validApproval || !payable(ticket, project)) {
                 payment.requestInvalidApprovalCancellation(now);
                 return new Reconciliation(result(payment, CardCheckout.State.REVIEW_REQUIRED), true);
             }
@@ -223,7 +264,7 @@ public class CardCheckoutService {
         if (ParticipationPayment.CARD_APPROVAL_REVIEW.equals(payment.getLastFailureCode())) {
             return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
         }
-        if (!isPayable(ticket, project) || !now.isBefore(deadline(project, payment))) {
+        if (!payable(ticket, project) || !now.isBefore(deadline(project, payment))) {
             return outcome(payment, CardCheckout.State.EXPIRED);
         }
         if ("FAILED".equals(remoteStatus)) {
@@ -235,8 +276,17 @@ public class CardCheckoutService {
 
     private boolean matchesOrder(JsonNode gateway, ParticipationPayment payment) {
         return payment.getPgPaymentId().equals(gateway.path("id").asText())
-                && portOne.storeId().equals(gateway.path("storeId").asText())
-                && portOne.channelKey().equals(gateway.path("channel").path("key").asText());
+                && (payment.getCheckoutStoreId() == null ? portOne.storeId() : payment.getCheckoutStoreId())
+                    .equals(gateway.path("storeId").asText())
+                && (payment.getCheckoutChannelKey() == null ? portOne.channelKey() : payment.getCheckoutChannelKey())
+                    .equals(gateway.path("channel").path("key").asText());
+    }
+
+    private void requireCheckoutChannel(ParticipationPayment payment) {
+        if ((payment.getCheckoutStoreId() != null && !portOne.storeId().equals(payment.getCheckoutStoreId()))
+                || (payment.getCheckoutChannelKey() != null && !portOne.channelKey().equals(payment.getCheckoutChannelKey()))) {
+            throw new CustomException(ParticipationErrorCode.CARD_PROVIDER_UNAVAILABLE);
+        }
     }
 
     private boolean matchesCardOrder(JsonNode gateway, ParticipationPayment payment) {
@@ -276,17 +326,6 @@ public class CardCheckoutService {
 
     private static CustomException missingPayment() {
         return new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND);
-    }
-
-    private static boolean isPayable(Participation ticket, Project project) {
-        return ticket.getStatus() == ParticipationStatus.PAYMENT_PENDING && project.getStatus() == ProjectStatus.PAYMENT
-                && project.getPaymentCompletedAt() == null;
-    }
-
-    private static LocalDateTime deadline(Project project, ParticipationPayment payment) {
-        LocalDateTime overall = project.getPaymentDeadline();
-        LocalDateTime personal = payment.getPaymentDeadline();
-        return overall != null && overall.isBefore(personal) ? overall : personal;
     }
 
     private static boolean isCardCheckout(String value) {

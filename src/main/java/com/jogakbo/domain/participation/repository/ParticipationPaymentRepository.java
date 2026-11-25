@@ -21,7 +21,7 @@ public interface ParticipationPaymentRepository extends Repository<Participation
             select p.id as participationId, p.project.id as projectId, p.memberId as memberId,
                    pay.id as paymentId, pay.pgPaymentId as pgPaymentId, pay.status as paymentStatus, pay.paidAt as paidAt
             from ParticipationPayment pay, Participation p
-            where pay.participationId = p.id and pay.id = :id
+            where pay.participationId = p.id and pay.id = :id and pay.paymentMethodType = CARD
             """)
     Optional<CardCheckoutReference> findCardCheckoutReference(long id);
 
@@ -29,7 +29,7 @@ public interface ParticipationPaymentRepository extends Repository<Participation
             select p.id as participationId, p.project.id as projectId, p.memberId as memberId,
                    pay.id as paymentId, pay.pgPaymentId as pgPaymentId, pay.status as paymentStatus, pay.paidAt as paidAt
             from ParticipationPayment pay, Participation p
-            where pay.participationId = p.id and pay.pgPaymentId = :pgPaymentId
+            where pay.participationId = p.id and pay.pgPaymentId = :pgPaymentId and pay.paymentMethodType = CARD
             """)
     Optional<CardCheckoutReference> findCardCheckoutReference(String pgPaymentId);
 

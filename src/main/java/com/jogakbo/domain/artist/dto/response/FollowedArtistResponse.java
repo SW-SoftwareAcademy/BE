@@ -7,14 +7,9 @@ public record FollowedArtistResponse(
         String name,
         boolean verified,
         String profileImageUrl,
-        @Schema(description = "진행 중인 배 수. 공동제작 연동 전에는 0을 반환합니다.")
+        @Schema(description = "공개 모집 중·결제 진행·제작 중 공동제작 수. 수요조사·실패·발송 완료 제외")
         int activeProjectCount,
         boolean notificationEnabled,
-        @Schema(description = "읽지 않은 새 소식 여부. 게시물 연동 전에는 false를 반환합니다.")
+        @Schema(description = "last_checked_at 이후 게시물이 있으면 true. 없으면 팔로우 시각 기준. 작가 게시물 첫 페이지를 열면 본인의 확인 시각 갱신")
         boolean hasNewPost
-) {
-    public FollowedArtistResponse(Long artistId, String name, boolean verified, String profileImageUrl,
-                                  boolean notificationEnabled) {
-        this(artistId, name, verified, profileImageUrl, 0, notificationEnabled, false);
-    }
-}
+) {}

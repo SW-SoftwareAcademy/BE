@@ -32,6 +32,8 @@ public class ProjectRegistrationController {
             본인의 마감된 수요조사나 새 굿즈 제안을 연결할 수 있습니다.
             제안에서 열린 수요조사를 전환하면 원본 제안에 공동제작 결과도 연결합니다.
             같은 Idempotency-Key와 본문을 다시 보내면 처음 등록한 결과를 반환합니다.
+            expectedOperationPolicyVersion에 국가 조회의 registrationPolicy.version을 보내면 배송 정책 변경 시409 OPERATION409_51입니다.
+            등록과 관리자 설정 변경은 같은 정책 잠금으로 순서를 정하며, 비활성 배송국은 신규 등록에서 거부합니다.
             """,
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProjectRegistration.class),

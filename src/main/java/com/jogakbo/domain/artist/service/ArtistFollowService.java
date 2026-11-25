@@ -10,6 +10,7 @@ import com.jogakbo.domain.artist.entity.ArtistFollow;
 import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
+import com.jogakbo.domain.artist.repository.ArtistDiscoveryRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.global.common.PageResponse;
 import com.jogakbo.global.exception.CustomException;
@@ -18,6 +19,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +30,7 @@ public class ArtistFollowService {
     private final ArtistRepository artists;
     private final ArtistFollowRepository follows;
     private final MemberAccess memberAccess;
+    private final ArtistDiscoveryRepository discovery;
 
     // 작가 행으로 변경 요청을 직렬화하고, 잠금을 얻은 뒤 커밋된 최신 팔로우를 읽습니다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -65,7 +71,23 @@ public class ArtistFollowService {
     @Transactional(readOnly = true)
     public PageResponse<FollowedArtistResponse> listFollowings(Long memberId, Pageable pageable) {
         memberAccess.findFan(memberId);
-        return PageResponse.from(follows.findPublicFollowings(memberId, pageable));
+        LocalDateTime now = LocalDateTime.now();
+        var page = discovery.followings(memberId, now, pageable);
+        Map<Long, Artist> rows = artists.findAllById(page.getContent()).stream()
+                .collect(Collectors.toMap(Artist::getId, Function.identity()));
+        var own = page.isEmpty() ? Map.<Long, ArtistFollow>of()
+                : follows.findAllByMemberIdAndArtistIdIn(memberId, page.getContent()).stream()
+                .collect(Collectors.toMap(ArtistFollow::getArtistId, Function.identity()));
+        var metrics = discovery.metrics(page.getContent(), now);
+        return PageResponse.from(page.map(id -> {
+            Artist artist = rows.get(id);
+            ArtistFollow follow = own.get(id);
+            var info = metrics.get(id);
+            LocalDateTime checked = follow.getLastCheckedAt() == null ? follow.getCreatedAt() : follow.getLastCheckedAt();
+            return new FollowedArtistResponse(id, artist.getArtistName(), artist.isVerified(), artist.getProfileImageUrl(),
+                    info.activeProjectCount(), follow.isNotifyNewProject() || follow.isNotifyProductionUpdate(),
+                    info.latestPostAt() != null && info.latestPostAt().isAfter(checked));
+        }));
     }
 
     private Artist lockArtist(long artistId) {

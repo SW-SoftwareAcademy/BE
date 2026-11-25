@@ -1,16 +1,15 @@
 package com.jogakbo.domain.artist.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.global.common.PageQuery;
-import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.Arrays;
 import java.util.List;
 
-public record ArtistSearchRequest(String keyword, List<Genre> genres, Sort sort, int page, int size) {
+public record ArtistSearchRequest(String keyword, List<Genre> genres, List<ActivityStatus> activityStatuses,
+                                  List<GoodsType> goodsTypes, Sort sort, int page, int size) {
     public static ArtistSearchRequest parse(String keyword, String genres, String activityStatuses,
                                            String goodsTypes, String sort, String page, String size) {
         List<Genre> selectedGenres = parseValues("genres", genres, Genre.class);
@@ -18,10 +17,8 @@ public record ArtistSearchRequest(String keyword, List<Genre> genres, Sort sort,
         List<GoodsType> selectedGoodsTypes = parseValues("goodsTypes", goodsTypes, GoodsType.class);
         Sort selectedSort = parseValue("sort", sort, Sort.class);
         PageRequest pageable = PageQuery.parse(page, size);
-        if (!selectedActivities.isEmpty() || !selectedGoodsTypes.isEmpty() || selectedSort == Sort.ACTIVE_PROJECTS) {
-            throw new CustomException(ArtistErrorCode.SEARCH_OPTION_UNAVAILABLE);
-        }
-        return new ArtistSearchRequest(keyword == null ? "" : keyword.strip(), selectedGenres, selectedSort,
+        return new ArtistSearchRequest(keyword == null ? "" : keyword.strip(), selectedGenres, selectedActivities,
+                selectedGoodsTypes, selectedSort,
                 pageable.getPageNumber(), pageable.getPageSize());
     }
 
@@ -47,7 +44,7 @@ public record ArtistSearchRequest(String keyword, List<Genre> genres, Sort sort,
 
     public enum Sort { RECOMMENDED, FOLLOWERS, NEWEST, ACTIVE_PROJECTS }
 
-    private enum ActivityStatus { HAS_ACTIVE_PROJECT, DEPARTING_SOON, NEW_ARTIST }
+    public enum ActivityStatus { HAS_ACTIVE_PROJECT, DEPARTING_SOON, NEW_ARTIST }
 
-    private enum GoodsType { KEYRING, STICKER, POSTCARD, ACRYLIC_STAND, OTHER }
+    public enum GoodsType { KEYRING, STICKER, POSTCARD, ACRYLIC_STAND, OTHER }
 }

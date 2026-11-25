@@ -17,9 +17,9 @@ public record ArtistListItem(
         List<String> previewImageUrls,
         boolean following
 ) {
-    public static ArtistListItem from(Artist artist, boolean following) {
+    public static ArtistListItem from(Artist artist, boolean following, int activeProjectCount, List<String> previews) {
         return new ArtistListItem(artist.getId(), artist.getArtistName(), artist.getRomanizedName(),
                 artist.isVerified(), Objects.requireNonNullElse(artist.getIntroduction(), ""),
-                artist.getProfileImageUrl(), artist.getFollowerCount(), 0, List.of(), following);
+                artist.getProfileImageUrl(), artist.getFollowerCount(), activeProjectCount, previews, following);
     }
 }

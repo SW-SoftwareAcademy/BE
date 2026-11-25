@@ -54,7 +54,17 @@ public class TicketController {
         return BaseResponse.success(queries.list(memberId, TicketListRequest.parse(tab, status, page, size)));
     }
 
-    @Operation(summary = "뱃표 상세 조회")
+    @Operation(summary = "뱃표 상세 조회", description = """
+            본인 뱃표의 실제 저장된 제작·발송 이력과 latestProjectUpdate(연결된 최신 공개 작가 게시물)를 반환합니다.
+            delivery.leg=INTERNATIONAL이며 carrier/trackingNumber/trackingUrl은 국가 물류센터까지의 국제 구간입니다.
+            trackingUrl은 저장 링크를 우선하고, 생략된 EMS 13자리 번호는 공식 조회 링크를 자동 생성합니다.
+            지원하지 않는 업체는 링크가 null입니다. 앱은 유효한 링크가 있을 때 외부 브라우저로 엽니다.
+            물류센터 도착·현지 배송 이벤트는 수집하지 않으므로 arrivedAtHub/localDelivery는 null이고
+            ARRIVED_AT_HUB/LOCAL_DELIVERY 타임라인 날짜와 current를 합성하지 않습니다.
+            receivedAt은 팬 본인이 실제 수령 후 확인한 시각이며 배송사의 배달 완료 이벤트와 다릅니다.
+            뱃표·결제 원상태는 보존합니다. project.status=TAKEN_DOWN이면 결제 버튼을 차단하고
+            프로젝트 상세 refundStatus를 확인합니다. 미완료 환불을 완료로 표시하지 않습니다.
+            """)
     @GetMapping("/{participationId}")
     public BaseResponse<TicketDetails> detail(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
@@ -70,7 +80,12 @@ public class TicketController {
         return BaseResponse.success(lifecycle.cancel(memberId, positiveId("participationId", participationId)));
     }
 
-    @Operation(summary = "수령 확인", description = "발송 완료된 뱃표를 수령 완료 처리합니다.")
+    @Operation(summary = "수령 확인", description = """
+            실제 굿즈를 받은 팬 본인이 발송 완료 뱃표를 수령 완료로 확인합니다.
+            이미 수령한 뱃표의 재요청은 같은 receivedAt을 반환합니다. 다른 팬의 뱃표는 404입니다.
+            배송 조회 링크 방문이나 국제 발송만으로 자동 수령 처리하지 않습니다. 자동 수령 기간은 없습니다.
+            성공 후 진행 중/지난 뱃표 목록과 상세를 다시 조회하세요.
+            """)
     @PostMapping("/{participationId}/receipt")
     public BaseResponse<TicketReceipt> receive(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
@@ -80,8 +95,14 @@ public class TicketController {
 
     @Operation(summary = "뱃표 결제 정보 조회", description = """
             결제가 열린 본인 뱃표의 확정 금액과 상태를 읽습니다. 경로에 내 뱃표 목록 또는 탑승 응답의 `participationId`를 넣으세요.
+              project.status=TAKEN_DOWN이면 pgPayment를 제공하지 않습니다. 과거 내역 조회만 허용하며 결제창을 열지 않습니다.
             `method.type`이 `CARD`인 뱃표는 ‘지금 결제하기’를 눌렀을 때 같은 뱃표 ID로 카드 결제를 요청합니다.
             상품·배송·세금의 원화 기준 내역은 `amounts`에서 확인합니다. 카드 주문 생성 후 `charge`는 저장된 실제 청구액입니다.
+            `displayAmounts`는 사용자 표시 통화의 참고 금액이며 실제 청구액이 아닙니다.
+            CARD는 `checkoutState`로 완료 확인과 같은 상태를 읽고 `canPay=true`일 때 POST로 결제창 준비를 요청합니다.
+            `REVIEW_REQUIRED`·`CANCELLED`·`PAID`·`REFUNDED`·`EXPIRED`는 다시 결제창을 열지 않습니다.
+            개인 기한은 최초 배정/승격부터 최대 24시간이며 `paymentDeadline`은 전체 기한과 개인 기한 중 빠른 시각입니다.
+            자동결제·저장 카드 등록·12시간 자동 재시도는 현재 단건 계약에 포함하지 않습니다.
             """)
     @GetMapping("/{participationId}/payment")
     public BaseResponse<TicketPaymentDetails> payment(

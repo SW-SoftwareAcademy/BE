@@ -11,6 +11,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Getter
 @Entity
@@ -27,6 +28,9 @@ public class ProjectShippingPolicy {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, updatable = false)
     private Map<String, List<ProjectCountry.ShippingTier>> shipping;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(updatable = false)
+    private Set<String> disabledCountries;
     @Column(nullable = false, updatable = false)
     private Long updatedBy;
     @CreationTimestamp
@@ -34,8 +38,18 @@ public class ProjectShippingPolicy {
     private LocalDateTime savedAt;
 
     public ProjectShippingPolicy(long version, Map<String, List<ProjectCountry.ShippingTier>> shipping, Long updatedBy) {
+        this(version, shipping, Set.of(), updatedBy);
+    }
+
+    public ProjectShippingPolicy(long version, Map<String, List<ProjectCountry.ShippingTier>> shipping,
+                                 Set<String> disabledCountries, Long updatedBy) {
         this.version = version;
         this.shipping = Map.copyOf(shipping);
+        this.disabledCountries = Set.copyOf(disabledCountries);
         this.updatedBy = updatedBy;
+    }
+
+    public Set<String> getDisabledCountries() {
+        return disabledCountries == null ? Set.of() : disabledCountries;
     }
 }

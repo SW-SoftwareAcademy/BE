@@ -168,6 +168,30 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private MemberStatus status;
 
+    /** 기간제 정지의 종료 시각. 무기한 정지·정지 없음은 null이며 status로 구분한다. */
+    private LocalDateTime suspendedUntil;
+
+    /** 관리자 제재(정지·해제)마다 올라가는 버전. 회원 상세의 version·expectedVersion 비교에 쓴다. */
+    @Column(nullable = false)
+    @ColumnDefault("0")
+    private long sanctionVersion;
+
+    public void suspend(LocalDateTime until) {
+        status = MemberStatus.SUSPENDED;
+        suspendedUntil = until;
+        sanctionVersion++;
+    }
+
+    public void liftSuspension() {
+        status = MemberStatus.ACTIVE;
+        suspendedUntil = null;
+        sanctionVersion++;
+    }
+
+    public boolean suspensionExpired(LocalDateTime now) {
+        return status == MemberStatus.SUSPENDED && suspendedUntil != null && !suspendedUntil.isAfter(now);
+    }
+
     @Builder(access = AccessLevel.PRIVATE)
     private Member(
             String email,

@@ -59,10 +59,18 @@ public class ArtistPostQueryService {
     private final SurveyResponseRepository responses;
     private final ParticipationRepository participations;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PageResponse<PostView> list(Long artistId, Long memberId, Pageable page) {
         artists.findPublicById(artistId).orElseThrow(() -> new CustomException(ArtistErrorCode.ARTIST_NOT_FOUND));
-        return PageResponse.from(render(posts.findAllByArtistIdOrderByCreatedAtDescIdDesc(artistId, page), fanId(memberId), false));
+        Long viewer = fanId(memberId);
+        var rows = posts.findAllByArtistIdOrderByCreatedAtDescIdDesc(artistId, page);
+        var result = PageResponse.from(render(rows, viewer, false));
+        if (viewer != null && page.getPageNumber() == 0 && rows.hasContent()) {
+            LocalDateTime latest = rows.getContent().getFirst().getCreatedAt();
+            LocalDateTime cutoff = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+            follows.markChecked(viewer, artistId, latest.isAfter(cutoff) ? cutoff : latest);
+        }
+        return result;
     }
 
     @Transactional(readOnly = true)

@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Participation extends BaseTimeEntity {
+    public static final int PERSONAL_PAYMENT_WINDOW_HOURS = 24;
     public enum Type { BOARDING, WAITING }
     public enum ClosureReason { USER_CANCELLED, PAYMENT_EXPIRED, RECRUIT_FAILED, WAITING_ENDED }
 
@@ -127,7 +128,7 @@ public class Participation extends BaseTimeEntity {
 
     public LocalDateTime maximumPersonalPaymentDeadline() {
         LocalDateTime assignedAt = promotedAt == null ? project.getPaymentOpenedAt() : promotedAt;
-        return assignedAt == null ? null : assignedAt.plusHours(24);
+        return assignedAt == null ? null : assignedAt.plusHours(PERSONAL_PAYMENT_WINDOW_HOURS);
     }
 
     public ParticipationStatus displaySourceStatus() {

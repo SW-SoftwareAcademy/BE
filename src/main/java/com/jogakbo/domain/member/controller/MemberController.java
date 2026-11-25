@@ -46,8 +46,10 @@ public class MemberController {
 
     @Operation(summary = "내 팔로잉 작가 목록 조회", description = """
             현재 로그인한 팬이 팔로우한 공개 작가를 페이지로 조회합니다.
-            게시물 연동 전에는 최근 팔로우 순으로 조회하며, 새 글 표시는 false를 반환합니다.
-            진행 중인 배 수는 공동제작 연동 전까지 0을 반환합니다.
+            최근 소식 순으로 조회하며 게시물이 없는 작가는 팔로우 시각을 사용합니다.
+            진행 중인 배 수와 기존 확인 시각 이후 새 게시물 여부를 반환합니다.
+            확인 시각이 없으면 팔로우 시각 기준이며 이 조회는 확인 시각을 변경하지 않습니다.
+            작가 게시물 첫 페이지 열람 시 본인의 새 소식 확인 시각이 갱신됩니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 페이지 조건")

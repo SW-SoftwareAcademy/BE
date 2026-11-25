@@ -7,8 +7,13 @@ import lombok.Getter;
 public class RetryAfterException extends CustomException {
     private final long retryAfterSeconds;
 
-    public RetryAfterException(AuthErrorCode code, long retryAfterSeconds) {
+    public RetryAfterException(com.jogakbo.global.exception.BaseErrorCode code, long retryAfterSeconds) {
         super(code);
+        this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+    }
+
+    public RetryAfterException(com.jogakbo.global.exception.BaseErrorCode code, long retryAfterSeconds, Object data) {
+        super(code, data);
         this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
     }
 }
