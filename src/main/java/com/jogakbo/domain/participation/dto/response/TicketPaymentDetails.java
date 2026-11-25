@@ -11,7 +11,9 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    Amounts amounts, Method method, TicketDetails.Destination destination,
                                    Failure lastFailure, PgPayment pgPayment, LocalDateTime paidAt, CardCharge charge,
                                    DisplayAmounts displayAmounts) {
-    public record ProjectSummary(Long projectId, String title, String artistName) {}
+    public record ProjectSummary(Long projectId, String title, String artistName,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
+                                 com.jogakbo.domain.project.entity.ProjectStatus status) {}
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,
                           int domesticShippingFee, int dutiesAndTaxes, int totalAmount, Integer totalAmountUsd,
                           String totalAmountUsdc, Long quotedTotalAmount) {}

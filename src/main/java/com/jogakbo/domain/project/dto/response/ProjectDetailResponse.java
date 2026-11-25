@@ -32,11 +32,13 @@ public record ProjectDetailResponse(
         Participation myParticipation,
         Failure failure,
         PriceDisplay displayPrice,
-        List<DisplayPriceTier> displayPriceTiers
+        List<DisplayPriceTier> displayPriceTiers,
+        @Schema(description = "내려간 배의 실제 환불 작업 상태. POLICY_PENDING은 대상 범위 확인 대기이며 완료가 아닙니다. 작업이 없으면 null", nullable = true)
+        String refundStatus
 ) {
-    public static ProjectDetailResponse takenDown(Project project) {
+    public static ProjectDetailResponse takenDown(Project project, String refundStatus) {
         return new ProjectDetailResponse(project.getId(), project.getTitle(), ProjectDisplayState.TAKEN_DOWN, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, refundStatus);
     }
 
     public record ArtistSummary(Long artistId, String name, boolean verified, String profileImageUrl, boolean following) {}
