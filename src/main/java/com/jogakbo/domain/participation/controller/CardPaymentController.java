@@ -49,6 +49,8 @@ public class CardPaymentController {
               카드 번호와 CVC는 결제창에서 입력합니다. Swagger로 이 API를 호출하면 결제창에 필요한 값까지 확인할 수 있습니다.
             - **완료 확인 ID**로 `data.paymentId`를 보관하세요. SDK에는 `data.pgPayment.paymentId`를 사용합니다.
             - 실패 후 결제 기간 내에 다시 호출하면 같은 포트원 주문 ID를 반환합니다.
+            - 신규 주문의 상점·채널·주문명과 실제 청구 USD를 저장합니다. 재시도는 저장값을 유지하며
+              설정 채널이 달라지면 PAYMENT503_01로 차단합니다. 기존 주문은 기존 통화·금액을 유지합니다.
             """)
     @ApiResponse(responseCode = "200", description = "포트원 주문 사전 등록 성공. 앱에서 결제창을 열 수 있음", useReturnTypeSchema = true,
             content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "결제창 요청 값", value = """
@@ -139,6 +141,9 @@ public class CardPaymentController {
             처리하는 이벤트는 `Transaction.Paid`, `Transaction.Failed`, `Transaction.Cancelled`입니다.
             이미 승인한 주문의 전액 취소는 포트원에서 확인한 뒤 환불로 반영합니다.
             `data.paymentId`는 `data.pgPayment.paymentId`와 같은 포트원 주문 ID입니다.
+            이벤트 도착 순서보다 서버 조회의 최신 상태를 우선합니다. 전액 취소가 승인보다 먼저 도착해도
+            원승인 시각·저장 금액·통화·상점·채널을 확인하면 환불 영수증을 보존하며 좌석을 새로 배정하지 않습니다.
+            부분 취소는 전액 환불로 표시하지 않습니다. 운영 환불 요청과 자동환불 정책은 이 API 범위 밖입니다.
             """)
     @ApiResponse(responseCode = "200", description = "알림 수신 성공. 응답 본문 비어 있음", content = @Content)
     @ApiResponse(responseCode = "400", description = "잘못된 JSON 본문", content = @Content)

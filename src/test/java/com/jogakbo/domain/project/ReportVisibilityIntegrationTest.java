@@ -95,7 +95,8 @@ class ReportVisibilityIntegrationTest extends ReportTestSupport {
         jdbc.update("update payments set pg_payment_id=?,charge_currency='USD',charge_amount_minor=920,payment_deadline=? where participation_id=?",
                 "jogakbocard" + UUID.randomUUID().toString().replace("-", ""), java.time.LocalDateTime.now().plusDays(2), ticket);
         mvc.perform(get("/api/v1/participations/" + ticket + "/payment").header("Authorization", token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pgPayment").isNotEmpty());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pgPayment").isNotEmpty())
+                .andExpect(jsonPath("$.data.canPay").value(true));
         long report = submit(project, bearer(saveMember(MemberType.FAN)));
         resolve(admin(), "PROJECT", project, List.of(report), "TAKE_DOWN_PROJECT", "정책 확인", revision(project), null, 200);
         mvc.perform(post(PROJECTS + "/" + project + "/participations").header("Authorization", token)
@@ -108,6 +109,8 @@ class ReportVisibilityIntegrationTest extends ReportTestSupport {
                 .andExpect(jsonPath("$.data.paymentProgress").isEmpty());
         mvc.perform(get("/api/v1/participations/" + ticket + "/payment").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.status").value("TAKEN_DOWN"))
+                .andExpect(jsonPath("$.data.canPay").value(false))
+                .andExpect(jsonPath("$.data.checkoutState").value("EXPIRED"))
                 .andExpect(jsonPath("$.data.pgPayment").isEmpty()).andExpect(jsonPath("$.data.charge").isNotEmpty());
         mvc.perform(get(PROJECTS + "/" + project)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.refundStatus").value("POLICY_PENDING")).andExpect(jsonPath("$.data.artist").isEmpty());

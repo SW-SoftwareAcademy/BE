@@ -98,6 +98,11 @@ public class TicketController {
               project.status=TAKEN_DOWN이면 pgPayment를 제공하지 않습니다. 과거 내역 조회만 허용하며 결제창을 열지 않습니다.
             `method.type`이 `CARD`인 뱃표는 ‘지금 결제하기’를 눌렀을 때 같은 뱃표 ID로 카드 결제를 요청합니다.
             상품·배송·세금의 원화 기준 내역은 `amounts`에서 확인합니다. 카드 주문 생성 후 `charge`는 저장된 실제 청구액입니다.
+            `displayAmounts`는 사용자 표시 통화의 참고 금액이며 실제 청구액이 아닙니다.
+            CARD는 `checkoutState`로 완료 확인과 같은 상태를 읽고 `canPay=true`일 때 POST로 결제창 준비를 요청합니다.
+            `REVIEW_REQUIRED`·`CANCELLED`·`PAID`·`REFUNDED`·`EXPIRED`는 다시 결제창을 열지 않습니다.
+            개인 기한은 최초 배정/승격부터 최대 24시간이며 `paymentDeadline`은 전체 기한과 개인 기한 중 빠른 시각입니다.
+            자동결제·저장 카드 등록·12시간 자동 재시도는 현재 단건 계약에 포함하지 않습니다.
             """)
     @GetMapping("/{participationId}/payment")
     public BaseResponse<TicketPaymentDetails> payment(
