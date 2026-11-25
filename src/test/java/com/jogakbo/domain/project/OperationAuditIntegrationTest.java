@@ -1,5 +1,8 @@
 package com.jogakbo.domain.project;
 
+import com.jogakbo.domain.common.entity.OperationAuditLog;
+import com.jogakbo.domain.common.repository.OperationAuditLogRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
@@ -24,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OperationAuditIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String LOGS = "/api/v1/admin/audit-logs";
     private static final String SETTINGS = "/api/v1/admin/operation-settings";
+    @Autowired OperationAuditLogRepository auditLogs;
 
     @BeforeEach void clean() {
         jdbc.update("DELETE FROM operation_audit_logs");
@@ -152,11 +156,11 @@ class OperationAuditIntegrationTest extends ProjectLifecycleTestSupport {
         return members.saveAndFlush(actor);
     }
     private long log(Member actor, String category, String title, LocalDateTime time) {
-        jdbc.update("""
-                INSERT INTO operation_audit_logs(category,action_type,target_type,target_id,target_title,actor_id,actor_name,
-                  summary,before_values,after_values,occurred_at) VALUES(?, 'ISOLATED_FIXTURE','OPERATION_POLICY',1,?,?,?,
-                  'Isolated test summary',%s,%s,?)
-                """.formatted(jsonParameter(), jsonParameter()), category, title, actor.getId(), actor.getNickname(), "{}", "{}", time);
-        return jdbc.queryForObject("SELECT MAX(id) FROM operation_audit_logs", Long.class);
+        var log = OperationAuditLog.settings("ISOLATED_FIXTURE", 1L, title, actor.getId(), actor.getNickname(),
+                "Isolated test summary", Map.of(), Map.of());
+        ReflectionTestUtils.setField(log, "category", category);
+        ReflectionTestUtils.setField(log, "occurredAt", time);
+        // Use the application's Hibernate JDBC timezone conversion on both writes and reads.
+        return auditLogs.save(log).getId();
     }
 }
