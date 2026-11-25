@@ -196,7 +196,7 @@ public class Project extends BaseTimeEntity {
     }
 
     public boolean canShip() {
-        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null;
+        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null && sampleCompletedAt != null;
     }
 
     public void completeShipping() {

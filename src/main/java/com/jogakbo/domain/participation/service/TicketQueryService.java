@@ -23,6 +23,9 @@ import com.jogakbo.domain.participation.repository.ParticipationWalletRepository
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
+import com.jogakbo.domain.post.repository.ArtistPostRepository;
+import com.jogakbo.domain.project.service.ShipmentTrackingLinks;
+import org.springframework.data.domain.PageRequest;
 import com.jogakbo.global.common.PageInfo;
 import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
@@ -57,6 +60,7 @@ public class TicketQueryService {
     private final ProjectCountryRepository countries;
     private final MemberAddressRepository addresses;
     private final ExchangeRates exchangeRates;
+    private final ArtistPostRepository posts;
 
     public TicketList list(Long memberId, TicketListRequest request) {
         var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
@@ -106,7 +110,7 @@ public class TicketQueryService {
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
                 timeline(ticket, payment, country), progress, destination(ticket), amounts, paid,
                 delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount),
-                TicketDisplayState.from(ticket, payment), display);
+                TicketDisplayState.from(ticket, payment), display, latestUpdate(project));
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
@@ -260,8 +264,15 @@ public class TicketQueryService {
         }
         return new TicketDetails.Delivery(country == null ? null : country.getCarrier(),
                 country == null ? null : country.getTrackingNumber(),
-                country == null ? null : country.getTrackingUrl(),
-                country == null ? null : country.getShippedAt(), ticket.getReceivedAt());
+                country == null ? null : ShipmentTrackingLinks.resolve(country.getCarrier(), country.getTrackingNumber(), country.getTrackingUrl()),
+                country == null ? null : country.getShippedAt(), ticket.getReceivedAt(), "INTERNATIONAL", null, null);
+    }
+
+    private TicketDetails.ProjectUpdate latestUpdate(Project project) {
+        if (project.getStatus() == com.jogakbo.domain.project.entity.ProjectStatus.TAKEN_DOWN) return null;
+        return posts.findProjectUpdates(project.getArtist().getId(), project.getId(), PageRequest.of(0, 1)).stream()
+                .findFirst().map(post -> new TicketDetails.ProjectUpdate(post.getId(), post.getContent(),
+                        post.getImageUrls() == null ? List.of() : post.getImageUrls(), post.getCreatedAt())).orElse(null);
     }
 
     private static List<TicketDetails.TimelineStep> timeline(
@@ -282,12 +293,11 @@ public class TicketQueryService {
             dates.put(Step.PAYMENT, payment == null ? null : payment.getPaidAt());
             if (ticket.getStatus() == ParticipationStatus.PRODUCTION || ticket.getStatus() == ParticipationStatus.SHIPPED
                     || ticket.getStatus() == ParticipationStatus.RECEIVED) {
-                if (TicketDisplayState.from(ticket, payment) == TicketDisplayState.DEPARTED
-                        || ticket.getStatus() == ParticipationStatus.RECEIVED) {
-                    dates.put(Step.DEPARTED, project.getDepartedAt());
-                }
+                dates.put(Step.DEPARTED, project.getDepartedAt());
                 dates.put(Step.PRODUCTION, project.getProductionStartedAt());
-                dates.put(Step.SHIPPED, country == null ? null : country.getShippedAt());
+                if (ticket.getStatus() == ParticipationStatus.SHIPPED || ticket.getStatus() == ParticipationStatus.RECEIVED) {
+                    dates.put(Step.SHIPPED, country == null ? null : country.getShippedAt());
+                }
             }
         }
         return Arrays.stream(Step.values()).map(step -> {

@@ -35,6 +35,9 @@ class ProjectProductionIntegrationTest extends ProjectLifecycleTestSupport {
         String fanToken = bearer(fan);
         destination(id, "JP", 1);
         long ticketId = paidTicket(id, fan, "JP", 1, "DEPARTURE_PENDING");
+        var unpaid = saveMember(MemberType.FAN);
+        String unpaidToken = bearer(unpaid);
+        ticketWithPayment(id, unpaid, "JP", 2, "PRODUCTION", "WAITING");
         jdbc.update("UPDATE projects SET payment_completed_at = ?, payment_deadline = ? WHERE id = ?",
                 CREATED_AT, CREATED_AT.plusHours(48), id);
 
@@ -62,6 +65,12 @@ class ProjectProductionIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.displayState").value("PRODUCTION_COMPLETE"))
                 .andExpect(jsonPath("$.data.production.canShip").value(true));
+        mvc.perform(get("/api/v1/participations/{id}", ticketId).header("Authorization", fanToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.latestProjectUpdate.content").value("샘플 사진"))
+                .andExpect(jsonPath("$.data.latestProjectUpdate.imageUrls.length()").value(1));
+        mvc.perform(get("/api/v1/notifications").header("Authorization", unpaidToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
     }
 
     @Test
