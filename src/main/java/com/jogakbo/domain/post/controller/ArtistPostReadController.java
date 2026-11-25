@@ -25,6 +25,8 @@ public class ArtistPostReadController {
     @Operation(summary = "작가 게시물 목록 조회", description = """
             공개 작가의 게시물을 최근순으로 조회합니다. 프로필 게시물 탭과 굿즈 제안의 작품 선택에 사용합니다.
             이미지 순서를 유지합니다. 로그인한 팬의 좋아요 여부를 함께 표시합니다.
+            팔로우한 작가의 첫 페이지를 성공적으로 열면 본인 관계의 새 소식 확인 시각만 갱신합니다.
+            익명 조회·두 번째 이후 페이지는 확인 처리하지 않고, 다른 팬의 관계에는 영향을 주지 않습니다. 확인 시각은 뒤로 가지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 페이지 조건")
