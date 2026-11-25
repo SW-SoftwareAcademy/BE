@@ -22,6 +22,7 @@ import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import com.jogakbo.domain.participation.repository.ParticipationWalletRepository;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
+import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import com.jogakbo.global.common.PageInfo;
 import com.jogakbo.global.common.ExchangeRates;
@@ -80,9 +81,9 @@ public class TicketQueryService {
                 .findFirst().orElse(null);
         long participantCount = destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var summary = new TicketDetails.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getId(), project.getArtist().getArtistName());
+                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus());
         var effectiveStatus = ticket.displaySourceStatus();
-        var progress = effectiveStatus == PAYMENT_PENDING
+        var progress = effectiveStatus == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
         var paid = payment != null && payment.getPaidAt() != null
                 ? new TicketDetails.Payment(payment.getId(), payment.getPaymentMethodType(), payment.getPaidAt()) : null;
@@ -120,7 +121,7 @@ public class TicketQueryService {
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND));
         Project project = ticket.getProject();
         var summary = new TicketPaymentDetails.ProjectSummary(
-                project.getId(), project.getTitle(), project.getArtist().getArtistName());
+                project.getId(), project.getTitle(), project.getArtist().getArtistName(), project.getStatus());
         var amounts = new TicketPaymentDetails.Amounts(payment.getUnitPrice(), payment.getItemAmount(),
                 payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
                 payment.getDutiesAndTaxes(), payment.getTotalAmount(), null, decimal(payment.getTotalAmountUsdc()),
@@ -139,6 +140,7 @@ public class TicketQueryService {
                 payment.getLastFailedAt(), payment.getLastFailureCode(), payment.getLastFailureMessage(), payment.getNextRetryAt());
         var charge = cardPayment && payment.getPgPaymentId() != null ? CardCharge.from(payment) : null;
         var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED && charge != null
+                && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(), project.getTitle(),
                         charge.amountMinor(), charge.currency()) : null;
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
@@ -191,7 +193,7 @@ public class TicketQueryService {
         ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getArtistName());
+                project.getArtist().getArtistName(), project.getStatus());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
                 ? progressByProject.get(project.getId()) : null;
         Integer paymentAmount = status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null;
@@ -199,7 +201,7 @@ public class TicketQueryService {
         return new TicketList.Item(ticket.getId(), status, ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(),
                 summary, ticket.getCountryCode(), ticket.getQuantity(),
                 paymentAmount,
-                status == PAYMENT_PENDING ? deadline(ticket, payment) : null,
+                status == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN ? deadline(ticket, payment) : null,
                 boarding ? project.getCurrentQuantity() : null, boarding ? project.getGoalQuantity() : null,
                 boarding ? project.getFundingEndAt() : null, progress == null ? null : progress.paid(),
                 progress == null ? null : progress.total(), null,

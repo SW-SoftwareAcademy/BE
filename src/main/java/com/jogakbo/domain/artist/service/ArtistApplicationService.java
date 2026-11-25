@@ -38,6 +38,9 @@ public class ArtistApplicationService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArtistApplicationResponse.Submitted apply(Long memberId, ArtistApplicationRequest request) {
         var member = members.lockUser(memberId);
+        if (member.getArtistStatus() == ArtistStatus.REVOKED) {
+            throw new CustomException(com.jogakbo.global.exception.GlobalErrorCode.ACCESS_DENIED);
+        }
         if (member.getArtistStatus() == ArtistStatus.APPROVED) {
             throw new CustomException(ArtistApplicationErrorCode.ARTIST_ALREADY_APPROVED);
         }

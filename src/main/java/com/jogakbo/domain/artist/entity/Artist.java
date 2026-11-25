@@ -72,6 +72,18 @@ public class Artist extends BaseTimeEntity {
     @ColumnDefault("false")
     private boolean verified;
 
+    @Column(nullable = false)
+    @ColumnDefault("0")
+    private int warningCount;
+
+    public void warn() { warningCount++; }
+    private LocalDateTime verificationRevokedAt;
+
+    public void revokeVerification() {
+        verified = false;
+        verificationRevokedAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+    }
+
     @OptimisticLock(excluded = true)
     @Column(nullable = false)
     @ColumnDefault("0")

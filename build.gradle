@@ -60,6 +60,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Full integration suites retain large Spring contexts in the test worker.
+    maxHeapSize = '1g'
 }
 
 tasks.withType(JavaCompile).configureEach {
