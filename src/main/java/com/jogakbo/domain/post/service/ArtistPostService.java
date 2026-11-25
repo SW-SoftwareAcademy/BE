@@ -71,7 +71,10 @@ public class ArtistPostService {
     private long notifyParticipants(Project project, boolean sample) {
         var eligible = EnumSet.copyOf(ParticipationStatus.ACTIVE);
         eligible.remove(ParticipationStatus.WAITING);
-        List<Long> recipients = tickets.findByProjectIdAndStatusIn(project.getId(), eligible).stream()
+        var participants = project.getStatus() == ProjectStatus.PRODUCTION || project.getStatus() == ProjectStatus.SHIPPED
+                ? tickets.findPaidShipmentTickets(project.getId())
+                : tickets.findByProjectIdAndStatusIn(project.getId(), eligible);
+        List<Long> recipients = participants.stream()
                 .map(Participation::getMemberId).distinct().toList();
         var active = members.findAllById(recipients).stream()
                 .filter(member -> member.getRole() == MemberRole.USER && member.getStatus() == MemberStatus.ACTIVE).toList();

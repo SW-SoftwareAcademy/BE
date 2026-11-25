@@ -44,7 +44,7 @@ public class ArtistDiscoveryRepository {
                    (select count(*) from projects p where p.artist_id = a.id and
             """ + ACTIVE_PROJECT + """
                    ) as active_count,
-                   (select max(t.created_at) from posts t where t.artist_id = a.id and t.created_at <= :postCutoff) as latest_post
+                   (select max(t.created_at) from posts t where t.hidden = false and t.artist_id = a.id and t.created_at <= :postCutoff) as latest_post
             from artists a join members m on m.id = a.member_id
             where m.role = 'USER' and m.artist_status = 'APPROVED' and m.status = 'ACTIVE'
             """;
@@ -56,7 +56,7 @@ public class ArtistDiscoveryRepository {
             params.addValue("term", request.keyword().toLowerCase(java.util.Locale.ROOT));
             where.append("""
                      and (locate(:term, lower(c.artist_name)) > 0 or locate(:term, lower(coalesce(c.romanized_name,''))) > 0
-                     or exists (select 1 from posts t where t.artist_id = c.id and t.created_at <= :postCutoff
+                     or exists (select 1 from posts t where t.hidden = false and t.artist_id = c.id and t.created_at <= :postCutoff
                                 and locate(:term, lower(t.content)) > 0)
                      or exists (select 1 from projects p where p.artist_id = c.id and
                     """).append(PUBLIC_PROJECT).append("""
@@ -129,7 +129,7 @@ public class ArtistDiscoveryRepository {
         return jdbc.queryForList("""
                 select id from (
                     select id,artist_id,created_at,row_number() over(partition by artist_id order by created_at desc,id desc) as preview_rank
-                    from posts where artist_id in (:ids) and created_at <= :postCutoff and image_urls is not null and length(image_urls) > 2
+                    from posts where hidden = false and artist_id in (:ids) and created_at <= :postCutoff and image_urls is not null and length(image_urls) > 2
                 ) ranked where preview_rank <= 3 order by created_at desc,id desc
                 """, parameters(now).addValue("ids", ids), Long.class);
     }

@@ -19,6 +19,9 @@ import java.time.LocalDateTime;
 public interface ProjectRepository extends Repository<Project, Long>, JpaSpecificationExecutor<Project> {
     long count();
 
+    @Query("select p.id from Project p where p.artist.id = :artistId and p.status in :statuses order by p.id")
+    List<Long> findModerationCandidates(Long artistId, Collection<ProjectStatus> statuses);
+
     Project save(Project project);
 
     Optional<Project> findByArtistIdAndRegistrationKey(Long artistId, String registrationKey);

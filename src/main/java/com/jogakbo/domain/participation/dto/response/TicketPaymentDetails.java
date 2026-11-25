@@ -16,7 +16,9 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    CardCheckout.State checkoutState,
                                    @Schema(description = "CARD 결제 요청을 다시 시작할 수 있는지. 서버 설정·PG 가용성은 POST에서 확인")
                                    boolean canPay) {
-    public record ProjectSummary(Long projectId, String title, String artistName) {}
+    public record ProjectSummary(Long projectId, String title, String artistName,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
+                                 com.jogakbo.domain.project.entity.ProjectStatus status) {}
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,
                           int domesticShippingFee, int dutiesAndTaxes, int totalAmount, Integer totalAmountUsd,
                           String totalAmountUsdc, Long quotedTotalAmount) {}

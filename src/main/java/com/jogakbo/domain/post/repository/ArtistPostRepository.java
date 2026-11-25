@@ -17,7 +17,7 @@ import java.util.List;
 public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
     String PUBLIC_POST = """
             from ArtistPost p join Artist a on a.id = p.artistId join a.member m
-            where
+            where p.hidden = false and
             """ + ArtistRepository.PUBLIC_ARTIST_OWNER;
     String FOLLOWED_RECENT_POSTS = PUBLIC_POST + """
              and p.createdAt between :since and :now
@@ -25,13 +25,20 @@ public interface ArtistPostRepository extends Repository<ArtistPost, Long> {
             """;
 
     ArtistPost save(ArtistPost post);
+    Optional<ArtistPost> findById(Long id);
     List<ArtistPost> findAllByIdIn(Collection<Long> ids);
     Optional<ArtistPost> findByIdAndArtistId(Long id, Long artistId);
 
+    @Query(value = "select p " + PUBLIC_POST + " and p.artistId = :artistId order by p.createdAt desc, p.id desc",
+            countQuery = "select count(p) " + PUBLIC_POST + " and p.artistId = :artistId")
     Page<ArtistPost> findAllByArtistIdOrderByCreatedAtDescIdDesc(Long artistId, Pageable page);
 
     @Query("select p " + PUBLIC_POST + " and p.id = :id")
     Optional<ArtistPost> findPublicById(Long id);
+
+    @Query("select p " + PUBLIC_POST + " and p.artistId = :artistId and p.linkedProjectId = :projectId"
+            + " and p.linkType = 'PROJECT' order by p.createdAt desc, p.id desc")
+    List<ArtistPost> findProjectUpdates(Long artistId, Long projectId, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p " + PUBLIC_POST + " and p.id = :id")

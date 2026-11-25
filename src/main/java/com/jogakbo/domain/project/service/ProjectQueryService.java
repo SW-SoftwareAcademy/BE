@@ -24,6 +24,8 @@ import com.jogakbo.domain.project.repository.ProjectInquiryRepository;
 import com.jogakbo.domain.project.repository.ProjectLikeRepository;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.survey.entity.Survey;
+import com.jogakbo.domain.report.entity.ModerationRefundWork;
+import com.jogakbo.domain.report.repository.ModerationRefundWorkRepository;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
@@ -58,6 +60,7 @@ public class ProjectQueryService {
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
     private final ExchangeRates exchangeRates;
+    private final ModerationRefundWorkRepository moderationRefunds;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         Optional<Member> viewer = fan(memberId);
@@ -102,7 +105,8 @@ public class ProjectQueryService {
         Project project = projects.findByIdAndStatusIn(projectId, Arrays.asList(ProjectStatus.values()))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         if (project.getStatus() == ProjectStatus.TAKEN_DOWN) {
-            return ProjectDetailResponse.takenDown(project);
+            return ProjectDetailResponse.takenDown(project,
+                    moderationRefunds.findByProjectId(projectId).map(ModerationRefundWork::getStatus).orElse(null));
         }
 
         Optional<Member> viewer = fan(memberId);
@@ -163,7 +167,7 @@ public class ProjectQueryService {
                 liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure,
                 quote.price(project.getUnitPrice()), project.getPriceTiers().stream()
                 .map(tier -> new ProjectDetailResponse.DisplayPriceTier(tier.fromQuantity(), quote.price(tier.unitPrice())))
-                .toList());
+                .toList(), null);
     }
 
     private Optional<Member> fan(Long memberId) {

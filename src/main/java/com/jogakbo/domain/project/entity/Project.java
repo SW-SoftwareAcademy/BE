@@ -196,12 +196,14 @@ public class Project extends BaseTimeEntity {
     }
 
     public boolean canShip() {
-        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null;
+        return status == ProjectStatus.PRODUCTION && productionCompletedAt != null && sampleCompletedAt != null;
     }
 
     public void completeShipping() {
         status = ProjectStatus.SHIPPED;
     }
+
+    public void takeDown() { status = ProjectStatus.TAKEN_DOWN; }
 
     public void awaitFailureDecision(String reason, LocalDateTime now) {
         status = ProjectStatus.FAILED;

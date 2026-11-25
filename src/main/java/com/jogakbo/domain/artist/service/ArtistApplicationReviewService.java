@@ -46,7 +46,7 @@ public class ArtistApplicationReviewService {
                 .orElseThrow(ArtistApplicationReviewService::notFound);
         if (request.getStatus() != ArtistRequest.Status.PENDING || request.getVersion() != input.expectedVersion()
                 || member.getStatus() != MemberStatus.ACTIVE || member.getRole() != MemberRole.USER
-                || member.getArtistStatus() == ArtistStatus.APPROVED) {
+                || member.getArtistStatus() == ArtistStatus.APPROVED || member.getArtistStatus() == ArtistStatus.REVOKED) {
             throw new CustomException(ArtistApplicationErrorCode.REVIEW_CONFLICT);
         }
 

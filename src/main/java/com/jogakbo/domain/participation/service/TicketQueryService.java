@@ -22,7 +22,11 @@ import com.jogakbo.domain.participation.repository.ParticipationRepository;
 import com.jogakbo.domain.participation.repository.ParticipationWalletRepository;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectCountry;
+import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
+import com.jogakbo.domain.post.repository.ArtistPostRepository;
+import com.jogakbo.domain.project.service.ShipmentTrackingLinks;
+import org.springframework.data.domain.PageRequest;
 import com.jogakbo.global.common.PageInfo;
 import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
@@ -57,6 +61,7 @@ public class TicketQueryService {
     private final ProjectCountryRepository countries;
     private final MemberAddressRepository addresses;
     private final ExchangeRates exchangeRates;
+    private final ArtistPostRepository posts;
 
     public TicketList list(Long memberId, TicketListRequest request) {
         var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
@@ -80,9 +85,9 @@ public class TicketQueryService {
                 .findFirst().orElse(null);
         long participantCount = destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var summary = new TicketDetails.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getId(), project.getArtist().getArtistName());
+                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus());
         var effectiveStatus = ticket.displaySourceStatus();
-        var progress = effectiveStatus == PAYMENT_PENDING
+        var progress = effectiveStatus == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
         var paid = payment != null && payment.getPaidAt() != null
                 ? new TicketDetails.Payment(payment.getId(), payment.getPaymentMethodType(), payment.getPaidAt()) : null;
@@ -106,7 +111,7 @@ public class TicketQueryService {
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
                 timeline(ticket, payment, country), progress, destination(ticket), amounts, paid,
                 delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount),
-                TicketDisplayState.from(ticket, payment), display);
+                TicketDisplayState.from(ticket, payment), display, latestUpdate(project));
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
@@ -120,7 +125,7 @@ public class TicketQueryService {
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND));
         Project project = ticket.getProject();
         var summary = new TicketPaymentDetails.ProjectSummary(
-                project.getId(), project.getTitle(), project.getArtist().getArtistName());
+                project.getId(), project.getTitle(), project.getArtist().getArtistName(), project.getStatus());
         var amounts = new TicketPaymentDetails.Amounts(payment.getUnitPrice(), payment.getItemAmount(),
                 payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
                 payment.getDutiesAndTaxes(), payment.getTotalAmount(), null, decimal(payment.getTotalAmountUsdc()),
@@ -140,6 +145,7 @@ public class TicketQueryService {
         var charge = cardPayment && payment.getPgPaymentId() != null ? CardCharge.from(payment) : null;
         var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED && charge != null
                 && CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now())
+                && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(),
                         payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
                         charge.amountMinor(), charge.currency()) : null;
@@ -195,7 +201,7 @@ public class TicketQueryService {
         ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getArtistName());
+                project.getArtist().getArtistName(), project.getStatus());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
                 ? progressByProject.get(project.getId()) : null;
         Integer paymentAmount = status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null;
@@ -203,7 +209,7 @@ public class TicketQueryService {
         return new TicketList.Item(ticket.getId(), status, ticket.visibleBoardingNumber(), ticket.visibleWaitingNumber(),
                 summary, ticket.getCountryCode(), ticket.getQuantity(),
                 paymentAmount,
-                status == PAYMENT_PENDING ? deadline(ticket, payment) : null,
+                status == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN ? deadline(ticket, payment) : null,
                 boarding ? project.getCurrentQuantity() : null, boarding ? project.getGoalQuantity() : null,
                 boarding ? project.getFundingEndAt() : null, progress == null ? null : progress.paid(),
                 progress == null ? null : progress.total(), null,
@@ -264,8 +270,15 @@ public class TicketQueryService {
         }
         return new TicketDetails.Delivery(country == null ? null : country.getCarrier(),
                 country == null ? null : country.getTrackingNumber(),
-                country == null ? null : country.getTrackingUrl(),
-                country == null ? null : country.getShippedAt(), ticket.getReceivedAt());
+                country == null ? null : ShipmentTrackingLinks.resolve(country.getCarrier(), country.getTrackingNumber(), country.getTrackingUrl()),
+                country == null ? null : country.getShippedAt(), ticket.getReceivedAt(), "INTERNATIONAL", null, null);
+    }
+
+    private TicketDetails.ProjectUpdate latestUpdate(Project project) {
+        if (project.getStatus() == com.jogakbo.domain.project.entity.ProjectStatus.TAKEN_DOWN) return null;
+        return posts.findProjectUpdates(project.getArtist().getId(), project.getId(), PageRequest.of(0, 1)).stream()
+                .findFirst().map(post -> new TicketDetails.ProjectUpdate(post.getId(), post.getContent(),
+                        post.getImageUrls() == null ? List.of() : post.getImageUrls(), post.getCreatedAt())).orElse(null);
     }
 
     private static List<TicketDetails.TimelineStep> timeline(
@@ -286,12 +299,11 @@ public class TicketQueryService {
             dates.put(Step.PAYMENT, payment == null ? null : payment.getPaidAt());
             if (ticket.getStatus() == ParticipationStatus.PRODUCTION || ticket.getStatus() == ParticipationStatus.SHIPPED
                     || ticket.getStatus() == ParticipationStatus.RECEIVED) {
-                if (TicketDisplayState.from(ticket, payment) == TicketDisplayState.DEPARTED
-                        || ticket.getStatus() == ParticipationStatus.RECEIVED) {
-                    dates.put(Step.DEPARTED, project.getDepartedAt());
-                }
+                dates.put(Step.DEPARTED, project.getDepartedAt());
                 dates.put(Step.PRODUCTION, project.getProductionStartedAt());
-                dates.put(Step.SHIPPED, country == null ? null : country.getShippedAt());
+                if (ticket.getStatus() == ParticipationStatus.SHIPPED || ticket.getStatus() == ParticipationStatus.RECEIVED) {
+                    dates.put(Step.SHIPPED, country == null ? null : country.getShippedAt());
+                }
             }
         }
         return Arrays.stream(Step.values()).map(step -> {

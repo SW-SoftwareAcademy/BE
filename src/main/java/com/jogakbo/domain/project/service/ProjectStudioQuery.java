@@ -196,6 +196,8 @@ public class ProjectStudioQuery {
         Long id = project.getId();
         var destinations = countries.findAllByProjectIdOrderByCountryCode(id);
         var paid = payments.findPaidTotal(id);
+        var shipmentTickets = tickets.findPaidShipmentTickets(id).stream()
+                .collect(Collectors.groupingBy(Participation::getCountryCode));
         var pending = people(id, PaymentFilter.PENDING, PageRequest.of(0, 20));
         var stage = new StudioProjectResponse.Production(project.getProductionStartedAt(), project.getSampleCompletedAt(),
                 project.getProductionCompletedAt(), project.canShip());
@@ -213,7 +215,8 @@ public class ProjectStudioQuery {
         if (!admin && project.getStatus() == ProjectStatus.PRODUCTION) {
             action.add("CREATE_POST");
             if (project.getSampleCompletedAt() == null) action.add("COMPLETE_SAMPLE");
-            action.add(stage.canShip() ? "SHIP_COUNTRY" : "COMPLETE_PRODUCTION");
+            if (project.getProductionCompletedAt() == null) action.add("COMPLETE_PRODUCTION");
+            if (stage.canShip()) action.add("SHIP_COUNTRY");
         }
         return new StudioProjectResponse.Detail(id, project.getStatus(), project.getVersion(), project.getTitle(),
                 project.getUnitPrice(), project.getGoalAmount(), project.getCurrentQuantity(),
@@ -223,9 +226,14 @@ public class ProjectStudioQuery {
                 project.getDepartedAt(), project.getExpectedShippingDate(), destinations.stream().map(country ->
                     new StudioProjectResponse.Country(country.getCountryCode(), country.getQuantity(), country.getParticipantCount(),
                         country.getShippedAt() == null ? "PENDING" : "SHIPPED", country.getCarrier(), country.getTrackingNumber(),
-                        country.getTrackingUrl(), country.getShippedAt(), country.getFeePerUnit(), country.getSortedShippingTiers().stream()
+                        ShipmentTrackingLinks.resolve(country.getCarrier(), country.getTrackingNumber(), country.getTrackingUrl()),
+                        country.getShippedAt(), country.getFeePerUnit(), country.getSortedShippingTiers().stream()
                         .filter(tier -> tier.fromQuantity() > country.getQuantity() && tier.feePerUnit() < country.getFeePerUnit())
-                        .findFirst().orElse(null))).toList(),
+                        .findFirst().orElse(null),
+                        shipmentTickets.getOrDefault(country.getCountryCode(), List.of()).size(),
+                        shipmentTickets.getOrDefault(country.getCountryCode(), List.of()).stream().mapToLong(Participation::getQuantity).sum(),
+                        shipmentTickets.getOrDefault(country.getCountryCode(), List.of()).stream()
+                                .filter(ticket -> ticket.getStatus() == ParticipationStatus.PRODUCTION).count())).toList(),
                 List.copyOf(action), admin ? null : stage, thumbnail(project), project.getGoodsType(),
                 project.getMaxQuantityPerPerson(), project.getFundedAmount(), project.getFundingEndAt(), project.getPriceTiers(),
                 paid.getPaidQuantity(), new StudioProjectResponse.RecruitmentDecision(

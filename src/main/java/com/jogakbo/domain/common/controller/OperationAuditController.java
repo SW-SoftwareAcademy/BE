@@ -25,7 +25,7 @@ public class OperationAuditController {
     @Operation(summary = "관리자 처리 기록 목록", description = """
             활성 관리자만 조회합니다. 기본 기간은 서울 날짜 기준 오늘을 포함한 최근 7일입니다.
             from/to는 양 끝 날짜를 포함하며 시각·ID 내림차순입니다. keyword는 대상 제목·처리 당시 관리자 이름의 부분 검색입니다.
-            현재 배송비·배송 국가 설정 변경부터 기록합니다. 과거 조치 이력을 임의 생성하지 않으며 다른 도메인의 기록 입력은 후속 연동입니다.
+            배송비·배송 국가 설정 변경과 신고 처리·경고·인증 해제·공동제작 내림을 기록합니다. 과거 이력은 임의 생성하지 않습니다.
             결과가 없으면 빈 content와 pageInfo를 반환합니다. 기록 수정·삭제 API는 제공하지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "처리 기록 목록")
