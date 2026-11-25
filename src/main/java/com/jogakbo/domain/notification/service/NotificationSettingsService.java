@@ -23,13 +23,13 @@ public class NotificationSettingsService {
 
     @Transactional(readOnly = true)
     public NotificationSettingsResponse get(Long memberId) {
-        Member member = members.findFan(memberId);
+        Member member = members.findUser(memberId);
         return NotificationSettingsResponse.from(member.getNotificationSettings(), marketingAgreedAt(member));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public NotificationSettingsResponse update(Long memberId, Changes changes) {
-        Member member = members.lockFan(memberId);
+        Member member = members.lockUser(memberId);
         NotificationSettings current = member.getNotificationSettings();
         current.update(changes.paymentAlert(), changes.deadlineAlert(), changes.newProjectAlert(),
                 changes.productionUpdateAlert(), changes.marketingAlert(), marketingAgreedAt(member) != null, LocalDateTime.now());
