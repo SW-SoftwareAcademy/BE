@@ -98,6 +98,31 @@ class PortOneCheckoutClient {
         }
     }
 
+    /** 확정 결제의 전액 취소. 같은 환불 건은 같은 Idempotency-Key를 써서 재시도해도 한 번만 취소된다. */
+    void cancelForRefund(String paymentId, String paymentStoreId, int currentCancellableAmount, String idempotencyKey, String reason) {
+        try {
+            rest.post().uri("/payments/{paymentId}/cancel", paymentId)
+                    .header("Idempotency-Key", "\"" + idempotencyKey + "\"")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("storeId", paymentStoreId == null || paymentStoreId.isBlank() ? storeId : paymentStoreId,
+                            "reason", reason, "currentCancellableAmount", currentCancellableAmount))
+                    .retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw new RefundRejected(e.getStatusCode().value(), e.getResponseBodyAsString());
+        } catch (RestClientException e) {
+            throw unavailable();
+        }
+    }
+
+    /** PG가 취소 요청을 거절함(이미 취소됨 포함). 실제 결과는 결제 조회로 다시 확인한다. */
+    static final class RefundRejected extends RuntimeException {
+        final int status;
+        RefundRejected(int status, String body) {
+            super("PortOne cancel rejected: " + status);
+            this.status = status;
+        }
+    }
+
     Optional<JsonNode> lookup(String paymentId) {
         return lookup(rest, paymentId);
     }

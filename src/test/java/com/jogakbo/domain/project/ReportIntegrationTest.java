@@ -203,13 +203,15 @@ class ReportIntegrationTest extends ReportTestSupport {
         assertThat(sqlString("select m.artist_status from members m join artists a on a.member_id=m.id where a.id=?", artist)).isEqualTo("REVOKED");
         for (long id : List.of(project, extra.get(0), extra.get(1))) {
             assertThat(sqlString("select status from projects where id=?", id)).isEqualTo("TAKEN_DOWN");
-            assertThat(sqlString("select status from moderation_refund_work where project_id=?", id)).isEqualTo("POLICY_PENDING");
         }
+        // 결제가 없는 배는 환불 없음, 제작 중 PAID 결제가 있는 배는 카드 자동 환불 진행.
+        assertThat(sqlString("select status from moderation_refund_work where project_id=?", project)).isEqualTo("NO_REFUND");
+        assertThat(sqlString("select status from moderation_refund_work where project_id=?", extra.get(1))).isEqualTo("IN_PROGRESS");
         assertThat(sqlString("select status from projects where id=?", extra.get(2))).isEqualTo("SHIPPED");
         assertThat(sqlString("select status from projects where id=?", extra.get(3))).isEqualTo("FAILED");
         assertThat(sqlString("select status from payments where participation_id=?", ticket)).isEqualTo("PAID");
         assertThat(sqlString("select status from participations where id=?", ticket)).isEqualTo("PRODUCTION");
-        assertThat(sqlString("select refund_summary from operation_audit_logs where id=?", last.get("auditLogId").asLong())).contains("POLICY_PENDING");
+        assertThat(sqlString("select refund_summary from operation_audit_logs where id=?", last.get("auditLogId").asLong())).contains("IN_PROGRESS");
         assertThat(jdbc.queryForObject("select count(*) from notifications where member_id=?", Long.class, participant.getId())).isEqualTo(1);
         mvc.perform(get(PROJECTS + "/" + project)).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("TAKEN_DOWN"));
     }

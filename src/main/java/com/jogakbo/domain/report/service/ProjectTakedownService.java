@@ -26,7 +26,7 @@ import java.util.Map;
 
 /**
  * 관리자 직접 공동제작 내리기(B14). 모집·결제·제작 중인 배만 내리고 뱃표·결제·원문은 삭제하지 않는다.
- * 환불 범위(E2 전원 vs F2a 미발송 나라)가 미정이므로 POLICY_PENDING 작업만 저장하고 실제 환불은 실행하지 않는다.
+ * 환불(REFUND-FLOW-20261125): 아직 발송하지 않은 나라의 PAID 결제를 전액 환불 대상으로 올리고, 카드는 커밋 뒤 자동 취소한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,8 +61,10 @@ public class ProjectTakedownService {
         var audit = audits.save(OperationAuditLog.operation("PROJECT", "TAKE_DOWN_PROJECT", "PROJECT", project.getId(),
                 project.getTitle(), adminId, admin.getNickname(), "공동제작 내리기", reason, before, after,
                 Map.of("participants", effect.participantNotifications(), "artist", effect.artistNotifications()),
-                Map.of("status", "POLICY_PENDING", "projectIds", effect.takenDownProjectIds())));
-        return new ProjectTakedownResponse(project.getId(), ProjectStatus.TAKEN_DOWN.name(), refundStatus(projectId), null, audit.getId());
+                Map.of("projectIds", effect.takenDownProjectIds(), "projects", effect.refundSummary())));
+        Object summary = effect.refundSummary().get(project.getId().toString());
+        Integer refundable = summary instanceof Map<?, ?> values && values.get("payments") instanceof Integer count ? count : null;
+        return new ProjectTakedownResponse(project.getId(), ProjectStatus.TAKEN_DOWN.name(), refundStatus(projectId), refundable, audit.getId());
     }
 
     private ProjectTakedownResponse existing(Project project) {

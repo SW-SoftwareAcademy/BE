@@ -15,7 +15,9 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    @Schema(description = "CARD 단건 결제의 화면 상태. USDC는 null. 완료 확인 결과와 같은 상태 체계")
                                    CardCheckout.State checkoutState,
                                    @Schema(description = "CARD 결제 요청을 다시 시작할 수 있는지. 서버 설정·PG 가용성은 POST에서 확인")
-                                   boolean canPay) {
+                                   boolean canPay,
+                                   @Schema(description = "환불 진행. 내림·결제 미달 실패로 환불 대상이 된 결제만 값이 있습니다.", nullable = true)
+                                   TicketRefund refund) {
     public record ProjectSummary(Long projectId, String title, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
                                  com.jogakbo.domain.project.entity.ProjectStatus status) {}

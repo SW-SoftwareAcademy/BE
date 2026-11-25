@@ -159,6 +159,13 @@ public class ParticipationPayment {
         updatedAt = now;
     }
 
+    /** 카드 취소가 안 되어 계좌이체로 돌려준 경우. 카드 청구 취소액(refundedAmount)은 남기지 않는다. */
+    public void recordBankRefund(LocalDateTime refundedAt, LocalDateTime now) {
+        status = Status.REFUNDED;
+        this.refundedAt = refundedAt;
+        updatedAt = now;
+    }
+
     public void recordCardApprovalForReview(LocalDateTime now) {
         if (!CARD_APPROVAL_REVIEW.equals(lastFailureCode)) {
             lastFailureCode = CARD_APPROVAL_REVIEW;

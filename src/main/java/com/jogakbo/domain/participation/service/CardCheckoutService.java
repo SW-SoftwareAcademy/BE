@@ -138,6 +138,15 @@ public class CardCheckoutService {
         return value.isTextual() && !text.isEmpty() ? text : null;
     }
 
+    /** 환불 처리 후 PG 상태를 다시 읽어 전액 취소가 확인되면 REFUNDED로 기록한다. */
+    void synchronizeRefund(String pgPaymentId) {
+        synchronizeWebhook(pgPaymentId, true);
+    }
+
+    static boolean refundableCardOrder(String pgPaymentId) {
+        return isCardCheckout(pgPaymentId);
+    }
+
     void synchronizeWebhook(String pgPaymentId, boolean cancellationWebhook) {
         if (isCardCheckout(pgPaymentId)) {
             payments.findCardCheckoutReference(pgPaymentId).ifPresent(reference -> synchronize(reference, cancellationWebhook));

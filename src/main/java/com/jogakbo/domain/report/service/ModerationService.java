@@ -5,6 +5,7 @@ import com.jogakbo.domain.member.entity.*;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.notification.entity.Notification;
 import com.jogakbo.domain.notification.service.NotificationPublisher;
+import com.jogakbo.domain.participation.service.PaymentRefundService;
 import com.jogakbo.domain.project.entity.*;
 import com.jogakbo.domain.project.repository.ProjectRepository;
 import com.jogakbo.domain.report.entity.*;
@@ -22,10 +23,12 @@ public class ModerationService {
     private final ModerationRefundWorkRepository refunds;
     private final MemberRepository members;
     private final NotificationPublisher notifications;
+    private final PaymentRefundService paymentRefunds;
     private final EntityManager em;
 
     public Effect apply(ReportTargetAccess.View view, ReportAction action, Long actorId, String reason) {
         List<Long> takenDown = new ArrayList<>();
+        Map<String, Object> refundSummary = new LinkedHashMap<>();
         Map<String, String> previousProjectStates = new LinkedHashMap<>();
         int participants = 0;
         int artistNotifications = 0;
@@ -45,7 +48,7 @@ public class ModerationService {
                 // A lifecycle/payment operation can finish while we wait for its project lock.
                 if (ReportTargetAccess.ONGOING.contains(project.getStatus())) {
                     previousProjectStates.put(id.toString(), project.getStatus().name());
-                    participants += takeDown(project, actorId, reason);
+                    participants += takeDown(project, actorId, reason, refundSummary);
                     takenDown.add(id);
                 }
             }
@@ -54,29 +57,33 @@ public class ModerationService {
             em.refresh(project, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             if (!ReportTargetAccess.ONGOING.contains(project.getStatus())) throw ReportService.conflict();
             previousProjectStates.put(project.getId().toString(), project.getStatus().name());
-            participants += takeDown(project, actorId, reason);
+            participants += takeDown(project, actorId, reason, refundSummary);
             takenDown.add(project.getId());
         }
         if (action != ReportAction.NO_ISSUE && action != ReportAction.HIDE_CONTENT) {
             artistNotifications = notify(view.artist().getMember().getId(), Notification.TargetType.ARTIST,
                     view.artist().getId(), lang -> ModerationMessages.artist(!view.artist().isVerified(), reason, lang));
         }
-        return new Effect(List.copyOf(takenDown), Map.copyOf(previousProjectStates), participants, artistNotifications);
+        return new Effect(List.copyOf(takenDown), Map.copyOf(previousProjectStates), participants, artistNotifications,
+                refundSummary.isEmpty() ? null : Map.copyOf(refundSummary));
     }
 
-    /** 관리자 직접 내림(B14). 신고 처리의 내림과 같은 탑승자 알림·POLICY_PENDING 환불 작업을 남기고 작가에게 사유를 알린다. */
+    /** 관리자 직접 내림(B14). 신고 처리의 내림과 같은 탑승자 알림·자동 환불 대상 등록을 하고 작가에게 사유를 알린다. */
     public Effect takeDownDirectly(Project lockedProject, Long actorId, String reason) {
         String previous = lockedProject.getStatus().name();
-        int participants = takeDown(lockedProject, actorId, reason);
+        Map<String, Object> refundSummary = new LinkedHashMap<>();
+        int participants = takeDown(lockedProject, actorId, reason, refundSummary);
         int artistNotifications = notify(lockedProject.getArtist().getMember().getId(), Notification.TargetType.PROJECT,
                 lockedProject.getId(), lang -> ModerationMessages.artistProjectTakenDown(reason, lang));
         return new Effect(List.of(lockedProject.getId()), Map.of(lockedProject.getId().toString(), previous),
-                participants, artistNotifications);
+                participants, artistNotifications, Map.copyOf(refundSummary));
     }
 
-    private int takeDown(Project project, Long actorId, String reason) {
+    private int takeDown(Project project, Long actorId, String reason, Map<String, Object> refundSummary) {
         project.takeDown();
         if (!refunds.existsByProjectId(project.getId())) refunds.save(new ModerationRefundWork(project.getId(), actorId, reason));
+        // REFUND-FLOW-20261125: 아직 발송하지 않은 나라의 PAID 결제를 전액 환불 대상으로 올린다. PG 취소는 커밋 뒤 처리한다.
+        refundSummary.put(project.getId().toString(), paymentRefunds.openForTakedown(project, java.time.LocalDateTime.now()).asMap());
         List<Long> recipients = em.createQuery("select distinct p.memberId from Participation p where p.project.id = :id "
                         + "and p.status not in (CANCELLED, EXPIRED, RECRUIT_FAILED, WAITING_ENDED)", Long.class)
                 .setParameter("id", project.getId()).getResultList();
@@ -103,6 +110,7 @@ public class ModerationService {
         return 1;
     }
 
+    /** refundSummary: 내린 공동제작별 환불 대상 요약(status·payments·card·usdc). 내린 배가 없으면 null. */
     public record Effect(List<Long> takenDownProjectIds, Map<String, String> previousProjectStates,
-                         int participantNotifications, int artistNotifications) {}
+                         int participantNotifications, int artistNotifications, Map<String, Object> refundSummary) {}
 }
