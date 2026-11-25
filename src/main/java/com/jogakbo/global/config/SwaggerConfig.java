@@ -40,7 +40,8 @@ public class SwaggerConfig {
         return api -> {
             List.of("/api/v1/artists", "/api/v1/artists/{artistId}", "/api/v1/rankings/artists", "/api/v1/rankings/projects",
                     "/api/v1/projects", "/api/v1/projects/{projectId}", "/api/v1/projects/{projectId}/inquiries",
-                    "/api/v1/surveys/{surveyId}", "/api/v1/artists/{artistId}/posts", "/api/v1/posts/{postId}").forEach(path -> {
+                    "/api/v1/surveys/{surveyId}", "/api/v1/artists/{artistId}/posts", "/api/v1/posts/{postId}",
+                    "/api/v1/artists/{artistId}/reviews").forEach(path -> {
                 var item = api.getPaths().get(path);
                 if (item != null) {
                     item.getGet().setSecurity(List.of(
