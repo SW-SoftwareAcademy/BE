@@ -21,12 +21,18 @@ class NotificationSettingsIntegrationTest extends NotificationApiTestSupport {
     private static final String SETTINGS = "/api/v1/notifications/settings";
 
     @Autowired MemberAgreementRepository agreements;
+    @Autowired com.jogakbo.domain.terms.repository.PublishedTermsRepository publishedTerms;
 
     @Test
     void returnsSignupDefaultsAndRespectsMarketingWithdrawalAndPartialChanges() throws Exception {
         Member fan = saveFan();
         Member other = saveFan();
         String access = bearer(fan);
+        // The manual MySQL schema enforces the terms foreign key; this is synthetic test content only.
+        if (!publishedTerms.existsById("MARKETING")) {
+            publishedTerms.saveAndFlush(com.jogakbo.domain.terms.entity.PublishedTerms.publish(
+                    "MARKETING", "테스트 마케팅 동의", false, false, null));
+        }
         agreements.saveAndFlush(MemberAgreement.of(fan.getId(), "MARKETING", true));
         LocalDateTime originalConsent = jdbc.queryForObject(
                 "SELECT recorded_at FROM member_agreements WHERE member_id = ?", LocalDateTime.class, fan.getId());

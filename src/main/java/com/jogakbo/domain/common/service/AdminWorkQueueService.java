@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 /**
  * 관리자 처리 대기(B01). 각 메뉴의 대기 조건을 그대로 모아 가장 오래 기다린 순으로 보여 준다. 조회만 한다.
- * 정산·고객 문의는 원본 기능이 없어 건수를 null로 두고 unavailableCounts에 밝힌다.
+ * 정산 대기는 카드 지급이 남은 미완료 정산을 포함한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -119,15 +119,29 @@ public class AdminWorkQueueService {
             items.add(item("PROJECT_WARNING", row.id(), reason, label(reason) + " · " + row.title(), row.title(), since, now));
         }
 
+        var settlements = em.createQuery("select s from Settlement s where s.status<>:done and s.cardNet>0",
+                        com.jogakbo.domain.settlement.entity.Settlement.class)
+                .setParameter("done", com.jogakbo.domain.settlement.entity.Settlement.Status.COMPLETED).getResultList();
+        for (var s : settlements) {
+            items.add(item("SETTLEMENT", s.getId(), s.getStatus().name(), "정산 대기 · " + s.getProjectId(),
+                    "정산 " + s.getId(), s.getAllCountriesShippedAt(), now));
+        }
+        var inquiries = em.createQuery("select i from SupportInquiry i where i.status=:waiting",
+                        com.jogakbo.domain.support.entity.SupportInquiry.class)
+                .setParameter("waiting", com.jogakbo.domain.support.entity.SupportInquiry.Status.WAITING).getResultList();
+        for (var inquiry : inquiries) {
+            items.add(item("SUPPORT_INQUIRY", inquiry.getId(), inquiry.getCategory().name(), inquiry.getTitle(),
+                    inquiry.getTitle(), inquiry.getCreatedAt(), now));
+        }
         items.sort(Comparator.comparing(Item::receivedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(Item::type).thenComparing(Item::targetId));
         int from = (int) Math.min(page.getOffset(), items.size());
         int to = Math.min(from + page.getPageSize(), items.size());
         var content = items.subList(from, to);
-        var counts = new WorkQueueResponse.Counts(applications, changes, reportRows.size(), null, payments.size(),
-                refundWorks.size(), projectWarnings, null);
+        var counts = new WorkQueueResponse.Counts(applications, changes, reportRows.size(), (long) settlements.size(), payments.size(),
+                refundWorks.size(), projectWarnings, (long) inquiries.size());
         return new WorkQueueResponse(List.copyOf(content), PageInfo.from(new PageImpl<>(content, page, items.size())), now, counts,
-                List.of("settlements", "supportInquiries"));
+                List.of());
     }
 
     /** F3: 같은 사유로 작가에게 알린 뒤 48시간 재확인 전(PENDING)이면 다시 주의로 띄우지 않는다. */

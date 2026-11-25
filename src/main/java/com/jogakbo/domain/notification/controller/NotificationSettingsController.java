@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class NotificationSettingsController {
     private final NotificationSettingsService settings;
 
-    @Operation(summary = "알림 설정 조회", description = "로그인한 팬의 종류별 알림 설정을 반환합니다.")
+    @Operation(summary = "알림 설정 조회", description = "로그인한 팬·작가의 종류별 알림 설정을 반환합니다.")
     @GetMapping
     public BaseResponse<NotificationSettingsResponse> settings(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {

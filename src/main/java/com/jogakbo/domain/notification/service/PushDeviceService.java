@@ -48,7 +48,7 @@ public class PushDeviceService {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 transaction.executeWithoutResult(status -> {
-                    Member member = members.lockFan(memberId);
+                    Member member = members.lockUser(memberId);
                     if (!sessions.isActive(sessionId, memberId, member.getRole().name())) {
                         throw new CustomException(GlobalErrorCode.AUTHENTICATION_REQUIRED);
                     }

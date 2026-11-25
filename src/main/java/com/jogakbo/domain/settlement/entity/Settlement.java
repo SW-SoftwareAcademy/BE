@@ -1,0 +1,69 @@
+package com.jogakbo.domain.settlement.entity;
+import com.jogakbo.domain.project.entity.Project;
+import com.jogakbo.global.common.BaseTimeEntity;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Entity @Getter @NoArgsConstructor(access=AccessLevel.PROTECTED)
+@Table(name="settlements",uniqueConstraints=@UniqueConstraint(name="uk_settlement_project",columnNames="project_id"),
+        indexes={@Index(name="ix_settlement_artist",columnList="artist_id,status"),@Index(name="ix_settlement_due",columnList="status,due_at,id")})
+public class Settlement extends BaseTimeEntity {
+    public enum Status{WAITING,ON_HOLD,COMPLETED}
+    @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
+    @Column(nullable=false) private Long projectId;
+    @Column(nullable=false) private Long artistId;
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.VARCHAR) @Column(nullable=false,length=20) private Status status;
+    private long version;
+    @Column(nullable=false,precision=5,scale=4) private BigDecimal feeRate;
+    private int cardPaymentCount;
+    private long cardQuantity;
+    private long cardGross;
+    private long cardFee;
+    private long cardNet;
+    private LocalDateTime cardPaidAt;
+    private int usdcPaymentCount;
+    private long usdcQuantity;
+    private long usdcGross;
+    private long usdcFee;
+    private long usdcNet;
+    @Column(nullable=false,length=30) private String usdcPayoutStatus;
+    @Column(precision=18,scale=6) private BigDecimal usdcPayoutAmount;
+    @Column(length=100) private String usdcTxHash;
+    private LocalDateTime usdcPaidAt;
+    private long paidQuantity;
+    private Integer unitPriceSnapshot;
+    private LocalDateTime departedAt;
+    @Column(nullable=false) private LocalDateTime allCountriesShippedAt;
+    @Column(nullable=false) private LocalDateTime dueAt;
+    @Column(length=500) private String holdReason;
+    private Long heldBy;
+    private LocalDateTime heldAt;
+    private Long completedBy;
+    private LocalDateTime completedAt;
+    @Column(length=30) private String payoutBankName;
+    @Column(length=24) private String payoutAccountMasked;
+    @Column(length=30) private String payoutHolderName;
+    private Long payoutAccountVersion;
+    private LocalDateTime accountRequestedAt;
+
+    public Settlement(Project project,Totals card,Totals usdc,Integer unit,LocalDateTime shippedAt) {
+        projectId=project.getId();artistId=project.getArtist().getId();status=Status.WAITING;feeRate=new BigDecimal("0.1000");
+        cardPaymentCount=card.count();cardQuantity=card.quantity();cardGross=card.gross();cardFee=cardGross/10;cardNet=cardGross-cardFee;
+        usdcPaymentCount=usdc.count();usdcQuantity=usdc.quantity();usdcGross=usdc.gross();usdcFee=usdcGross/10;usdcNet=usdcGross-usdcFee;
+        usdcPayoutStatus="INTEGRATION_PENDING";paidQuantity=Math.addExact(cardQuantity,usdcQuantity);unitPriceSnapshot=unit;
+        departedAt=project.getDepartedAt();allCountriesShippedAt=shippedAt;
+        // Existing project-country timestamps use the application's local business time (Asia/Seoul).
+        dueAt=shippedAt.toLocalDate().plusDays(3).atTime(23,59,59);
+    }
+    public void hold(String reason,Long admin,LocalDateTime now){status=Status.ON_HOLD;holdReason=reason;heldBy=admin;heldAt=now;version++;}
+    public void complete(ArtistPayoutAccount account,Long admin,LocalDateTime paid,LocalDateTime now){
+        status=Status.COMPLETED;cardPaidAt=paid;completedBy=admin;completedAt=now;
+        payoutBankName=account.getBankName();payoutAccountMasked=account.masked();payoutHolderName=account.getHolderName();payoutAccountVersion=account.getVersion();version++;
+    }
+    public void requested(LocalDateTime now){accountRequestedAt=now;version++;}
+    public record Totals(int count,long quantity,long gross){}
+}

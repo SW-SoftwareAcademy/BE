@@ -15,7 +15,7 @@ public record WorkQueueResponse(
         List<String> unavailableCounts
 ) {
     public record Item(
-            @Schema(description = "ARTIST_APPLICATION/ARTIST_CHANGE/REPORT/PROJECT_WARNING/PAYMENT_ISSUE/REFUND_POLICY_PENDING")
+            @Schema(description = "ARTIST_APPLICATION/ARTIST_CHANGE/REPORT/PROJECT_WARNING/PAYMENT_ISSUE/REFUND_POLICY_PENDING/SETTLEMENT/SUPPORT_INQUIRY")
             String type,
             @Schema(description = "type별 대상 ID(신청·변경 요청·신고 대상·공동제작·결제)") Long targetId,
             @Schema(description = "REPORT는 신고 대상 종류 PROJECT/ARTIST/POST/REVIEW, ARTIST_CHANGE는 NAME_CHANGE/SNS_CHANGE, "
@@ -30,10 +30,10 @@ public record WorkQueueResponse(
             long applications,
             long changes,
             @Schema(description = "검토 대기 신고가 있는 대상 수") long reports,
-            @Schema(description = "정산 기능 미구현으로 null") Long settlements,
+            @Schema(description = "카드 지급이 남은 미완료 정산 건수") Long settlements,
             @Schema(description = "카드 승인·취소 결과 확인이 필요한 결제 수") long paymentIssues,
             @Schema(description = "내림 뒤 환불 범위 정책을 기다리는 공동제작 수") long refundPolicyPending,
             @Schema(description = "주의가 필요한 공동제작 수. 작가 알림 뒤 48시간 재확인 전인 같은 사유는 제외") long projectWarnings,
-            @Schema(description = "고객 문의 기능 미구현으로 null") Long supportInquiries
+            @Schema(description = "답변 대기 고객 문의 건수") Long supportInquiries
     ) {}
 }

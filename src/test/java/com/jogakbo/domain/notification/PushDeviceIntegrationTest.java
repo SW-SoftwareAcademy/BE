@@ -147,11 +147,13 @@ class PushDeviceIntegrationTest {
     }
 
     @Test
-    void requiresAnAuthenticatedFanAndValidDeviceData() throws Exception {
+    void requiresAnAuthenticatedUserAndValidDeviceData() throws Exception {
         String fan = bearer(saveMember(MemberType.FAN));
-        String artist = bearer(saveMember(MemberType.ARTIST));
+        Member administrator = saveMember(MemberType.FAN);
+        ReflectionTestUtils.setField(administrator, "role", com.jogakbo.domain.member.entity.MemberRole.ADMIN);
+        String admin = bearer(members.saveAndFlush(administrator));
         mvc.perform(put(DEVICES)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
-        mvc.perform(request(artist, "IOS", "test-fcm-token")).andExpect(status().isForbidden());
+        mvc.perform(request(admin, "IOS", "test-fcm-token")).andExpect(status().isForbidden());
         mvc.perform(request(fan, "IOS", ""))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("GLOBAL400"));
         mvc.perform(request(fan, "DESKTOP", "test-fcm-token")).andExpect(status().isBadRequest());
@@ -161,6 +163,22 @@ class PushDeviceIntegrationTest {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + DEVICES + "'].put.responses['200']").exists());
         assertThat(count()).isZero();
+    }
+
+    @Test
+    void artistRegistersAndControlsOwnPreferencesWhileSuspendedArtistIsRejected() throws Exception {
+        Member artist = saveMember(MemberType.ARTIST);
+        String access = bearer(artist);
+        mvc.perform(request(access, "ANDROID", "test-artist-device")).andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/notifications/settings")
+                        .header("Authorization", access).contentType("application/json").content("{\"productionUpdateAlert\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.productionUpdateAlert").value(false));
+        mvc.perform(get("/api/v1/notifications/settings").header("Authorization", access))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.productionUpdateAlert").value(false));
+        ReflectionTestUtils.setField(artist, "status", com.jogakbo.domain.member.entity.MemberStatus.SUSPENDED);
+        members.saveAndFlush(artist);
+        mvc.perform(request(access, "ANDROID", "replacement-artist-device")).andExpect(status().is4xxClientError());
+        assertThat(count()).isEqualTo(1);
     }
 
     private int executeWhenReady(MockHttpServletRequestBuilder request, CountDownLatch ready,
