@@ -62,6 +62,7 @@ public class SecurityConfig {
                     authorize.requestMatchers(HttpMethod.GET, "/actuator/health/readiness").permitAll();
                     authorize.requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook/portone").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/countries", "/api/v1/support/faqs").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/rankings/artists", "/api/v1/rankings/projects").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists/{artistId:[0-9]+}/boats").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();

@@ -25,6 +25,7 @@ import com.jogakbo.domain.survey.repository.SurveyRepository;
 import com.jogakbo.domain.survey.service.SurveyResultNotifications;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
+import com.jogakbo.domain.common.exception.OperationErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -84,7 +85,7 @@ public class ProjectRegistrationService {
         if (paymentDeadline != null && (!paymentDeadline.isAfter(fundingEnd) || paymentDeadline.getYear() > 9999)) {
             throw new InvalidInputException("paymentDeadline: 전체 결제 마감은 모집 마감 이후여야 합니다.");
         }
-        if (paymentDeadline == null && fundingEnd.plusHours(48).getYear() > 9999) {
+        if (paymentDeadline == null && fundingEnd.plusHours(Project.DEFAULT_PAYMENT_WINDOW_HOURS).getYear() > 9999) {
             throw new InvalidInputException("fundingEndDate: 기본 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");
         }
         if (Math.ceilDiv(input.goalAmount(), input.unitPrice()) > Integer.MAX_VALUE
@@ -95,9 +96,12 @@ public class ProjectRegistrationService {
                 .filter(survey -> survey.getStatus() == Survey.Status.OPEN && survey.isClosed(now))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.SOURCE_UNAVAILABLE));
         var sourceProposal = publication.lockForProject(input.sourceProposalId(), input.sourceSurveyId(), artist.getId());
-        var policy = policies.current();
+        var policy = policies.lockCurrent();
+        if (input.expectedOperationPolicyVersion() != null && input.expectedOperationPolicyVersion() != policy.version()) {
+            throw new CustomException(OperationErrorCode.REGISTRATION_POLICY_CHANGED, Map.of("currentVersion", policy.version()));
+        }
         var destinations = new LinkedHashSet<>(input.shipCountryCodes());
-        if (destinations.size() != input.shipCountryCodes().size() || !policy.shipping().keySet().containsAll(destinations)) {
+        if (destinations.size() != input.shipCountryCodes().size() || !policy.availableShipping().keySet().containsAll(destinations)) {
             throw new InvalidInputException("shipCountryCodes: 배송 정책이 설정된 국가를 중복 없이 선택해 주세요.");
         }
         if (new HashSet<>(input.imageFileIds()).size() != input.imageFileIds().size()) {

@@ -40,7 +40,10 @@ public record ProjectRegistration(
         @Schema(description = "발행과 함께 수락할 본인 새 제안 ID. 원본 조사를 함께 보내면 같은 제안이어야 합니다.", example = "77")
         @Positive Long sourceProposalId,
         @Schema(description = "분석 연계 예정 필드입니다. 직접 등록 시 생략합니다.")
-        @Positive Long sourceAnalysisId
+        @Positive Long sourceAnalysisId,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @PositiveOrZero @Schema(description = "국가 조회 registrationPolicy.version. 전달하면 정책 변경 시409 재확인을 요구합니다.")
+        Long expectedOperationPolicyVersion
 ) {
     public enum GoodsType { KEYRING, STICKER, POSTCARD, ACRYLIC_STAND, OTHER }
 

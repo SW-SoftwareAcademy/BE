@@ -42,7 +42,7 @@ public class ProjectStudioLifecycle {
             case EXTEND_RECRUITMENT -> {
                 requireDecision(project, "GOAL_NOT_REACHED");
                 validateDeadline(deadline, project.getFundingEndAt(), now);
-                var paymentDuration = project.getPaymentDeadline() == null ? Duration.ofHours(48)
+                var paymentDuration = project.getPaymentDeadline() == null ? Duration.ofHours(Project.DEFAULT_PAYMENT_WINDOW_HOURS)
                         : Duration.between(project.getFundingEndAt(), project.getPaymentDeadline());
                 if (deadline.plus(paymentDuration).getYear() > 9999) {
                     throw new InvalidInputException("deadline: 전체 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");

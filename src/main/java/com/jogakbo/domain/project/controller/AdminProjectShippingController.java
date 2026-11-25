@@ -1,6 +1,7 @@
 package com.jogakbo.domain.project.controller;
 
 import com.jogakbo.domain.project.dto.request.ShippingPolicyUpdate;
+import com.jogakbo.domain.project.dto.request.CountrySupportUpdate;
 import com.jogakbo.domain.project.service.ProjectShippingPolicies;
 import com.jogakbo.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,9 +23,13 @@ import org.springframework.web.bind.annotation.*;
 public class AdminProjectShippingController {
     private final ProjectShippingPolicies policies;
 
-    @Operation(summary = "운영 배송비 설정 조회", description = """
-            새 공동제작에 적용할 나라별 묶음 배송비와 정책 버전을 조회합니다.
+    @Operation(summary = "운영 설정 조회", description = """
+            새 공동제작에 적용할 나라별 묶음 배송비와 같은 정책 버전의 지원 국가, 현재 결제 정책을 조회합니다.
             배송비를 수정할 때 이 응답의 version을 expectedVersion으로 보냅니다.
+            countries의 displayCurrency는 국가 메타데이터이며 회원의 표시 통화 허용값이나 실제 승인 통화를 바꾸지 않습니다.
+            확정된 개인 결제 기간은 paymentWindowHours=24, 프로젝트 기본 전체 기간은 projectPaymentWindowHours=48입니다.
+            미정 수수료·세율·국내 배송비·자동결제 재시도·정산·네트워크는 null로 명시합니다. 0 또는 서비스 준비 완료를 뜻하지 않습니다.
+            조회는 값을 변경하지 않으며 수수료·결제 정책 변경 API는 제공하지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "401", description = "인증 필요")
@@ -61,5 +66,26 @@ public class AdminProjectShippingController {
     public BaseResponse<ProjectShippingPolicies.Saved> update(
             @Parameter(hidden = true) @AuthenticationPrincipal Long adminId, @Valid @RequestBody ShippingPolicyUpdate input) {
         return BaseResponse.success(policies.update(adminId, input));
+    }
+
+    @Operation(summary = "신규 공동제작 배송 국가 사용 여부 변경", description = """
+            운영 설정의 version을 expectedVersion으로 보냅니다. JP/US/PH만 변경할 수 있습니다.
+            KR은 거주국 목록에 유지되며 신규 배송 대상이 아닙니다. CN/TH는 운영 미지원으로 변경할 수 없습니다.
+            변경은 새 정책 버전을 만들며 이후 공동제작 등록에만 적용됩니다. 기존 배·뱃표·회원 국가·결제는 보존합니다.
+            배송비 수정과 국가 토글은 같은 버전을 사용합니다. 같은 값이면 현재 버전을 반환하고 기록을 중복 생성하지 않습니다.
+            국가를 켜도 배송비 설정이 없으면 공개 shippingSupported는 false입니다. 변경 전후 값은 관리자 처리 기록에 남습니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "국가 지원 설정 저장 또는 동일 값 유지")
+    @ApiResponse(responseCode = "400", description = "잘못된 국가 코드·본문·버전")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "활성 관리자 권한 필요")
+    @ApiResponse(responseCode = "404", description = "OPERATION404_50: 없는 운영 국가")
+    @ApiResponse(responseCode = "409", description = "OPERATION409_50: 버전 변경 또는 토글 불가 국가")
+    @PatchMapping("/countries/{countryCode}")
+    public BaseResponse<ProjectShippingPolicies.CountrySupportSaved> country(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
+            @Parameter(description = "지원 여부를 바꿀 대문자 국가 코드", example = "JP") @PathVariable String countryCode,
+            @Valid @RequestBody CountrySupportUpdate input) {
+        return BaseResponse.success(policies.updateCountry(adminId, countryCode, input));
     }
 }
