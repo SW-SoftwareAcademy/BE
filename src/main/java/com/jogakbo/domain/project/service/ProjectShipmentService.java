@@ -39,6 +39,7 @@ public class ProjectShipmentService {
     private final MemberRepository members;
     private final NotificationPublisher notifications;
     private final EntityManager entityManager;
+    private final com.jogakbo.domain.settlement.service.SettlementCreator settlementCreator;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Result ship(Long memberId, Long projectId, String countryCode, String key, ProjectShipmentRequest input) {
@@ -75,6 +76,7 @@ public class ProjectShipmentService {
         targets.forEach(Participation::ship);
         if (all) {
             project.completeShipping();
+            settlementCreator.createIfAbsent(project);
         } else {
             entityManager.lock(project, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         }
