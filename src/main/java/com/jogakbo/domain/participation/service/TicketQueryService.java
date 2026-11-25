@@ -139,11 +139,15 @@ public class TicketQueryService {
                 payment.getLastFailedAt(), payment.getLastFailureCode(), payment.getLastFailureMessage(), payment.getNextRetryAt());
         var charge = cardPayment && payment.getPgPaymentId() != null ? CardCharge.from(payment) : null;
         var pg = payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED && charge != null
-                ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(), project.getTitle(),
+                && CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now())
+                ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(),
+                        payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
                         charge.amountMinor(), charge.currency()) : null;
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
-                ticket.getQuantity(), payment.getId(), payment.getStatus(), payment.getPaymentDeadline(),
-                amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display);
+                ticket.getQuantity(), payment.getId(), payment.getStatus(), CardCheckoutPolicy.deadline(project, payment),
+                amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display,
+                CardCheckoutPolicy.state(ticket, payment, LocalDateTime.now()),
+                CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now()));
     }
 
     private Participation ownedTicket(Long memberId, long id) {

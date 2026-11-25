@@ -43,7 +43,7 @@ class PortOneCheckoutClient {
         this.webhookSigningKey = decodeWebhookKey(webhookSecret);
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        factory.setReadTimeout(Duration.ofSeconds(8));
         rest = builder.baseUrl("https://api.portone.io").requestFactory(factory)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "PortOne " + apiSecret).build();
         var receiptFactory = new JdkClientHttpRequestFactory(http);

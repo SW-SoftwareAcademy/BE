@@ -57,6 +57,12 @@ public class ParticipationPayment {
     @Column(length = 3)
     private String chargeCurrency;
     private Integer chargeAmountMinor;
+    @Column(length = 100)
+    private String checkoutStoreId;
+    @Column(length = 100)
+    private String checkoutChannelKey;
+    @Column(length = 255)
+    private String checkoutOrderName;
     @Column(length = 50)
     private String lastFailureCode;
     private LocalDateTime nextRetryAt;
@@ -124,6 +130,12 @@ public class ParticipationPayment {
 
     public String checkoutCurrency() {
         return chargeCurrency == null ? currency : chargeCurrency;
+    }
+
+    public void snapshotCheckout(String storeId, String channelKey, String orderName) {
+        checkoutStoreId = storeId;
+        checkoutChannelKey = channelKey;
+        checkoutOrderName = orderName;
     }
 
     public int checkoutAmountMinor() {
