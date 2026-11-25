@@ -74,7 +74,17 @@ app:
     refresh-interval: ${FX_REFRESH_INTERVAL:PT1H}
     max-age: ${FX_MAX_AGE:PT4H}
   files:
+    # local(기본, 로컬·테스트) 또는 s3(운영, DEC-013). s3면 FILE_S3_BUCKET 필수, 자격 증명은 AWS 기본 체인 또는 FILE_S3_ACCESS_KEY_ID/SECRET
+    storage: ${FILE_STORAGE:local}
     storage-directory: ${FILE_STORAGE_DIRECTORY:${user.home}/.jogakbo/uploads}
+    s3:
+      bucket: ${FILE_S3_BUCKET:}
+      region: ${FILE_S3_REGION:ap-northeast-2}
+      prefix: ${FILE_S3_PREFIX:uploads/}
+      endpoint: ${FILE_S3_ENDPOINT:}
+      path-style: ${FILE_S3_PATH_STYLE:false}
+      access-key-id: ${FILE_S3_ACCESS_KEY_ID:}
+      secret-access-key: ${FILE_S3_SECRET_ACCESS_KEY:}
   auth:
     password-reset-link-base-url: ${PASSWORD_RESET_LINK_BASE_URL:}
     artist-terms-ids: ${ARTIST_TERMS_IDS:}
