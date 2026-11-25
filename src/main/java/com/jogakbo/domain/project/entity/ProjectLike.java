@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 public class ProjectLike {
     public static final String TARGET_TYPE = "PROJECT";
     public static final String POST_TARGET_TYPE = "POST";
+    public static final String REVIEW_TARGET_TYPE = "REVIEW";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,6 +45,10 @@ public class ProjectLike {
 
     public static ProjectLike forPost(Long memberId, Long postId) {
         return new ProjectLike(memberId, POST_TARGET_TYPE, postId);
+    }
+
+    public static ProjectLike forReview(Long memberId, Long reviewId) {
+        return new ProjectLike(memberId, REVIEW_TARGET_TYPE, reviewId);
     }
 
     private ProjectLike(Long memberId, String targetType, Long targetId) {

@@ -28,6 +28,7 @@ public class SurveyController {
             승인된 작가가 공동제작과 독립적으로 수요조사를 엽니다.
             sourceProposalId를 보내면 본인에게 온 새 굿즈 제안을 발행 성공과 함께 수락합니다.
             마감 시각부터 공동제작 목록의 수요조사 카드가 자동으로 내려갑니다.
+            description은 나룻배 카드에 표시할 선택 소개 문구입니다. 미입력 자료는 null을 유지합니다.
             """)
     @ApiResponse(responseCode = "201", description = "수요조사 등록 완료")
     @ApiResponse(responseCode = "400", description = "잘못된 입력 또는 지난 마감일")

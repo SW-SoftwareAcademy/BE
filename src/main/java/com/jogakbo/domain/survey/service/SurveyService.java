@@ -60,6 +60,9 @@ public class SurveyService {
         var artist = access.artist(memberId, true);
         String key = null;
         String hash = null;
+        if (input.description() != null && input.description().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
+            throw new InvalidInputException("description: TEXT 저장 가능한 길이를 초과했습니다.");
+        }
         if (idempotencyKey != null) {
             if (!idempotencyKey.matches("[a-zA-Z0-9._:-]{1,128}")) {
                 throw new InvalidInputException("Idempotency-Key: 형식을 확인해 주세요.");
@@ -88,6 +91,7 @@ public class SurveyService {
         var tiers = input.priceTiers().stream().map(tier -> new Survey.PriceTier(tier.minQuantity(), tier.unitPrice())).toList();
         var survey = surveys.save(Survey.open(artist, input.title().strip(), input.goodsType().name(), images,
                 tiers, input.maxQuantityPerPerson(), input.goalAmount(), input.deadline().atTime(23, 59, 59), key, hash));
+        survey.updateDescription(input.description());
         publication.openedSurvey(source, survey.getId(), LocalDateTime.now());
         return created(survey, input.sourceProposalId());
     }

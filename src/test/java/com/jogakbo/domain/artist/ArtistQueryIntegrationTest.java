@@ -140,10 +140,10 @@ class ArtistQueryIntegrationTest {
     }
 
     @Test
-    void reportsKnownConditionsThatDependOnFutureData() throws Exception {
+    void acceptsGoodsFiltersEvenWhenNoPublishedGoodsMatch() throws Exception {
         mvc.perform(get(ARTISTS).param("goodsTypes", "KEYRING"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("ARTIST503_01"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty());
     }
 
     @Test

@@ -1,10 +1,8 @@
 package com.jogakbo.domain.artist.repository;
 
-import com.jogakbo.domain.artist.dto.response.FollowedArtistResponse;
 import com.jogakbo.domain.artist.entity.ArtistFollow;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.Repository;
 
 import java.util.Collection;
@@ -34,14 +32,13 @@ public interface ArtistFollowRepository extends Repository<ArtistFollow, Long> {
 
     void delete(ArtistFollow follow);
 
-    @Query(value = """
-            select new com.jogakbo.domain.artist.dto.response.FollowedArtistResponse(
-                a.id, a.artistName, a.verified, a.profileImageUrl,
-                case when f.notifyNewProject = true or f.notifyProductionUpdate = true then true else false end
-            )
-            """ + PUBLIC_FOLLOWINGS + " order by f.createdAt desc, f.id desc",
-            countQuery = "select count(f) " + PUBLIC_FOLLOWINGS)
-    Page<FollowedArtistResponse> findPublicFollowings(Long memberId, Pageable pageable);
+    @Modifying
+    @Query("""
+            update ArtistFollow f set f.lastCheckedAt = :checkedAt
+            where f.memberId = :memberId and f.artistId = :artistId
+            and (f.lastCheckedAt is null or f.lastCheckedAt < :checkedAt)
+            """)
+    int markChecked(Long memberId, Long artistId, java.time.LocalDateTime checkedAt);
 
     @Query("select count(f) " + PUBLIC_FOLLOWINGS)
     long countPublicFollowings(Long memberId);
