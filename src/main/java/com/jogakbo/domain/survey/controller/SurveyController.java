@@ -29,6 +29,8 @@ public class SurveyController {
             sourceProposalId를 보내면 본인에게 온 새 굿즈 제안을 발행 성공과 함께 수락합니다.
             마감 시각부터 공동제작 목록의 수요조사 카드가 자동으로 내려갑니다.
             description은 나룻배 카드에 표시할 선택 소개 문구입니다. 미입력 자료는 null을 유지합니다.
+            spec은 팬 상세의 예상 사양·배송 국가·배송 안내입니다. 생략하면 null/빈 목록을 반환합니다.
+            예상 배송 국가는 실제 공동제작의 배송 국가나 운영 지원 정책을 변경하지 않습니다.
             """)
     @ApiResponse(responseCode = "201", description = "수요조사 등록 완료")
     @ApiResponse(responseCode = "400", description = "잘못된 입력 또는 지난 마감일")
@@ -49,6 +51,7 @@ public class SurveyController {
             전체 인원·수량, 예상 단가와 국가별 응답을 조회합니다. 굿즈 제안에서 열렸다면 제안자 닉네임을 반환합니다.
             팬으로 로그인하면 내 응답과 현재 위치 표시를 함께 반환합니다.
             마감된 수요조사는 closed=true로 표시합니다. 전환된 공동제작 링크 또는 진행하지 않기로 한 결과를 반환합니다.
+            spec은 작가가 입력한 예상 정보이며 실제 공동제작 배송 지원과 구분합니다.
             """)
     @ApiResponse(responseCode = "200", description = "수요조사 조회 성공")
     @ApiResponse(responseCode = "404", description = "수요조사를 찾을 수 없음")

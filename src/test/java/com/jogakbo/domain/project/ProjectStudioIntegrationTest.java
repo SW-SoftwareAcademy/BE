@@ -433,6 +433,103 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         return json.readTree(response.getResponse().getContentAsString()).at("/data/proposalId").asLong();
     }
 
+    @Test
+    void storesExpectedSurveySpecWithoutChangingProjectShippingAndRejectsChangedRetries() throws Exception {
+        String owner = bearer(approvedFan());
+        var body = surveyBody(upload(owner));
+        body.put("spec", Map.of("description", " 5×7cm 아크릴 ", "shipCountryCodes", List.of("US", "JP"),
+                "shipNote", " 필리핀은 수요에 따라 검토 "));
+        long id = json.readTree(mvc.perform(surveyRequest(owner, body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        responseSurvey = id;
+        mvc.perform(get(SURVEYS + "/{id}", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.spec.description").value("5×7cm 아크릴"))
+                .andExpect(jsonPath("$.data.spec.shipCountryCodes[0]").value("US"))
+                .andExpect(jsonPath("$.data.spec.shipCountryCodes[1]").value("JP"))
+                .andExpect(jsonPath("$.data.spec.shipNote").value("필리핀은 수요에 따라 검토"));
+        mvc.perform(surveyRequest(owner, body)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.surveyId").value(id));
+        body.put("spec", Map.of("description", "다른 사양"));
+        mvc.perform(surveyRequest(owner, body)).andExpect(status().isConflict());
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusDays(1), id);
+        setShipping(admin(), 2300);
+        var project = projectBody(upload(owner));
+        project.put("sourceSurveyId", id);
+        long projectId = projectId(mvc.perform(request(owner, project)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(jdbc.queryForList("SELECT country_code FROM project_countries WHERE project_id = ?", String.class, projectId))
+                .containsExactly("JP");
+    }
+
+    @Test
+    void validatesOptionalSurveySpecBeforeAcceptingItsProposalAndKeepsLegacyNulls() throws Exception {
+        Member artist = approvedFan();
+        String owner = bearer(artist);
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE member_id = ?", Long.class, artist.getId());
+        long proposal = sendProposal(bearer(saveMember(MemberType.FAN)), artistId);
+        var body = surveyBody(upload(owner));
+        body.put("sourceProposalId", proposal);
+        for (var invalid : List.of(Map.of("shipCountryCodes", List.of("JP", "JP")),
+                Map.of("shipCountryCodes", List.of("jp")), Map.of("shipCountryCodes", List.of("JPN")), Map.of("shipCountryCodes", List.of("ZZ")),
+                Map.of("description", "가".repeat(21846)), Map.of("shipNote", "가".repeat(21846)))) {
+            body.put("spec", invalid);
+            mvc.perform(surveyRequest(owner, body)).andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM goods_proposals WHERE id = ?", String.class, proposal)).isEqualTo("SENT");
+        body.remove("spec");
+        long id = json.readTree(mvc.perform(surveyRequest(owner, body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        responseSurvey = id;
+        mvc.perform(get(SURVEYS + "/{id}", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.spec.description").doesNotExist())
+                .andExpect(jsonPath("$.data.spec.shipCountryCodes").isEmpty())
+                .andExpect(jsonPath("$.data.spec.shipNote").doesNotExist());
+    }
+
+    @Test
+    void serializesProjectConversionAgainstCancellationAndRollsBackInvalidPublication() throws Exception {
+        Member artist = approvedFan();
+        String owner = bearer(artist);
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE member_id = ?", Long.class, artist.getId());
+        String fan = bearer(saveMember(MemberType.FAN));
+        long proposal = sendProposal(fan, artistId);
+        long image = upload(owner);
+        var body = surveyBody(image);
+        body.put("sourceProposalId", proposal);
+        long id = json.readTree(mvc.perform(surveyRequest(owner, body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).at("/data/surveyId").asLong();
+        responseSurvey = id;
+        mvc.perform(respond(fan, id, 2)).andExpect(status().isOk());
+        jdbc.update("UPDATE surveys SET deadline = ? WHERE id = ?", LocalDateTime.now().minusDays(1), id);
+        setShipping(admin(), 2300);
+        var project = projectBody(image);
+        project.put("sourceSurveyId", id);
+        project.put("imageFileIds", List.of(Long.MAX_VALUE));
+        mvc.perform(request(owner, project)).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT status FROM surveys WHERE id = ?", String.class, id)).isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("SELECT status FROM goods_proposals WHERE id = ?", String.class, proposal)).isEqualTo("OPENED_AS_SURVEY");
+        project.put("imageFileIds", List.of(image));
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var opening = pool.submit(() -> { start.await(); return mvc.perform(request(owner, project)).andReturn().getResponse().getStatus(); });
+            var cancelling = pool.submit(() -> { start.await(); return mvc.perform(cancelSurvey(owner, id, 0, "다음에 만나요")).andReturn().getResponse().getStatus(); });
+            start.countDown();
+            int opened = opening.get(20, TimeUnit.SECONDS);
+            int cancelled = cancelling.get(20, TimeUnit.SECONDS);
+            assertThat((opened == 201 && cancelled == 409) || (opened == 409 && cancelled == 200)).isTrue();
+            String state = jdbc.queryForObject("SELECT status FROM surveys WHERE id = ?", String.class, id);
+            assertThat(state).isEqualTo(opened == 201 ? "OPENED_AS_PROJECT" : "CANCELLED");
+            assertThat(jdbc.queryForObject("SELECT status FROM goods_proposals WHERE id = ?", String.class, proposal))
+                    .isEqualTo(opened == 201 ? "OPENED_AS_PROJECT" : "OPENED_AS_SURVEY");
+        }
+    }
+
+    private static Map<String, Object> surveyBody(long image) {
+        return new HashMap<>(Map.of("title", "예상 사양 수요조사", "goodsType", "KEYRING", "imageFileIds", List.of(image),
+                "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000)),
+                "deadline", LocalDate.now().plusDays(1).toString(), "goalAmount", 330000));
+    }
+
     private MockHttpServletRequestBuilder surveyRequest(String owner, Map<String, Object> body) throws Exception {
         return post(SURVEYS).header("Authorization", owner).header("Idempotency-Key", "proposal-to-survey")
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));

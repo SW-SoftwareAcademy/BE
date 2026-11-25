@@ -63,6 +63,17 @@ public class SurveyService {
         if (input.description() != null && input.description().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
             throw new InvalidInputException("description: TEXT 저장 가능한 길이를 초과했습니다.");
         }
+        if (input.spec() != null) {
+            validateText(input.spec().description(), "spec.description");
+            validateText(input.spec().shipNote(), "spec.shipNote");
+            var countries = input.spec().shipCountryCodes();
+            if (countries != null && new HashSet<>(countries).size() != countries.size()) {
+                throw new InvalidInputException("spec.shipCountryCodes: 나라 코드를 중복 없이 입력해 주세요.");
+            }
+            if (countries != null && !java.util.Set.of(java.util.Locale.getISOCountries()).containsAll(countries)) {
+                throw new InvalidInputException("spec.shipCountryCodes: ISO 국가 코드를 입력해 주세요.");
+            }
+        }
         if (idempotencyKey != null) {
             if (!idempotencyKey.matches("[a-zA-Z0-9._:-]{1,128}")) {
                 throw new InvalidInputException("Idempotency-Key: 형식을 확인해 주세요.");
@@ -92,6 +103,9 @@ public class SurveyService {
         var survey = surveys.save(Survey.open(artist, input.title().strip(), input.goodsType().name(), images,
                 tiers, input.maxQuantityPerPerson(), input.goalAmount(), input.deadline().atTime(23, 59, 59), key, hash));
         survey.updateDescription(input.description());
+        if (input.spec() != null) {
+            survey.updateSpec(input.spec().description(), input.spec().shipCountryCodes(), input.spec().shipNote());
+        }
         publication.openedSurvey(source, survey.getId(), LocalDateTime.now());
         return created(survey, input.sourceProposalId());
     }
@@ -124,7 +138,7 @@ public class SurveyService {
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
                 survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
                 summary.requestedQuantity(), summary.estimatedUnitPrice(), survey.getPriceTiers(), countries,
-                new Spec(null, survey.getMaxQuantityPerPerson(), List.of(), null), sourceProposal, own, result,
+                new Spec(survey.getSpecDescription(), survey.getMaxQuantityPerPerson(), survey.getShipCountryCodes(), survey.getShipNote()), sourceProposal, own, result,
                 quote.price(summary.estimatedUnitPrice()), survey.getPriceTiers().stream()
                 .map(tier -> new DisplayPriceTier(tier.minQuantity(), quote.price(tier.unitPrice()))).toList());
     }
@@ -202,6 +216,12 @@ public class SurveyService {
         }
     }
 
+    private static void validateText(String value, String field) {
+        if (value != null && value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
+            throw new InvalidInputException(field + ": TEXT 저장 가능한 길이를 초과했습니다.");
+        }
+    }
+
     @Schema(name = "SurveyCreated")
     public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, GoodsProposal.Status proposalStatus) {}
 
@@ -219,7 +239,11 @@ public class SurveyService {
     public record CountryResponse(String countryCode, long quantity, boolean isMyCountry) {}
     public record SourceProposal(String proposerNickname) {}
     public record MyResponse(int quantity, String countryCode) {}
-    public record Spec(String description, Integer maxQuantityPerPerson, List<String> shipCountryCodes, String shipNote) {}
+    @Schema(name = "SurveyExpectedSpec", description = "작가가 입력한 예상 정보. 실제 공동제작의 사양·배송 지원은 프로젝트에서 별도 확정")
+    public record Spec(@Schema(description = "예상 사양. 기존 자료 또는 미입력 시 null") String description,
+                       Integer maxQuantityPerPerson,
+                       @Schema(description = "예상 배송 국가. 미입력 시 빈 목록, 실제 배송 지원을 보장하지 않음") List<String> shipCountryCodes,
+                       @Schema(description = "예상 배송 안내. 기존 자료 또는 미입력 시 null") String shipNote) {}
     @Schema(name = "SurveyResult")
     public record Result(Long projectId, Long goalAmount, Integer goalQuantity, Integer unitPrice,
                          @Schema(description = "진행하지 않기로 한 경우 작가의 선택 안내", example = "다음 기획에서 만나요.")
