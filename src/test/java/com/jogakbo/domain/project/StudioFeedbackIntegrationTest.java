@@ -16,6 +16,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** GET /api/v1/artists/me/studio-items 다중 필터·마감순, GET /api/v1/artists/me/projects/{id} 발송 주소·다시 알리기 시각 */
 class StudioFeedbackIntegrationTest extends AppFeedbackTestSupport {
     @Test
+    void 주소가_없는_물류센터도_이름을_반환하고_미등록_나라는_destination이_null이다() throws Exception {
+        long project = saveProject("PRODUCTION", 0);
+        destination(project, "JP", 6);
+        destination(project, "US", 6);
+        destination(project, "PH", 6);
+        jdbc.update("DELETE FROM shipping_hubs WHERE country_code IN ('JP', 'US', 'PH')");
+        jdbc.update("INSERT INTO shipping_hubs (country_code, hub_name, address, updated_at) VALUES ('JP', '일본 물류센터', NULL, ?)",
+                LocalDateTime.now());
+        jdbc.update("INSERT INTO shipping_hubs (country_code, hub_name, address, updated_at) VALUES ('US', '미국 물류센터', '등록된 테스트 주소', ?)",
+                LocalDateTime.now());
+
+        mvc.perform(get("/api/v1/artists/me/projects/{id}", project).header("Authorization", owner(project)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'JP')].destination.hubName").value(contains("일본 물류센터")))
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'JP')].destination.address").value(contains(nullValue())))
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'US')].destination.address").value(contains("등록된 테스트 주소")))
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'PH')].destination").value(contains(nullValue())));
+    }
+
+    @Test
     void 작가_공방_목록은_여러_상태와_굿즈를_함께_거르고_마감이_가까운_순으로_정렬한다() throws Exception {
         long far = saveProject("RECRUITING", 0);
         long artist = artistOf(far);
