@@ -58,6 +58,7 @@ class AuthIntegrationTest {
     @Autowired RefreshTokenRepository refreshTokens;
     @Autowired PasswordEncoder passwords;
     @Autowired PublishedTermsRepository terms;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired MemberAgreementRepository agreements;
     @Autowired com.jogakbo.domain.auth.repository.EmailVerificationRepository verifications;
     @Autowired com.jogakbo.domain.auth.repository.GoogleSignupTokenRepository googleTokens;
@@ -68,6 +69,7 @@ class AuthIntegrationTest {
 
     @BeforeEach
     void prepare() {
+        jdbc.update("DELETE FROM admin_login_failures");
         refreshTokens.deleteAll();
         members.deleteAll();
         agreements.deleteAll();
@@ -872,9 +874,10 @@ class AuthIntegrationTest {
         mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
                         .content(json.writeValueAsString(Map.of("email", "user@example.com", "password", "password1"))))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403_02"));
-        for (int count = 0; count < 5; count++) {
+        for (int count = 0; count < 4; count++) {
             postJson("/admin/login", Map.of("email", "user@example.com", "password", "wrong"), 401);
         }
+        postJson("/admin/login", Map.of("email", "user@example.com", "password", "wrong"), 429);
         assertThat(members.findByEmail("user@example.com").orElseThrow().getLoginFailures()).isZero();
         Member admin = Member.createLocal("admin@example.com", passwords.encode("password1"), "관리자", null, null);
         ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
@@ -895,7 +898,7 @@ class AuthIntegrationTest {
         members.save(admin);
         mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
                         .content(json.writeValueAsString(Map.of("email", "unknown@example.com", "password", "wrong"))))
-                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.data.remainingAttempts").value(4));
         Map<String, String> wrong = Map.of("email", "admin@example.com", "password", "wrong");
         for (int remaining = 4; remaining > 0; remaining--) {
             assertThat(postJson("/admin/login", wrong, 401).path("remainingAttempts").asInt()).isEqualTo(remaining);
@@ -905,6 +908,48 @@ class AuthIntegrationTest {
                 .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "1800"))
                 .andExpect(jsonPath("$.code").value("AUTH429_01"));
         postJson("/admin/login", Map.of("email", "admin@example.com", "password", "password1"), 429);
+    }
+
+    @Test
+    void unknownAdminEmailHasTheSameFailureContractAndLockAsAnAdmin() throws Exception {
+        Member admin = Member.createLocal("admin@example.com", passwords.encode("password1"), "관리자", null, null);
+        ReflectionTestUtils.setField(admin, "role", MemberRole.ADMIN);
+        members.save(admin);
+        for (int attempt=1; attempt<=6; attempt++) {
+            int expected=attempt<5?401:429;
+            var known=mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("email","admin@example.com","password","wrong"))))
+                    .andExpect(status().is(expected)).andReturn().getResponse();
+            var unknown=mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("email"," UNKNOWN@EXAMPLE.COM ","password","wrong"))))
+                    .andExpect(status().is(expected)).andReturn().getResponse();
+            assertThat(json.readTree(unknown.getContentAsString())).isEqualTo(json.readTree(known.getContentAsString()));
+            if(attempt>=5) assertThat(Long.parseLong(unknown.getHeader("Retry-After"))).isBetween(1798L,1800L);
+        }
+        assertThat(jdbc.queryForObject("SELECT email_hash FROM admin_login_failures",String.class)).matches("[0-9a-f]{64}");
+        jdbc.update("UPDATE admin_login_failures SET locked_until='2000-01-01 00:00:00'");
+        assertThat(postJson("/admin/login",Map.of("email","unknown@example.com","password","wrong"),401)
+                .path("remainingAttempts").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void concurrentFirstAttemptsForUnknownAdminEmailShareOneCounter() throws Exception {
+        var executor=Executors.newFixedThreadPool(5);
+        var start=new CountDownLatch(1);
+        try {
+            var futures=new java.util.ArrayList<Future<Integer>>();
+            for(int i=0;i<5;i++) futures.add(executor.submit(()->{
+                start.await();
+                return mvc.perform(post("/api/v1/auth/admin/login").contentType("application/json")
+                        .content("{\"email\":\"concurrent@example.test\",\"password\":\"wrong\"}"))
+                        .andReturn().getResponse().getStatus();
+            }));
+            start.countDown();
+            var statuses=new java.util.ArrayList<Integer>();
+            for(var future:futures)statuses.add(future.get(30,TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(401,401,401,401,429);
+            assertThat(jdbc.queryForObject("SELECT failed_attempts FROM admin_login_failures",Integer.class)).isEqualTo(5);
+        } finally { executor.shutdownNow(); }
     }
 
     @Test
