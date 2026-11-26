@@ -69,10 +69,10 @@ public class SettlementQueryService {
         long total=em.createQuery("select count(s)"+base,Long.class).setParameter("states",states).setParameter("term",term).getSingleResult();
         var content=settlements.stream().map(s->{var p=em.find(Project.class,s.getProjectId());boolean registered=accounts.find(s.getArtistId())!=null;
             return map("settlementId",s.getId(),"projectId",s.getProjectId(),"artistName",p.getArtist().getArtistName(),"title",p.getTitle(),"status",s.getStatus(),
-                    "bankPayoutAmount",s.getCardNet(),"dueAt",s.getDueAt(),"dueState",due(s),"accountMissing",!registered,"payoutAccountRegistered",registered,"allCountriesShippedAt",s.getAllCountriesShippedAt());}).toList();
+                    "bankPayoutAmount",s.getCardNet(),"dueAt",s.getDueAt(),"dueState",due(s),"accountMissing",!registered,"payoutAccountRegistered",registered,"allCountriesShippedAt",s.getAllCountriesShippedAt(),"thumbnailUrl",p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst(),"accountRequestedAt",s.getAccountRequestedAt(),"accountRegisteredAt",registered?accounts.find(s.getArtistId()).getCreatedAt():null);}).toList();
         long waiting=em.createQuery("select count(s) from Settlement s where s.status<>:done",Long.class).setParameter("done",Settlement.Status.COMPLETED).getSingleResult();
         long completed=em.createQuery("select count(s) from Settlement s where s.status=:done",Long.class).setParameter("done",Settlement.Status.COMPLETED).getSingleResult();
-        return map("content",content,"pageInfo",page(page,size,total),"counts",Map.of("WAITING",waiting,"COMPLETED",completed));
+        return map("content",content,"pageInfo",page(page,size,total),"counts",Map.of("WAITING",waiting,"COMPLETED",completed,"ON_HOLD",em.createQuery("select count(s) from Settlement s where s.status=:state",Long.class).setParameter("state",Settlement.Status.ON_HOLD).getSingleResult()));
     }
     private Map<String,Object> detail(Settlement s,boolean admin){
         var p=em.find(Project.class,s.getProjectId());var account=accounts.find(s.getArtistId());
@@ -84,6 +84,11 @@ public class SettlementQueryService {
                 "bankAccount",bank,"dueAt",s.getDueAt(),"dueState",due(s),"hold",s.getHeldAt()==null?null:map("reason",s.getHoldReason(),"heldAt",s.getHeldAt()),
                 "paidQuantity",s.getPaidQuantity(),"unitPrice",s.getUnitPriceSnapshot(),"departedAt",s.getDepartedAt(),"allCountriesShippedAt",s.getAllCountriesShippedAt());
         if(admin){
+            result.put("thumbnailUrl",p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst());
+            result.put("accountRequestedAt",s.getAccountRequestedAt());
+            result.put("accountRegisteredAt",account==null?null:account.getCreatedAt());
+            var heldBy=s.getHeldBy()==null?null:em.find(com.jogakbo.domain.member.entity.Member.class,s.getHeldBy());
+            if(s.getHeldAt()!=null)result.put("hold",map("reason",s.getHoldReason(),"heldAt",s.getHeldAt(),"heldBy",s.getHeldBy(),"heldByName",heldBy==null?null:heldBy.getNickname()));
             var actions=new ArrayList<String>();
             if(s.getStatus()!=Settlement.Status.COMPLETED && s.getCardNet()>0){if(s.getStatus()==Settlement.Status.WAITING)actions.add("HOLD");actions.add(account==null?"REQUEST_PAYOUT_ACCOUNT":"CONFIRM_BANK_PAYOUT");}
             Object payoutAccount=bank==null?null:map("bankName",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutBankName():account.getBankName(),
