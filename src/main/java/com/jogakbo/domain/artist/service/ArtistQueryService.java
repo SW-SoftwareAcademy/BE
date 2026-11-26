@@ -9,6 +9,7 @@ import com.jogakbo.domain.artist.exception.ArtistErrorCode;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.artist.repository.ArtistDiscoveryRepository;
+import com.jogakbo.domain.artist.repository.ArtistRecommendationRepository;
 import com.jogakbo.domain.post.entity.ArtistPost;
 import com.jogakbo.domain.post.repository.ArtistPostRepository;
 import com.jogakbo.domain.member.entity.ArtistStatus;
@@ -41,10 +42,16 @@ public class ArtistQueryService {
     private final ArtistFollowRepository follows;
     private final ArtistDiscoveryRepository discovery;
     private final ArtistPostRepository posts;
+    private final ArtistRecommendationRepository recommendations;
+    private final ArtistQueryTime time;
 
     public PageResponse<ArtistListItem> list(Long memberId, ArtistSearchRequest request) {
-        LocalDateTime now = LocalDateTime.now();
-        var page = discovery.search(request, now, PageRequest.of(request.page(), request.size()));
+        var instant = time.now();
+        LocalDateTime now = instant.toLocalDateTime();
+        var context = request.sort() == ArtistSearchRequest.Sort.RECOMMENDED ? recommendations.context(memberId) : null;
+        long seed = ArtistRecommendationPolicy.dailySeed(memberId,
+                instant.withZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate());
+        var page = discovery.search(request, now, PageRequest.of(request.page(), request.size()), context, seed);
         Map<Long, Artist> rows = artists.findAllById(page.getContent()).stream()
                 .collect(Collectors.toMap(Artist::getId, Function.identity()));
         Set<Long> following = followedArtistIds(memberId, List.copyOf(rows.values()));
