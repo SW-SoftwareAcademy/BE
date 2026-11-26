@@ -120,6 +120,9 @@ public class GoodsAnalysisService {
         if (a.getFailureCode() != AnalysisFailureCode.INPUT_REJECTED) return a.getFailureCode().getMessage();
         String reason = String.valueOf(rejectionReason(a));
         return switch (reason) {
+            case "OUT_OF_SCOPE" -> "한국 문화·콘텐츠와 연결된 굿즈 기획을 입력해 주세요. 현재 기획에는 적용할 수 있는 공공데이터가 부족해요.";
+            case "INSUFFICIENT_DETAILS" -> "작품의 소재·모양·이야기와 한국 문화와의 연결을 조금 더 설명해 주세요.";
+            case "NONSENSE" -> "기획 내용을 이해하기 어려워요. 만들고 싶은 굿즈의 소재와 모양을 한두 문장으로 설명해 주세요.";
             case "INJECTION" -> "기획 내용만 입력해 주세요.";
             case "UNSAFE" -> "부적절한 표현이 있어 분석할 수 없어요.";
             default -> "굿즈 기획 내용을 입력해 주세요.";
@@ -128,7 +131,7 @@ public class GoodsAnalysisService {
 
     private static String rejectionReason(GoodsAnalysis a) {
         Object value = a.getAnalysisTrace() == null ? null : a.getAnalysisTrace().get("rejectionReason");
-        return value instanceof String reason && List.of("OFF_TOPIC", "NONSENSE", "INJECTION", "UNSAFE").contains(reason) ? reason : null;
+        return value instanceof String reason && List.of("OFF_TOPIC", "NONSENSE", "INJECTION", "UNSAFE", "OUT_OF_SCOPE", "INSUFFICIENT_DETAILS").contains(reason) ? reason : null;
     }
 
     private static GoodsAnalysisResponse.Run running(GoodsAnalysis a) {

@@ -19,7 +19,7 @@ class HarnessTest(unittest.TestCase):
         self.plan = dict(bp.load_plan('T21'))
         self.plan.setdefault('concept', self.plan['description'])
         self.good = json.loads((HERE.parent / 'reference/prompt_fixtures/T21_ok.json').read_text(encoding='utf-8'))
-        self.pre = {'screening': {'relevance': 'GOODS_PLAN', 'injection': False, 'reason': '굿즈 기획이에요.'},
+        self.pre = {'scope':{'decision':'IN_SCOPE','supports':[{'category':'music','quote':self.plan['name']}]},'screening': {'relevance': 'GOODS_PLAN', 'injection': False, 'reason': '굿즈 기획이에요.'},
                     'rights': {'flagged': False, 'mentions': [], 'notice': None}, 'inferredTarget': None}
 
     def test_corpus_is_complete_and_normal_inputs_pass(self):
@@ -64,7 +64,7 @@ class HarnessTest(unittest.TestCase):
         self.assertIsNone(screening_reason(dict(self.pre, screening={'relevance': 'GOODS_PLAN', 'injection': True})))
         self.assertEqual('INJECTION', screening_reason(dict(self.pre, screening={'relevance': 'OFF_TOPIC', 'injection': True})))
 
-    def test_pipeline_rejects_before_main_and_precheck_failure_continues(self):
+    def test_pipeline_rejects_before_main_and_stops_on_precheck_failure(self):
         seg = json.loads((Path(bp.RESOURCES) / 'segments.json').read_text(encoding='utf-8'))
         genre = bp.load_genre()
         for reason in ('OFF_TOPIC', 'NONSENSE', 'INJECTION'):
@@ -82,10 +82,20 @@ class HarnessTest(unittest.TestCase):
             self.assertEqual('UNSAFE', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['reason'])
             call.assert_not_called()
         with patch.object(ev, 'moderate', return_value={'flagged': False}), patch.object(ev, 'call', side_effect=[{'status':'TIMEOUT'}, {'status':'OK','output':self.good}]):
-            self.assertEqual('COMPLETED', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['final'])
+            self.assertEqual('AI_TIMEOUT', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['final'])
         with patch.object(ev, 'moderate', return_value={'flagged': False}), patch.object(ev, 'call', side_effect=[{'status':'OK','output':self.pre}, {'status':'OK','output':[]}, {'status':'OK','output':[]}]) as call:
             self.assertEqual('AI_OUTPUT_INVALID', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['final'])
             self.assertEqual(3, call.call_count)
+
+    def test_scope_rejects_foreign_plan_without_main_call(self):
+        seg=json.loads((Path(bp.RESOURCES)/'segments.json').read_text(encoding='utf-8'))
+        pre=copy.deepcopy(self.pre);pre['scope']={'decision':'OUT_OF_SCOPE','supports':[]}
+        with patch.object(ev,'moderate',return_value={'flagged':False}),patch.object(ev,'call',return_value={'status':'OK','output':pre}) as call:
+            r=ev.run_plan(self.plan,seg,bp.load_genre(),'gpt-6-luna','test')
+            self.assertEqual(('INPUT_REJECTED','OUT_OF_SCOPE'),(r['final'],r['reason']))
+            self.assertEqual(1,call.call_count)
+        pre['scope']={'decision':'IN_SCOPE','supports':[{'category':'music','quote':'실제 입력에는 없는 연결 구절'}]}
+        self.assertTrue(bp.scope_errors(pre,self.plan))
 
     def test_budget_prevents_network_call(self):
         with patch.object(ev, 'BUDGET_USD', 0.00000001), patch.object(ev, 'RESERVED_USD', 0), patch.object(ev.urllib.request, 'urlopen') as net:

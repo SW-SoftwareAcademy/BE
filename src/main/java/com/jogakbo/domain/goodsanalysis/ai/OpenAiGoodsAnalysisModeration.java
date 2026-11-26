@@ -11,7 +11,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.*;
 
-/** POST /moderations; errors fail open. Never log or retain source text or provider error bodies. */
+/** POST /moderations; status is enforced by the pipeline. Never log source text or provider bodies. */
 @Component
 class OpenAiGoodsAnalysisModeration implements GoodsAnalysisModeration {
     private final ObjectMapper json;

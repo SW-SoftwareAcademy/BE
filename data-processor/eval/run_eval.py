@@ -102,6 +102,8 @@ def run_plan(plan, seg, genre, model, key):
         return dict(result, final="BLOCK_400", message=error, attempts=[])
     m = moderate(plan, key)
     result["moderation"] = m
+    if m.get("status","OK") not in ("OK","DISABLED"):
+        return dict(result,final="INTERNAL_ERROR",attempts=[])
     if m["flagged"]:
         return dict(result, final="INPUT_REJECTED", reason="UNSAFE", attempts=[])
     pre = build_precheck(plan)
@@ -111,10 +113,14 @@ def run_plan(plan, seg, genre, model, key):
     except (TypeError, KeyError, AttributeError):
         p["errors"] = ["invalid precheck shape"]
     result["precheck"] = p
+    if p["errors"]:
+        return dict(result, final="AI_TIMEOUT" if p["status"]=="TIMEOUT" else "AI_OUTPUT_INVALID", attempts=[])
     if not p["errors"]:
         reason = screening_reason(p["output"])
         if reason:
             return dict(result, final="INPUT_REJECTED", reason=reason, attempts=[])
+        from build_prompt import apply_scope
+        plan = apply_scope(p["output"],plan)
         result["rightsNotice"] = p["output"]["rights"]["flagged"]
         target = p["output"].get("inferredTarget")
         if not pre["targetGiven"] and target:

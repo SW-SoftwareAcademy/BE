@@ -39,7 +39,7 @@ public final class GoodsAnalysisResponse {
     public record Failure(
             @Schema(allowableValues = {"AI_TIMEOUT", "AI_OUTPUT_INVALID", "INTERNAL_ERROR", "INPUT_REJECTED"}) String code,
             @Schema(description = "INPUT_REJECTED의 차단 사유. 다른 failure.code에서는 null",
-                    allowableValues = {"OFF_TOPIC", "NONSENSE", "INJECTION", "UNSAFE"}, nullable = true) String reason,
+                    allowableValues = {"OFF_TOPIC", "NONSENSE", "INJECTION", "UNSAFE", "OUT_OF_SCOPE", "INSUFFICIENT_DETAILS"}, nullable = true) String reason,
             String message) {}
 
     @Schema(name = "GoodsAnalysisProjectPrefill")

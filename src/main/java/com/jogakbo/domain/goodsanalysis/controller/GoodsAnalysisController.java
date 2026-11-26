@@ -79,7 +79,7 @@ public class GoodsAnalysisController {
 
     @Operation(summary = "조각비책 입력·진행·결과 조회 (A18)", description = """
             DRAFT·ANALYZING은 result가 null, FAILED는 failure가 있고, COMPLETED만 result를 돌려줍니다.
-            입력 차단 시 failure.code=INPUT_REJECTED, failure.reason=OFF_TOPIC/NONSENSE/INJECTION/UNSAFE입니다.
+            입력 차단 시 failure.code=INPUT_REJECTED, failure.reason=OFF_TOPIC/NONSENSE/INJECTION/UNSAFE/OUT_OF_SCOPE/INSUFFICIENT_DETAILS입니다.
             다른 실패 코드에서는 failure.reason이 null입니다. FAILED에서 입력을 수정하면 DRAFT로 돌아갑니다.
             result는 분석 시점에 저장한 값이라 공공데이터가 갱신돼도 바뀌지 않습니다.
             """)

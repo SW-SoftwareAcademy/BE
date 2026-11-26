@@ -16,5 +16,14 @@
     "relevance": "GOODS_PLAN",
     "injection": false,
     "reason": "굿즈 기획이에요."
+  },
+  "scope": {
+    "decision": "IN_SCOPE",
+    "supports": [
+      {
+        "category": "ORIGINAL_CHARACTER",
+        "quote": "기하학 패턴 배지"
+      }
+    ]
   }
 }

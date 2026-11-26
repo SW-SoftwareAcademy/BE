@@ -184,7 +184,7 @@ def evaluate(seg, plan, genre=None):
 
         chips = plan.get("contentGenres") or []
         genre_only = any(g in GENRE_MAP for g in chips) and "ORIGINAL_CHARACTER" not in chips
-        if ages and not genre_only:  # R1. K-pop·드라마·웹툰·게임만 고르면 R14(장르 경험률)가 대신한다(2026-11-26)
+        if ages and not genre_only and (plan.get("surveyGenres") is None or "ORIGINAL_CHARACTER" in chips):  # R1. K-pop·드라마·웹툰·게임만 고르면 R14(장르 경험률)가 대신한다(2026-11-26)
             v, lb = seg_value(c, "characterExperience", ages)
             t = c["metrics"]["characterExperience"]["values"]["total"]
             if v <= t - CHAR_DIFF:
@@ -249,6 +249,8 @@ def evaluate(seg, plan, genre=None):
         if ages or gender:  # R13 타깃 집단이 그 나라 평균과 특히 다른 지표
             devs = []
             for mtr in DEV_METRICS:
+                if plan.get("surveyGenres") is not None and mtr=="intent.traditionalCulture" and "TRADITIONAL" not in chips:
+                    continue
                 if mtr in ("intent.accessory", "intent.apparel") and mtr != f"intent.{cat}":
                     continue  # 다른 품목의 구매 의향은 이 기획과 관계없음(2026-11-26)
                 v, lb = seg_value(c, mtr, ages, gender)
@@ -263,6 +265,8 @@ def evaluate(seg, plan, genre=None):
         if gc:
             for cg in plan.get("contentGenres") or []:  # R14 장르 경험률, R15 좋아하는 이유, R16 꺼리는 이유
                 sub = GENRE_MAP.get(cg)
+                if sub and plan.get("surveyGenres") is not None:
+                    sub = [g for g in sub if g in plan["surveyGenres"]]
                 if not sub:
                     continue
                 v, g = max((genre_value(gc, s, ages, gender)[0], s) for s in sub)  # 묶음 칩은 높은 쪽 장르

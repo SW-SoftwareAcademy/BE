@@ -36,6 +36,10 @@ final class QualityValidator {
         advices.forEach(a -> texts.add(a.path("text").asText()));
         if (out.path("culturalMotif").isObject()) texts.add(out.path("culturalMotif").path("suggestion").asText());
         for (String text : texts) {
+            if(plan.surveyGenres()!=null) {
+                Map<String,String> labels=Map.of("music","한국 음악","drama","한국 드라마","film","한국 영화","webtoon","한국 웹툰","animation","한국 애니메이션","game","한국 게임");
+                labels.forEach((genre,label)->{if(!plan.surveyGenres().contains(genre)&&text.contains(label)) errors.add("quality: 허용하지 않은 조사 장르 "+genre);});
+            }
             if (Pattern.compile("[\\u3040-\\u30ff]").matcher(text).find()) errors.add("quality: 한국어 칸에 가나 포함");
             if (List.of("반드시 팔", "성공할", "확실히").stream().anyMatch(text::contains)) errors.add("quality: 단정 표현");
             List<String> sentences = Arrays.stream(text.strip().split("(?<=[.!?。])\\s+"))

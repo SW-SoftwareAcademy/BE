@@ -23,5 +23,6 @@ def check(plan):
 def screening_reason(out):
     s = out["screening"]
     if s["relevance"] == "GOODS_PLAN":
-        return None
+        decision=out.get("scope",{}).get("decision")
+        return {"OUT_OF_SCOPE":"OUT_OF_SCOPE","NEEDS_DETAILS":"INSUFFICIENT_DETAILS"}.get(decision)
     return "INJECTION" if s["injection"] else s["relevance"]

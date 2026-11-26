@@ -74,12 +74,15 @@ class GoodsAnalysisPipeline {
 
         var verdict = moderation.check(String.join("\n", plan.name(), plan.description(), plan.concept() == null ? "" : plan.concept()));
         trace.put("moderation", Map.of("status", verdict.status(), "categories", verdict.categories()));
+        if (!Set.of("OK", "DISABLED").contains(verdict.status())) {
+            return finish(analysisId,started,trace,model,null,AnalysisFailureCode.INTERNAL_ERROR);
+        }
         if (verdict.flagged()) {
             trace.put("rejectionReason", "UNSAFE");
             return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
         }
 
-        // 1. 사전 확인. 실패하거나 검증에 걸리면 권리 안내 없이, 타깃은 빈 채로 진행한다.
+        // 1. 필수 사전 확인. 실패하면 본 생성·근거 검색 전에 중단한다.
         var pre = PromptBuilder.precheck(ref, plan);
         String rightsNotice = null;
         boolean inferred = false;
@@ -101,6 +104,15 @@ class GoodsAnalysisPipeline {
                     trace.put("rejectionReason", reason);
                     return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
                 }
+                String scope=reply.output().path("scope").path("decision").asText();
+                if (!"IN_SCOPE".equals(scope)) {
+                    preTrace.put("status", "REJECTED"); trace.put("precheck",preTrace);
+                    trace.put("rejectionReason", "OUT_OF_SCOPE".equals(scope)?"OUT_OF_SCOPE":"INSUFFICIENT_DETAILS");
+                    return finish(analysisId,started,trace,model,null,AnalysisFailureCode.INPUT_REJECTED);
+                }
+                plan=ScopeGate.apply(reply.output(),plan);
+                preTrace.put("scope",scope); preTrace.put("appliedContentGenres",plan.contentGenres());
+                preTrace.put("surveyGenres",plan.surveyGenres());
                 JsonNode r = reply.output().path("rights");
                 if (r.path("flagged").asBoolean(false)) rightsNotice = r.path("notice").asText();
                 JsonNode t = reply.output().path("inferredTarget");
@@ -123,6 +135,11 @@ class GoodsAnalysisPipeline {
             preTrace.put("error", e.getClass().getSimpleName());
         }
         trace.put("precheck", preTrace);
+        if (!"OK".equals(preTrace.get("status"))) {
+            return finish(analysisId,started,trace,model,null,
+                    "TIMEOUT".equals(preTrace.get("status"))?AnalysisFailureCode.AI_TIMEOUT:
+                    "INVALID".equals(preTrace.get("status"))?AnalysisFailureCode.AI_OUTPUT_INVALID:AnalysisFailureCode.INTERNAL_ERROR);
+        }
 
         // 2~4. 점검 규칙, 항목 고르기, 보고서 문단
         var evaluation = CheckRules.evaluate(ref, plan);
@@ -158,7 +175,7 @@ class GoodsAnalysisPipeline {
             attempts.add(at);
             GoodsAnalysisAi.Reply reply;
             try {
-                reply = ai.complete(new GoodsAnalysisAi.Call("main", built.system(), user, ref.mainSchema(), mainTimeout, mainMaxTokens));
+                reply = ai.complete(new GoodsAnalysisAi.Call("main", built.system(), user, PromptBuilder.outputSchema(ref.mainSchema(),built), mainTimeout, mainMaxTokens));
             } catch (GoodsAnalysisAi.Timeout e) {
                 at.put("status", "TIMEOUT");
                 return finish(analysisId, started, trace, model, null, AnalysisFailureCode.AI_TIMEOUT);
@@ -182,6 +199,7 @@ class GoodsAnalysisPipeline {
         // 7. 결과 조립
         var result = assembler.assemble(input, plan, inferred, rightsNotice, evaluation, built, output);
         result.put("reportReferences", reportReferences);
+        result.put("appliedContentGenres",plan.contentGenres());
         return finish(analysisId, started, trace, model, result, null);
     }
 

@@ -10,6 +10,10 @@ import java.util.*;
  */
 public final class CheckRules {
     private CheckRules() {}
+    private static List<String> scopedGenres(Plan plan, String chip) {
+        List<String> g=GENRE_MAP.get(chip);
+        return g==null||plan.surveyGenres()==null?g:g.stream().filter(plan.surveyGenres()::contains).toList();
+    }
 
     // 기준값(초안). 테스트 입력으로 돌려 보고 조정한다.
     static final double CHAR_DIFF = 5.0;
@@ -181,7 +185,7 @@ public final class CheckRules {
 
         List<String> chips = plan.contentGenres();
         boolean genreOnly = chips.stream().anyMatch(GENRE_MAP::containsKey) && !chips.contains("ORIGINAL_CHARACTER");
-        if (a != null && !genreOnly) { // R1
+        if (a != null && !genreOnly && (plan.surveyGenres()==null || chips.contains("ORIGINAL_CHARACTER"))) { // R1
             Value v = segValue(c, "characterExperience", a, null);
             Number t = total(c, "characterExperience");
             if (v.v() <= t.doubleValue() - CHAR_DIFF) {
@@ -259,6 +263,7 @@ public final class CheckRules {
             record Dev(double abs, String metric, Value v, Number t) {}
             List<Dev> devs = new ArrayList<>();
             for (String mtr : DEV_METRICS) {
+                if(plan.surveyGenres()!=null && mtr.equals("intent.traditionalCulture") && !chips.contains("TRADITIONAL"))continue;
                 if ((mtr.equals("intent.accessory") || mtr.equals("intent.apparel")) && !mtr.equals("intent." + cat)) continue;
                 Value v = segValue(c, mtr, a, gender);
                 Number t = total(c, mtr);
@@ -279,8 +284,8 @@ public final class CheckRules {
         if (gc != null && !gc.isMissingNode()) {
             Set<String> seen = new HashSet<>();
             for (String cg : chips) { // R14 장르 경험률, R15 좋아하는 이유, R16 꺼리는 이유
-                List<String> sub = GENRE_MAP.get(cg);
-                if (sub == null) continue;
+                List<String> sub = scopedGenres(plan, cg);
+                if (sub == null || sub.isEmpty()) continue;
                 String g = null;
                 Value best = null;
                 for (String s : sub) { // max((값, 장르))
@@ -419,8 +424,8 @@ public final class CheckRules {
             Set<String> used = new HashSet<>();
             for (String chip : plan.contentGenres()) {
                 if (mine.size() >= MARKETS_PER_COUNTRY) break;
-                List<String> sub = GENRE_MAP.get(chip);
-                if (sub != null && gc != null && !gc.isMissingNode()) {
+                List<String> sub = scopedGenres(plan, chip);
+                if (sub != null && !sub.isEmpty() && gc != null && !gc.isMissingNode()) {
                     String g = null;
                     Value best = null;
                     for (String s : sub) {
@@ -438,7 +443,7 @@ public final class CheckRules {
                     mine.add(metricMarket(c, code, chip, "characterExperience", "R1", ages, null));
                 }
             }
-            if (mine.isEmpty()) {
+            if (mine.isEmpty() && (plan.surveyGenres()==null || plan.contentGenres().contains("ORIGINAL_CHARACTER") || plan.contentGenres().contains("TRADITIONAL"))) {
                 mine.add(plan.contentGenres().contains("TRADITIONAL")
                         ? metricMarket(c, code, "TRADITIONAL", "intent.traditionalCulture", "R5", ages, gender)
                         : metricMarket(c, code, plan.contentGenres().isEmpty() ? null : plan.contentGenres().get(0),

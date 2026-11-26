@@ -8,7 +8,29 @@ import java.util.*;
 public final class PromptBuilder {
     private PromptBuilder() {}
 
-    public static final String PROMPT_VERSION = "jb-2026-11-26-h5-rag";
+    /** Enforce the current request's country-specific evidence ids in the provider schema too. */
+    public static com.fasterxml.jackson.databind.JsonNode outputSchema(com.fasterxml.jackson.databind.JsonNode base, Built built) {
+        var schema=(com.fasterxml.jackson.databind.node.ObjectNode)base.deepCopy();
+        var properties=schema.path("schema").path("properties");
+        var advice=(com.fasterxml.jackson.databind.node.ObjectNode)properties.path("conceptAdvices");
+        var template=advice.path("items").deepCopy();
+        var variants=advice.putObject("items").putArray("anyOf");
+        built.countries().forEach((country,hits)->{
+            var variant=(com.fasterxml.jackson.databind.node.ObjectNode)template.deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode)variant.path("properties").path("countryCode")).putArray("enum").add(country);
+            var ids=(com.fasterxml.jackson.databind.node.ObjectNode)variant.path("properties").path("usedIds");
+            if(hits.isEmpty())ids.put("maxItems",0);
+            else {var allowed=((com.fasterxml.jackson.databind.node.ObjectNode)ids.path("items")).putArray("enum");hits.forEach(h->allowed.add(h.id()));}
+            variants.add(variant);
+        });
+        if(!built.highlights().isEmpty()) {
+            var ids=((com.fasterxml.jackson.databind.node.ObjectNode)properties.path("highlights").path("items").path("properties").path("itemId")).putArray("enum");
+            built.highlights().forEach(h->ids.add(h.hit().id()));
+        }
+        return schema;
+    }
+
+    public static final String PROMPT_VERSION = "jb-2026-11-26-h6-scope";
     static final Map<String, String> COUNTRY_KO = linked("JP", "일본", "US", "미국", "PH", "필리핀");
     public static final Map<String, String> LANG_OF = linked("JP", "ja", "US", "en", "PH", "en");
     public static final Map<String, String> GENRE_KO = linked("ORIGINAL_CHARACTER", "오리지널 캐릭터", "KPOP", "K-pop",
