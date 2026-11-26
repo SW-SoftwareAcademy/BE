@@ -20,7 +20,10 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             @Schema(description = "이 공동제작에 연결된 작가의 최신 공개 게시물. 없으면 null") ProjectUpdate latestProjectUpdate) {
     public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제 진입을 차단하고 프로젝트 상세의 실제 refundStatus를 확인합니다.")
-                                 com.jogakbo.domain.project.entity.ProjectStatus status) {}
+                                 com.jogakbo.domain.project.entity.ProjectStatus status,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 모인 금액(원)", example = "374400") long fundedAmount,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 목표 금액(원)", example = "360000") long goalAmount) {}
     public record TimelineStep(Step step, LocalDate date, boolean current) {}
     public enum Step { BOARDED, GOAL_REACHED, PAYMENT, DEPARTED, PRODUCTION, SHIPPED, ARRIVED_AT_HUB, LOCAL_DELIVERY }
     public record PaymentProgress(long participantCount, long paidCount, LocalDateTime paymentDeadline) {}

@@ -13,7 +13,10 @@ public record TicketList(Map<String, Long> counts, PendingPayment pendingPayment
     public record PendingPayment(long count, LocalDateTime nearestDeadline, Long participationId) {}
     public record ProjectSummary(Long projectId, String title, String thumbnailUrl, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN은 결제·신규 탑승 불가이며 뱃표 원상태는 보존합니다.")
-                                 com.jogakbo.domain.project.entity.ProjectStatus status) {}
+                                 com.jogakbo.domain.project.entity.ProjectStatus status,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 모인 금액(원)", example = "374400") long fundedAmount,
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 목표 금액(원)", example = "360000") long goalAmount) {}
     public record Item(Long participationId, ParticipationStatus status, Integer boardingNumber, Integer waitingNumber,
                        ProjectSummary project, String countryCode, int quantity, Integer paymentAmount,
                        LocalDateTime paymentDeadline, Integer currentQuantity, Integer goalQuantity,
