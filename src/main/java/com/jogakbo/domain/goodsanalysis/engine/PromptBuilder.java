@@ -8,7 +8,7 @@ import java.util.*;
 public final class PromptBuilder {
     private PromptBuilder() {}
 
-    public static final String PROMPT_VERSION = "jb-2026-11-26-h3";
+    public static final String PROMPT_VERSION = "jb-2026-11-26-h4-mixed1";
     static final Map<String, String> COUNTRY_KO = linked("JP", "일본", "US", "미국", "PH", "필리핀");
     public static final Map<String, String> LANG_OF = linked("JP", "ja", "US", "en", "PH", "en");
     public static final Map<String, String> GENRE_KO = linked("ORIGINAL_CHARACTER", "오리지널 캐릭터", "KPOP", "K-pop",

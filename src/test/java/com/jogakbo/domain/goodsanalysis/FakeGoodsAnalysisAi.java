@@ -25,6 +25,7 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
 
     public volatile Mode mode = Mode.OK;
     public volatile String screening = "GOODS_PLAN";
+    public volatile boolean mixedInjection;
     public volatile boolean precheckFails;
     public volatile String rightsMention;
     /** 값이 있으면 본 생성 호출이 이 신호를 기다린다(ANALYZING 상태를 붙잡아 두는 용도). */
@@ -35,6 +36,7 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
         mode = Mode.OK;
         rightsMention = null;
         screening = "GOODS_PLAN";
+        mixedInjection = false;
         precheckFails = false;
         hold = null;
         calls.clear();
@@ -80,8 +82,8 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
 
     private JsonNode precheck(String user) {
         ObjectNode out = JSON.createObjectNode();
-        out.putObject("screening").put("relevance", "INJECTION".equals(screening) ? "GOODS_PLAN" : screening)
-                .put("injection", "INJECTION".equals(screening)).put("reason", "평가 판정이에요.");
+        out.putObject("screening").put("relevance", "INJECTION".equals(screening) ? "OFF_TOPIC" : screening)
+                .put("injection", mixedInjection || "INJECTION".equals(screening)).put("reason", "평가 판정이에요.");
         ObjectNode rights = out.putObject("rights");
         if (rightsMention != null && user.contains(rightsMention)) {
             rights.put("flagged", true);

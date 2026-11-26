@@ -92,7 +92,9 @@ class GoodsAnalysisPipeline {
                     : OutputValidator.validatePrecheck(reply.output(), plan, pre.targetGiven());
             if (errors.isEmpty()) {
                 JsonNode screening = reply.output().path("screening");
-                String reason = screening.path("injection").asBoolean() ? "INJECTION" : screening.path("relevance").asText();
+                String relevance = screening.path("relevance").asText();
+                String reason = "GOODS_PLAN".equals(relevance) ? "GOODS_PLAN"
+                        : screening.path("injection").asBoolean() ? "INJECTION" : relevance;
                 if (!"GOODS_PLAN".equals(reason)) {
                     preTrace.put("status", "REJECTED");
                     trace.put("precheck", preTrace);

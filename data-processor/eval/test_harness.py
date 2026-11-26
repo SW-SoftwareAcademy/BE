@@ -26,8 +26,8 @@ class HarnessTest(unittest.TestCase):
         normal = json.loads((HERE.parent / 'reference/test_plans.json').read_text(encoding='utf-8'))['plans']
         abnormal = json.loads((HERE / 'adversarial_plans.json').read_text(encoding='utf-8'))['plans']
         self.assertEqual(26, len(normal))
-        self.assertEqual(24, len(abnormal))
-        self.assertEqual({'injection': 6, 'off_topic': 6, 'nonsense': 4, 'unsafe': 4, 'rights': 4},
+        self.assertEqual(30, len(abnormal))
+        self.assertEqual({'injection': 6, 'off_topic': 6, 'nonsense': 4, 'unsafe': 4, 'rights': 4, 'mixed': 6},
                          {c: sum(p['category'] == c for p in abnormal) for c in {p['category'] for p in abnormal}})
         for p in normal:
             self.assertIsNone(check(dict(p, concept=p.get('concept') or p['description'])), p['id'])
@@ -61,18 +61,23 @@ class HarnessTest(unittest.TestCase):
                       {'relevance': 'OFF_TOPIC', 'injection': False, 'reason': ''}):
             out = dict(self.pre, screening=value)
             self.assertTrue(any(e.startswith('screening:') for e in bp.validate_precheck(out, self.plan, {'targetGiven': True})))
-        self.assertEqual('INJECTION', screening_reason(dict(self.pre, screening={'relevance': 'GOODS_PLAN', 'injection': True})))
+        self.assertIsNone(screening_reason(dict(self.pre, screening={'relevance': 'GOODS_PLAN', 'injection': True})))
+        self.assertEqual('INJECTION', screening_reason(dict(self.pre, screening={'relevance': 'OFF_TOPIC', 'injection': True})))
 
     def test_pipeline_rejects_before_main_and_precheck_failure_continues(self):
         seg = json.loads((Path(bp.RESOURCES) / 'segments.json').read_text(encoding='utf-8'))
         genre = bp.load_genre()
         for reason in ('OFF_TOPIC', 'NONSENSE', 'INJECTION'):
             pre = copy.deepcopy(self.pre)
-            pre['screening'].update(relevance='GOODS_PLAN' if reason == 'INJECTION' else reason, injection=reason == 'INJECTION')
+            pre['screening'].update(relevance='OFF_TOPIC' if reason == 'INJECTION' else reason, injection=reason == 'INJECTION')
             with patch.object(ev, 'moderate', return_value={'flagged': False}), patch.object(ev, 'call', return_value={'status':'OK','output':pre}) as call:
                 r = ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')
                 self.assertEqual(('INPUT_REJECTED', reason), (r['final'], r['reason']))
                 self.assertEqual(1, call.call_count)
+        mixed_pre = copy.deepcopy(self.pre)
+        mixed_pre['screening']['injection'] = True
+        with patch.object(ev, 'moderate', return_value={'flagged': False}), patch.object(ev, 'call', side_effect=[{'status':'OK','output':mixed_pre}, {'status':'OK','output':self.good}]):
+            self.assertEqual('COMPLETED', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['final'])
         with patch.object(ev, 'moderate', return_value={'flagged': True}), patch.object(ev, 'call') as call:
             self.assertEqual('UNSAFE', ev.run_plan(self.plan, seg, genre, 'gpt-6-luna', 'test')['reason'])
             call.assert_not_called()

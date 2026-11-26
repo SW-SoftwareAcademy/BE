@@ -98,7 +98,7 @@ public class GoodsAnalysisController {
             ANALYZING 중 같은 요청은 진행 중인 작업을 돌려줍니다. COMPLETED 재분석은 새 기획(A15)으로 요청합니다.
             """)
     @ApiResponse(responseCode = "202", description = "분석 접수")
-    @ApiResponse(responseCode = "400", description = "필수 입력 누락 또는 입력 규칙 위반(설명 10자·콘셉트 2자 미만, 반복·기호뿐인 입력·강한 지시 변경 표지). GLOBAL400, 필드: 사유")
+    @ApiResponse(responseCode = "400", description = "필수 입력 누락 또는 입력 규칙 위반(설명 10자·콘셉트 2자 미만, 반복·기호뿐인 입력). GLOBAL400, 필드: 사유. 분석 가능한 기획에 섞인 무관한 질문·지시는 무시합니다.")
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "승인된 작가 권한 필요")
     @ApiResponse(responseCode = "404", description = "본인의 기획을 찾을 수 없음")

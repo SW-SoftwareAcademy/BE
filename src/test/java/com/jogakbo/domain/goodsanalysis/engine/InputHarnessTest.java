@@ -13,7 +13,7 @@ class InputHarnessTest {
     @Test
     void guardMatchesPythonForNormalAndAdversarialPlans() throws Exception {
         JsonNode cases = json.readTree(getClass().getResourceAsStream("/jogakbichaek/guard-expectations.json"));
-        assertThat(cases).hasSize(50);
+        assertThat(cases).hasSize(56);
         int normal = 0;
         for (JsonNode c : cases) {
             Plan p = EngineParityTest.plan(c.path("plan"));
