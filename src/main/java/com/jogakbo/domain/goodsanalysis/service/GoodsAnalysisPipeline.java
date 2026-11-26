@@ -36,9 +36,9 @@ class GoodsAnalysisPipeline {
 
     GoodsAnalysisPipeline(ReferenceData ref, GoodsAnalysisAi ai, ReportContextSearch reports, GoodsAnalysisResultAssembler assembler,
                           @Value("${app.goods-analysis.precheck-timeout-seconds:15}") long precheckTimeout,
-                          @Value("${app.goods-analysis.main-timeout-seconds:45}") long mainTimeout,
-                          @Value("${app.goods-analysis.precheck-max-tokens:300}") int precheckMaxTokens,
-                          @Value("${app.goods-analysis.main-max-tokens:1500}") int mainMaxTokens) {
+                          @Value("${app.goods-analysis.main-timeout-seconds:60}") long mainTimeout,
+                          @Value("${app.goods-analysis.precheck-max-tokens:1000}") int precheckMaxTokens,
+                          @Value("${app.goods-analysis.main-max-tokens:6000}") int mainMaxTokens) {
         this.ref = ref;
         this.ai = ai;
         this.reports = reports;
