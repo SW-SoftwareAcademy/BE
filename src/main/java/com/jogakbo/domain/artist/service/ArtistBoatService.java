@@ -67,9 +67,13 @@ public class ArtistBoatService {
 
     private Map<Long, ArtistBoatItem> projects(List<Long> ids, Long fanId, DisplayQuote quote) {
         if (ids.isEmpty()) return Map.of();
-        var destinations = countries.findAllByProjectIdIn(ids).stream().collect(Collectors.groupingBy(
+        var countryRows = countries.findAllByProjectIdIn(ids);
+        var destinations = countryRows.stream().collect(Collectors.groupingBy(
                 com.jogakbo.domain.project.entity.ProjectCountry::getProjectId,
                 Collectors.mapping(com.jogakbo.domain.project.entity.ProjectCountry::getCountryCode, Collectors.toList())));
+        var lastShippedAt = countryRows.stream().filter(country -> country.getShippedAt() != null).collect(Collectors.toMap(
+                com.jogakbo.domain.project.entity.ProjectCountry::getProjectId,
+                com.jogakbo.domain.project.entity.ProjectCountry::getShippedAt, (first, second) -> first.isAfter(second) ? first : second));
         Collection<ParticipationStatus> ownStatuses = Set.of(ParticipationStatus.BOARDING, ParticipationStatus.WAITING,
                 ParticipationStatus.PAYMENT_PENDING, ParticipationStatus.DEPARTURE_PENDING,
                 ParticipationStatus.PRODUCTION, ParticipationStatus.SHIPPED, ParticipationStatus.RECEIVED);
@@ -84,7 +88,8 @@ public class ArtistBoatService {
                     p.getFundingEndAt().toLocalDate(), p.getUnitPrice(), p.getGoalQuantity(), p.getCurrentQuantity(),
                     destinations.getOrDefault(p.getId(), List.of()).stream().sorted().toList(), mine,
                     quote.price(p.getUnitPrice()), p.getGoalAmount(), p.getFundedAmount(),
-                    quote.price(p.getGoalAmount()), quote.price(p.getFundedAmount()));
+                    quote.price(p.getGoalAmount()), quote.price(p.getFundedAmount()), p.getDepartedAt(),
+                    lastShippedAt.get(p.getId()));
         }));
     }
 
