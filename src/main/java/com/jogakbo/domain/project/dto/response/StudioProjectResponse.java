@@ -72,7 +72,8 @@ public final class StudioProjectResponse {
                           Destination destination) {}
     @Schema(description = "국제 발송 받는 곳")
     public record Destination(@Schema(example = "일본 물류센터") String hubName,
-                              @Schema(example = "운영자가 등록한 물류센터 주소") String address) {}
+                              @Schema(description = "물류센터 주소. 주소 등록 전이면 null", nullable = true,
+                                      example = "운영자가 등록한 물류센터 주소") String address) {}
     public record Production(@Schema(example = "2027-01-04T10:00:00") LocalDateTime startedAt,
                              @Schema(example = "2027-01-08T12:30:00") LocalDateTime sampleCompletedAt,
                              @Schema(example = "2027-01-18T13:00:00") LocalDateTime completedAt,
