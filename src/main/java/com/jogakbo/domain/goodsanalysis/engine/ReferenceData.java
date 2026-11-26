@@ -92,7 +92,8 @@ public final class ReferenceData {
     private static String text(String file) throws IOException {
         try (InputStream in = ReferenceData.class.getClassLoader().getResourceAsStream(BASE + file)) {
             if (in == null) throw new IOException("missing resource " + BASE + file);
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            // 체크아웃 설정(core.autocrlf)에 따라 CRLF가 될 수 있어 LF로 맞춘다. 프롬프트 원문과 데이터 버전이 OS와 상관없이 같아진다.
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
     }
 
