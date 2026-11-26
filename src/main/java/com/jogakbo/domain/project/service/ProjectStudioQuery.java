@@ -56,6 +56,7 @@ public class ProjectStudioQuery {
     private final ParticipationPaymentRepository payments;
     private final ShippingHubRepository hubs;
     private final PaymentReminderService reminders;
+    private final jakarta.persistence.EntityManager em;
 
     public enum StudioSort { LATEST, DEADLINE }
 
@@ -121,7 +122,7 @@ public class ProjectStudioQuery {
         var content = slice.stream().map(entry -> entry.survey()
                 ? surveyItem(surveyById.get(entry.id()), surveyTotals.get(entry.id()), false, now)
                 : projectItems.get(entry.id())).toList();
-        return new StudioProjectResponse.Search(content, PageInfo.from(new PageImpl<>(content, page, entries.size())), null);
+        return new StudioProjectResponse.Search(content, PageInfo.from(new PageImpl<>(content, page, entries.size())), null, null);
     }
 
     private record StudioEntry(Long id, boolean survey, LocalDateTime createdAt, LocalDateTime deadline) {}
@@ -223,7 +224,25 @@ public class ProjectStudioQuery {
             }
             tabs.put("ATTENTION", projects.count(base.and(attentionSpec)));
         }
-        return new StudioProjectResponse.Search(content, PageInfo.from(pageRows), tabs);
+        Map<String,Long> chips=null;
+        if(admin){
+            chips=new LinkedHashMap<>();
+            // Closed OPEN surveys still await an artist decision; terminal surveys belong to ENDED.
+            long waitingSurveys=surveyChipCount(term,true);
+            long endedSurveys=surveyChipCount(term,false);
+            chips.put("SURVEY",waitingSurveys);chips.put("RECRUITING",tabs.get("RECRUITING"));
+            chips.put("PAYMENT",tabs.get("PAYMENT"));chips.put("PAYMENT_COMPLETE",tabs.get("PAYMENT_COMPLETE"));
+            chips.put("PRODUCTION",tabs.get("PRODUCTION")+tabs.get("PRODUCTION_COMPLETE"));chips.put("ENDED",tabs.get("ENDED")+endedSurveys);
+            chips.put("ALL",chips.values().stream().mapToLong(Long::longValue).sum());chips.put("ATTENTION",tabs.get("ATTENTION"));
+        }
+        return new StudioProjectResponse.Search(content, PageInfo.from(pageRows), tabs, chips);
+    }
+
+    private long surveyChipCount(String term, boolean waiting) {
+        return em.createQuery("select count(s) from Survey s where "
+                + (waiting ? "s.status=:open" : "s.status<>:open")
+                + " and (:term='' or locate(:term,lower(s.title))>0 or locate(:term,lower(s.artist.artistName))>0)",Long.class)
+                .setParameter("open",Survey.Status.OPEN).setParameter("term",term).getSingleResult();
     }
 
     private Map<Long, StudioProjectResponse.Item> projectItems(List<Project> rows, boolean admin, LocalDate today) {
@@ -305,6 +324,17 @@ public class ProjectStudioQuery {
             if (project.getProductionCompletedAt() == null) action.add("COMPLETE_PRODUCTION");
             if (stage.canShip()) action.add("SHIP_COUNTRY");
         }
+        if(admin && project.getFailureDecisionPendingAt()==null){
+            if(Set.of(ProjectStatus.RECRUITING,ProjectStatus.PAYMENT,ProjectStatus.PRODUCTION).contains(project.getStatus())) action.add("TAKE_DOWN");
+            if(project.getStatus()==ProjectStatus.PRODUCTION)action.add("NOTIFY_ARTIST");
+            if(project.isAcceptingWaitlist(LocalDateTime.now()) && nextReminderAvailableAt(project)==null && !reminders.pending(id,LocalDateTime.now()).isEmpty())action.add("REMIND_PAYMENT");
+        }
+        String followUp=null;
+        if(admin){
+            var notice=em.createQuery("select n from ArtistOperationNotice n where n.projectId=:id order by n.sentAt desc,n.id desc",com.jogakbo.domain.notification.entity.ArtistOperationNotice.class)
+                .setParameter("id",id).setMaxResults(1).getResultStream().findFirst().orElse(null);
+            if(notice!=null)followUp=com.jogakbo.domain.notification.service.ArtistOperationNotices.followUpStatus(notice,project,LocalDateTime.now());
+        }
         return new StudioProjectResponse.Detail(id, project.getStatus(), project.getVersion(), project.getTitle(),
                 project.getUnitPrice(), project.getGoalAmount(), project.getCurrentQuantity(),
                 destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum(),
@@ -330,7 +360,7 @@ public class ProjectStudioQuery {
                 admin ? reasons(project, paid.getPaidAmount(), LocalDate.now()) : null,
                 admin ? new StudioProjectResponse.PaymentSummary(totals.getOrDefault(PaymentMethodType.CARD, 0L),
                         totals.getOrDefault(PaymentMethodType.USDC, 0L)) : null, admin ? pending : null, admin ? List.of() : null,
-                display(project).name(), project.getFailureReason(), admin ? null : nextReminderAvailableAt(project));
+                display(project).name(), project.getFailureReason(), nextReminderAvailableAt(project), followUp);
     }
 
     private static StudioProjectResponse.Destination destination(ShippingHub hub) {

@@ -59,7 +59,8 @@ public class AdminArtistChangeService {
         var items = result.map(row -> {
             var request = row.getRequest();
             return new AdminArtistChangeResponse.Item(request.getId(), row.getArtistId(), request.getType(),
-                    request.getStatus(), request.getBeforeValue(), request.afterValue(), request.getCreatedAt());
+                    request.getStatus(), request.getBeforeValue(), request.afterValue(), request.getCreatedAt(),
+                    artists.findById(row.getArtistId()).orElseThrow(AdminArtistChangeService::notFound).getArtistName(), request.getReviewedAt(), rejection(request));
         });
         var counts = new EnumMap<ArtistRequest.Status, Long>(ArtistRequest.Status.class);
         for (ArtistRequest.Status state : ArtistRequest.Status.values()) counts.put(state, 0L);
@@ -82,7 +83,7 @@ public class AdminArtistChangeService {
                 projects.countByArtistIdAndStatusIn(artist.getId(), ACTIVE_PROJECTS),
                 lastApproved, lastApproved == null ? null : lastApproved.plusDays(30), request.getVerificationCode(),
                 new AdminArtistChangeResponse.SnsReview(request.isVerificationChecked(),
-                        request.isVerificationChecked() ? request.getReviewedAt() : null, null), artist.getProfileImageUrl());
+                        request.isVerificationChecked() ? request.getReviewedAt() : null, null), artist.getProfileImageUrl(), artist.getArtistName(), request.getReviewedAt(), rejection(request));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -154,6 +155,10 @@ public class AdminArtistChangeService {
 
     private ArtistRequest findChange(Long id) {
         return requests.findByIdAndTypeIn(id, CHANGE_TYPES).orElseThrow(AdminArtistChangeService::notFound);
+    }
+
+    private static com.jogakbo.domain.artist.dto.response.ArtistApplicationResponse.Rejection rejection(ArtistRequest request) {
+        return request.getRejectionTitle()==null?null:new com.jogakbo.domain.artist.dto.response.ArtistApplicationResponse.Rejection(request.getRejectionTitle(),request.getRejectionDescription());
     }
 
     private static AdminArtistChangeResponse.Snapshot snapshot(ArtistRequest request, boolean before) {

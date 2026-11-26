@@ -23,6 +23,7 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class PaymentReminderService {
+    public static final int REMINDER_INTERVAL_HOURS=PaymentReminder.REMINDER_INTERVAL_HOURS;
     private final MemberAccess members;
     private final ArtistRepository artists;
     private final ProjectStudioAccess studio;
@@ -111,7 +112,7 @@ public class PaymentReminderService {
     public LocalDateTime nextAvailableAt(Long projectId) {
         LocalDateTime last = em.createQuery("select max(r.sentAt) from PaymentReminder r where r.projectId=:id and r.recipientCount>0", LocalDateTime.class)
                 .setParameter("id", projectId).getSingleResult();
-        return last == null ? null : last.plusHours(12);
+        return last == null ? null : last.plusHours(REMINDER_INTERVAL_HOURS);
     }
     private static CustomException conflict() { return new CustomException(ProjectErrorCode.STUDIO_CONFLICT); }
     private static Result result(PaymentReminder r) {

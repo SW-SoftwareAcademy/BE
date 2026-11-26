@@ -24,6 +24,8 @@ public class AdminProjectStudioController {
             제목이나 작가명으로 검색하고 화면 상태별 건수를 확인합니다.
             주의 항목만 보기에서 결제 미달 위험, 모집·결제 실패, 발송 지연 건을 조회합니다.
             수요조사 항목에는 respondentCount와 requestedQuantity를 반환합니다. 마감된 조사는 SURVEY_CLOSED에서 확인합니다.
+            기존 counts는 유지합니다. chipCounts는 SURVEY(열린 조사·결과 대기), RECRUITING, PAYMENT, PAYMENT_COMPLETE,
+            PRODUCTION(제작 완료 포함), ENDED(끝난 공동제작·결과 처리된 조사)의 겹치지 않는 합을 ALL로 제공합니다. ATTENTION은 별도 참고값입니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 검색 또는 페이지 조건")
@@ -47,7 +49,7 @@ public class AdminProjectStudioController {
     }
 
     @Operation(summary = "관리자 공동제작 운영 상세",
-            description = "공동제작의 결제 수단별 집계, 미결제 탑승자, 나라별 배송 정보와 주의 사유를 조회합니다.")
+            description = "공동제작의 결제 수단별 집계, 미결제 탑승자, 나라별 배송 정보와 주의 사유를 조회합니다. allowedActions는 현재 상태와 작가·관리자 공유 알림 제한을 적용합니다. 모집 마감 결정 대기에는 버튼이 없으며 followUpStatus는 최근 작가 운영 알림의 재확인 상태입니다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "관리자 권한 필요")

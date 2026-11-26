@@ -99,6 +99,7 @@ public class MemberController {
 
     @Operation(summary = "회원 탈퇴", description = "본인 계정의 상태를 탈퇴로 전환하고 세션을 종료합니다.")
     @ApiResponse(responseCode = "409", description = "진행 중 뱃표 또는 USDC 잔액이 남아 있음")
+    @ApiResponse(responseCode = "200", description = "회원 탈퇴 완료", useReturnTypeSchema = true)
     @PostMapping("/withdrawal")
     public BaseResponse<Void> withdraw(@AuthenticationPrincipal Long memberId,
                                        @Valid @RequestBody MemberWithdrawalRequest request) {

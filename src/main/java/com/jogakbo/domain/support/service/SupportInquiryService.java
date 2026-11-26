@@ -64,7 +64,7 @@ public class SupportInquiryService {
         long total=count.getSingleResult();var content=q.setFirstResult(Math.toIntExact((long)page*size)).setMaxResults(size).getResultStream().map(i->{
             var row=map("inquiryId",i.getId(),"title",i.getTitle(),"category",i.getCategory(),"status",i.getStatus(),"createdAt",i.getCreatedAt(),"answeredAt",i.getAnsweredAt());
             var project=i.getProjectId()==null?null:em.find(Project.class,i.getProjectId());
-            if(admin){var member=em.find(Member.class,i.getMemberId());row.putAll(map("memberNickname",member.getNickname(),"memberType",memberType(member),"projectTitle",project==null?null:project.getTitle(),"projectId",i.getProjectId()));}
+            if(admin){var member=em.find(Member.class,i.getMemberId());row.putAll(map("memberNickname",member.getNickname(),"memberType",memberType(member),"projectTitle",project==null?null:project.getTitle(),"projectId",i.getProjectId(),"memberId",i.getMemberId()));}
             else row.put("project",project==null?null:map("projectId",project.getId(),"title",project.getTitle()));
             return row;}).toList();
         String countBase="select count(i) from SupportInquiry i where i.status=:state"+(admin?"":" and i.memberId=:member");
@@ -92,7 +92,7 @@ public class SupportInquiryService {
         String draft=switch(i.getCategory()){case SHIPPING->"배송 상태를 확인하고 안내드릴게요.";case SETTLEMENT->"정산 내역을 확인하고 안내드릴게요.";case PAYMENT->"결제 내역을 확인하고 안내드릴게요.";};
         result.putAll(map("version",i.getVersion(),"member",map("memberId",member.getId(),"nickname",member.getNickname(),"memberType",memberType(member)),"projectId",i.getProjectId(),
                 "context",map("projectStatus",project==null?null:project.getStatus(),"countryCode",i.getCountryCode(),"shipmentStatus",project==null?null:shipped==null?"PENDING":"SHIPPED","lastAdminNotificationAt",lastNotice),
-                "replyTemplate",map("type",template,"content",draft)));
+                "replyTemplate",map("type",template,"content",draft),"projectTitle",project==null?null:project.getTitle()));
         return result;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)

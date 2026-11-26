@@ -117,7 +117,7 @@ public class ProjectRegistrationService {
                         goods.material().strip(), goods.composition().strip(), input.kStory().strip(), introductions(input)),
                 policy.version(), key, hash));
         countries.saveAll(destinations.stream()
-                .map(code -> ProjectCountry.forProject(project.getId(), code, policy.shipping().get(code))).toList());
+                .map(code -> ProjectCountry.forProject(project.getId(), code, policy.shipping().get(code),policy.dutiesTaxRates().get(code))).toList());
         var notified = new LinkedHashSet<Long>();
         Long proposerId = publication.openedProject(sourceProposal, project.getId(), now);
         if (proposerId != null) notified.add(proposerId);

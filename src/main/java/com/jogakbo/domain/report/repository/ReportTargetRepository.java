@@ -19,9 +19,16 @@ public interface ReportTargetRepository extends JpaRepository<ReportTarget, Long
             and (:keyword = '' or locate(:keyword, lower(coalesce(p.title, t.title))) > 0
                  or locate(:keyword, lower(a.artistName)) > 0)
             """;
-    @Query(value = "select t as target, count(r) as total, min(r.createdAt) as oldest " + FILTER
-            + " group by t order by min(r.createdAt), t.id", countQuery = "select count(distinct t.id) " + FILTER)
-    Page<Group> search(Report.Status status, ReportTargetType type, String keyword, Pageable page);
+    String MULTI_FILTER = """
+            from Report r join r.target t join Artist a on a.id = t.artistId
+            left join Project p on t.targetType = com.jogakbo.domain.report.entity.ReportTargetType.PROJECT and p.id = t.targetId
+            where r.status = :status and (:allTypes = true or t.targetType in :types)
+            and (:keyword = '' or locate(:keyword, lower(coalesce(p.title, t.title))) > 0
+                 or locate(:keyword, lower(a.artistName)) > 0)
+            """;
+    @Query(value = "select t as target, count(r) as total, min(r.createdAt) as oldest " + MULTI_FILTER
+            + " group by t order by min(r.createdAt), t.id", countQuery = "select count(distinct t.id) " + MULTI_FILTER)
+    Page<Group> search(Report.Status status, boolean allTypes, List<ReportTargetType> types, String keyword, Pageable page);
     @Query("select t.targetType as type, count(distinct t.id) as total " + FILTER + " group by t.targetType")
     List<Count> counts(Report.Status status, ReportTargetType type, String keyword);
     interface Group { ReportTarget getTarget(); long getTotal(); LocalDateTime getOldest(); }

@@ -60,7 +60,12 @@ public class ProjectCountry {
     private List<ShippingTier> shippingTiers;
 
     public static ProjectCountry forProject(long projectId, String countryCode, List<ShippingTier> shippingTiers) {
+        return forProject(projectId,countryCode,shippingTiers,null);
+    }
+
+    public static ProjectCountry forProject(long projectId, String countryCode, List<ShippingTier> shippingTiers, BigDecimal dutiesTaxRate) {
         ProjectCountry country = new ProjectCountry();
+        country.dutiesTaxRate=dutiesTaxRate;
         country.projectId = projectId;
         country.countryCode = countryCode;
         country.shippingTiers = List.copyOf(shippingTiers);

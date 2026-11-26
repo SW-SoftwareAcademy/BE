@@ -53,7 +53,7 @@ public class CardPaymentController {
               설정 채널이 달라지면 PAYMENT503_01로 차단합니다. 기존 주문은 기존 통화·금액을 유지합니다.
             """)
     @ApiResponse(responseCode = "200", description = "포트원 주문 사전 등록 성공. 앱에서 결제창을 열 수 있음", useReturnTypeSchema = true,
-            content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "결제창 요청 값", value = """
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/BaseResponseCardCheckout"), examples = @ExampleObject(name = "결제창 요청 값", value = """
                     {
                       "success": true, "code": "SUCCESS", "message": "요청이 성공적으로 처리되었습니다.",
                       "data": {
@@ -92,7 +92,7 @@ public class CardPaymentController {
               `CANCELLED`는 검증에서 제외한 카드 승인이 취소된 상태이고, `REFUNDED`는 전액 취소를 확인한 상태입니다.
             """)
     @ApiResponse(responseCode = "200", description = "결제 상태 조회 성공. data.paymentStatus로 화면을 분기", useReturnTypeSchema = true,
-            content = @Content(mediaType = "application/json", examples = {
+            content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/BaseResponseCardCheckoutResult"), examples = {
                     @ExampleObject(name = "PAID", summary = "승인 완료", value = """
                             {"success": true, "code": "SUCCESS", "message": "요청이 성공적으로 처리되었습니다.",
                              "data": {"paymentId": 501, "participationId": 27, "paymentStatus": "PAID", "paidAt": "2026-11-22T14:30:00"}}

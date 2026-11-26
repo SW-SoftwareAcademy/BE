@@ -42,7 +42,7 @@ public class AdminArtistApplicationQueries {
             String thumbnail = attachmentIds.isEmpty() ? null
                     : links.url(adminId, request.getId(), attachmentIds.getFirst(), 1, expires);
             return new AdminArtistApplicationResponse.Item(request.getId(), request.getArtistName(),
-                    request.getRomanizedName(), request.getStatus(), request.getCreatedAt(), request.genreCodes(), thumbnail);
+                    request.getRomanizedName(), request.getStatus(), request.getCreatedAt(), request.genreCodes(), thumbnail, request.getReviewedAt());
         }).toList();
         var counts = new EnumMap<ArtistRequest.Status, Long>(ArtistRequest.Status.class);
         for (ArtistRequest.Status state : ArtistRequest.Status.values()) counts.put(state, 0L);
@@ -74,7 +74,7 @@ public class AdminArtistApplicationQueries {
                 request.getVersion(), request.getArtistName(), request.getRomanizedName(), member.getEmail(),
                 member.getCountryCode(), request.genreCodes(), request.getIntroduction(), request.getChannels(),
                 request.getSnsUrl(), request.getVerificationCode(), request.isVerificationChecked(), request.getPortfolioUrl(),
-                attachments, request.getReviewedAt(), rejection, List.of(), attachments.size(), totalPages, previews);
+                attachments, request.getReviewedAt(), rejection, List.of(), attachments.size(), totalPages, previews, request.getCreatedAt());
     }
 
     public ProfileFileService.FileContent portfolio(Long adminId, Long applicationId, Long fileId, int page,

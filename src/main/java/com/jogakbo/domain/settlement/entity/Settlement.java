@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 @Table(name="settlements",uniqueConstraints=@UniqueConstraint(name="uk_settlement_project",columnNames="project_id"),
         indexes={@Index(name="ix_settlement_artist",columnList="artist_id,status"),@Index(name="ix_settlement_due",columnList="status,due_at,id")})
 public class Settlement extends BaseTimeEntity {
+    public static final BigDecimal FEE_RATE=new BigDecimal("0.1000");
+    public static final int CARD_SETTLEMENT_DAYS=3;
     public enum Status{WAITING,ON_HOLD,COMPLETED}
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(nullable=false) private Long projectId;
@@ -51,14 +53,15 @@ public class Settlement extends BaseTimeEntity {
     private LocalDateTime accountRequestedAt;
 
     public Settlement(Project project,Totals card,Totals usdc,Integer unit,LocalDateTime shippedAt) {
-        projectId=project.getId();artistId=project.getArtist().getId();status=Status.WAITING;feeRate=new BigDecimal("0.1000");
-        cardPaymentCount=card.count();cardQuantity=card.quantity();cardGross=card.gross();cardFee=cardGross/10;cardNet=cardGross-cardFee;
-        usdcPaymentCount=usdc.count();usdcQuantity=usdc.quantity();usdcGross=usdc.gross();usdcFee=usdcGross/10;usdcNet=usdcGross-usdcFee;
+        projectId=project.getId();artistId=project.getArtist().getId();status=Status.WAITING;feeRate=FEE_RATE;
+        cardPaymentCount=card.count();cardQuantity=card.quantity();cardGross=card.gross();cardFee=fee(cardGross);cardNet=cardGross-cardFee;
+        usdcPaymentCount=usdc.count();usdcQuantity=usdc.quantity();usdcGross=usdc.gross();usdcFee=fee(usdcGross);usdcNet=usdcGross-usdcFee;
         usdcPayoutStatus="INTEGRATION_PENDING";paidQuantity=Math.addExact(cardQuantity,usdcQuantity);unitPriceSnapshot=unit;
         departedAt=project.getDepartedAt();allCountriesShippedAt=shippedAt;
         // Existing project-country timestamps use the application's local business time (Asia/Seoul).
-        dueAt=shippedAt.toLocalDate().plusDays(3).atTime(23,59,59);
+        dueAt=shippedAt.toLocalDate().plusDays(CARD_SETTLEMENT_DAYS).atTime(23,59,59);
     }
+    private static long fee(long gross) { return BigDecimal.valueOf(gross).multiply(FEE_RATE).longValue(); }
     public void hold(String reason,Long admin,LocalDateTime now){status=Status.ON_HOLD;holdReason=reason;heldBy=admin;heldAt=now;version++;}
     public void complete(ArtistPayoutAccount account,Long admin,LocalDateTime paid,LocalDateTime now){
         status=Status.COMPLETED;cardPaidAt=paid;completedBy=admin;completedAt=now;

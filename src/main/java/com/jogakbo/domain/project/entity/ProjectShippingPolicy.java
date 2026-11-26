@@ -31,6 +31,9 @@ public class ProjectShippingPolicy {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(updatable = false)
     private Set<String> disabledCountries;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(updatable = false)
+    private Map<String, java.math.BigDecimal> dutiesTaxRates;
     @Column(nullable = false, updatable = false)
     private Long updatedBy;
     @CreationTimestamp
@@ -43,11 +46,19 @@ public class ProjectShippingPolicy {
 
     public ProjectShippingPolicy(long version, Map<String, List<ProjectCountry.ShippingTier>> shipping,
                                  Set<String> disabledCountries, Long updatedBy) {
+        this(version, shipping, disabledCountries, Map.of(), updatedBy);
+    }
+
+    public ProjectShippingPolicy(long version, Map<String, List<ProjectCountry.ShippingTier>> shipping,
+                                 Set<String> disabledCountries, Map<String, java.math.BigDecimal> dutiesTaxRates, Long updatedBy) {
+        this.dutiesTaxRates=Map.copyOf(dutiesTaxRates);
         this.version = version;
         this.shipping = Map.copyOf(shipping);
         this.disabledCountries = Set.copyOf(disabledCountries);
         this.updatedBy = updatedBy;
     }
+
+    public Map<String, java.math.BigDecimal> getDutiesTaxRates() { return dutiesTaxRates==null?Map.of():dutiesTaxRates; }
 
     public Set<String> getDisabledCountries() {
         return disabledCountries == null ? Set.of() : disabledCountries;

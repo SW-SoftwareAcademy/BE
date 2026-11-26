@@ -30,12 +30,13 @@ public class AdminReportController {
             keyword는 굿즈 제목·작가명 부분 검색입니다. counts는 같은 검색어·상태의 전체/종류별 대상 수이며 선택 탭은 적용하지 않습니다.
             결과가 없으면 빈 content입니다. POST/REVIEW의 사용자 신고 접수 API는 이 작업에 포함하지 않습니다.
             """)
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @GetMapping
     public BaseResponse<ReportResponses.Search> list(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
-            @RequestParam(required = false) ReportTargetType targetType, @RequestParam(defaultValue = "") String keyword,
+            @Parameter(description="대상 종류 여러 값은 쉼표 또는 반복 파라미터로 전달(OR)") @RequestParam(required = false) java.util.List<ReportTargetType> targetType, @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "RECEIVED") Report.Status status,
             @RequestParam(defaultValue = "0") String page, @RequestParam(defaultValue = "20") String size) {
-        return BaseResponse.success(query.search(adminId, targetType, keyword, status, PageQuery.parse(page, size)));
+        return BaseResponse.success(query.searchTypes(adminId, targetType, keyword, status, PageQuery.parse(page, size)));
     }
 
     @Operation(summary = "신고 대상·접수 내용 상세", description = """
@@ -44,6 +45,7 @@ public class AdminReportController {
             version은 신고 집계 버전입니다. 새 신고·처리 시 바뀌며 처리 요청 expectedVersion으로 전달합니다.
             """)
     @ApiResponse(responseCode = "404", description = "REPORT404_50: 신고 대상 없음")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @GetMapping("/{targetType}/{targetId}")
     public BaseResponse<ReportResponses.Detail> detail(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable ReportTargetType targetType, @PathVariable Long targetId) {
@@ -61,6 +63,7 @@ public class AdminReportController {
             """)
     @ApiResponse(responseCode = "404", description = "REPORT404_50: 신고 대상 없음")
     @ApiResponse(responseCode = "409", description = "REPORT409_50: 버전·상태·신고 ID·중복키 충돌")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @PostMapping("/{targetType}/{targetId}/resolution")
     public BaseResponse<ReportResponses.Resolved> resolve(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable ReportTargetType targetType, @PathVariable Long targetId,
