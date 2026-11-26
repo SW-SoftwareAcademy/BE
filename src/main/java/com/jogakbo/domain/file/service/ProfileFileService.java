@@ -4,6 +4,7 @@ import com.jogakbo.domain.file.dto.response.FileUploadResponse;
 import com.jogakbo.domain.file.entity.StoredFile;
 import com.jogakbo.domain.file.exception.FileErrorCode;
 import com.jogakbo.domain.file.repository.StoredFileRepository;
+import com.jogakbo.domain.file.storage.FileStorage;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.global.exception.CustomException;
 import com.jogakbo.global.exception.InvalidInputException;
@@ -12,9 +13,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -31,21 +30,19 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import static java.nio.file.StandardOpenOption.CREATE_NEW;
-import static java.nio.file.StandardOpenOption.WRITE;
 
 @Slf4j
 @Service
@@ -61,13 +58,12 @@ public class ProfileFileService {
 
     private final MemberAccess memberAccess;
     private final StoredFileRepository files;
-    private final Path storageDirectory;
+    private final FileStorage storage;
 
-    public ProfileFileService(MemberAccess memberAccess, StoredFileRepository files,
-                              @Value("${app.files.storage-directory}") String storageDirectory) {
+    public ProfileFileService(MemberAccess memberAccess, StoredFileRepository files, FileStorage storage) {
         this.memberAccess = memberAccess;
         this.files = files;
-        this.storageDirectory = Path.of(storageDirectory).toAbsolutePath().normalize();
+        this.storage = storage;
     }
 
     @Transactional
@@ -91,11 +87,7 @@ public class ProfileFileService {
         String suffix = pdf ? ".pdf" : MediaType.IMAGE_PNG.equals(contentType) ? ".png" : ".jpg";
         String originalName = originalName(file, suffix);
         String key = UUID.randomUUID() + suffix;
-        Path path = storedPath(key);
-        writeFile(file, path);
-        if (pdf) {
-            validatePdf(path);
-        }
+        store(file, key, contentType, pdf);
         StoredFile saved = files.save(new StoredFile(memberId, purpose, originalName, key,
                 contentType.toString(), file.getSize()));
         return new FileUploadResponse(saved.getId(), originalName, saved.getContentType(), saved.getSizeBytes(),
@@ -117,7 +109,7 @@ public class ProfileFileService {
         }
         var byId = files.findAllById(ids).stream()
                 .filter(file -> file.getUploaderId().equals(memberId) && ARTIST_PORTFOLIO.equals(file.getPurpose()))
-                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .filter(file -> storage.exists(file.getStorageKey()))
                 .collect(Collectors.toMap(StoredFile::getId, Function.identity()));
         if (byId.size() != ids.size()) {
             throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
@@ -136,8 +128,10 @@ public class ProfileFileService {
         if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
             return 1;
         }
-        try (var document = openPortfolioPdf(file)) {
-            return document.getNumberOfPages();
+        try {
+            return withPortfolioPdf(file, PDDocument::getNumberOfPages);
+        } catch (java.nio.file.NoSuchFileException missing) {
+            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
         } catch (IOException exception) {
             throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
         }
@@ -147,90 +141,111 @@ public class ProfileFileService {
         if (page == 1 && !MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
             return readPortfolio(file);
         }
-        try (var document = openPortfolioPdf(file); var output = new ByteArrayOutputStream()) {
-            if (page < 1 || page > document.getNumberOfPages()) {
-                throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
-            }
-            var bounds = document.getPage(page - 1).getCropBox();
-            float dimension = Math.max(bounds.getWidth(), bounds.getHeight());
-            if (!Float.isFinite(dimension) || bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
-                throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
-            }
-            var renderer = new PDFRenderer(document);
-            renderer.setSubsamplingAllowed(true);
-            var image = renderer.renderImage(page - 1, Math.min(1, 1200f / dimension));
-            ImageIO.write(image, "png", output);
-            byte[] bytes = output.toByteArray();
+        try {
+            byte[] bytes = withPortfolioPdf(file, document -> {
+                if (page < 1 || page > document.getNumberOfPages()) {
+                    throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
+                }
+                var bounds = document.getPage(page - 1).getCropBox();
+                float dimension = Math.max(bounds.getWidth(), bounds.getHeight());
+                if (!Float.isFinite(dimension) || bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
+                    throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
+                }
+                var renderer = new PDFRenderer(document);
+                renderer.setSubsamplingAllowed(true);
+                var image = renderer.renderImage(page - 1, Math.min(1, 1200f / dimension));
+                try (var output = new ByteArrayOutputStream()) {
+                    ImageIO.write(image, "png", output);
+                    return output.toByteArray();
+                }
+            });
             return new FileContent(new ByteArrayResource(bytes), MediaType.IMAGE_PNG, bytes.length);
+        } catch (java.nio.file.NoSuchFileException missing) {
+            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
         } catch (IOException exception) {
             throw new CustomException(FileErrorCode.UNSUPPORTED_TYPE);
         }
     }
 
-    private PDDocument openPortfolioPdf(StoredFile file) throws IOException {
+    private <T> T withPortfolioPdf(StoredFile file, PdfAction<T> action) throws IOException {
         if (!ARTIST_PORTFOLIO.equals(file.getPurpose()) || !MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
             throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
         }
-        return Loader.loadPDF(storedPath(file.getStorageKey()).toFile(), IOUtils.createTempFileOnlyStreamCache());
+        return storage.withLocalFile(file.getStorageKey(), path -> {
+            try (var document = Loader.loadPDF(path.toFile(), IOUtils.createTempFileOnlyStreamCache())) {
+                return action.apply(document);
+            }
+        });
+    }
+
+    @FunctionalInterface
+    private interface PdfAction<T> {
+        T apply(PDDocument document) throws IOException;
     }
 
     private FileContent fileContent(StoredFile file) {
-        Path path = storedPath(file.getStorageKey());
-        if (!Files.isRegularFile(path)) {
-            throw new CustomException(FileErrorCode.FILE_NOT_FOUND);
-        }
-        return new FileContent(new FileSystemResource(path), MediaType.parseMediaType(file.getContentType()),
-                file.getSizeBytes());
+        Resource resource = storage.open(file.getStorageKey())
+                .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
+        return new FileContent(resource, MediaType.parseMediaType(file.getContentType()), file.getSizeBytes());
     }
 
     @Transactional(readOnly = true)
     public Optional<String> findOwnedImageKey(Long memberId, Long fileId) {
         return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, PROFILE_IMAGE)
-                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .filter(file -> storage.exists(file.getStorageKey()))
                 .map(StoredFile::getStorageKey);
     }
 
     @Transactional(readOnly = true)
     public String findOwnedArtistImageUrl(Long memberId, Long fileId, String purpose) {
         return files.findByIdAndUploaderIdAndPurpose(fileId, memberId, purpose)
-                .filter(file -> Files.isRegularFile(storedPath(file.getStorageKey())))
+                .filter(file -> storage.exists(file.getStorageKey()))
                 .map(file -> publicUrl(file.getStorageKey()))
                 .orElseThrow(() -> new CustomException(FileErrorCode.FILE_NOT_FOUND));
     }
 
-    private void writeFile(MultipartFile file, Path path) {
+    /**
+     * 임시 파일로 받아 검증한 뒤 저장소에 올린다. DB 트랜잭션이 롤백되면 올린 원본을 지운다.
+     * 저장소 종류(로컬/S3)와 관계없이 같은 순서다.
+     */
+    private void store(MultipartFile file, String key, MediaType contentType, boolean pdf) {
+        Path temp = null;
         try {
-            Files.createDirectories(storageDirectory);
-            try (InputStream input = file.getInputStream(); OutputStream output = Files.newOutputStream(path, CREATE_NEW, WRITE)) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) {
-                            deleteIncompleteUpload(path);
-                        }
-                    }
-                });
-                input.transferTo(output);
+            temp = Files.createTempFile("jogakbo-upload-", ".tmp");
+            try (InputStream input = file.getInputStream()) {
+                Files.copy(input, temp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
+            if (pdf) {
+                validatePdf(temp);
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        deleteIncompleteUpload(key);
+                    }
+                }
+            });
+            storage.put(key, temp, contentType.toString());
         } catch (IOException exception) {
-            throw new UncheckedIOException("프로필 파일을 저장할 수 없습니다.", exception);
+            throw new UncheckedIOException("업로드 파일을 저장할 수 없습니다.", exception);
+        } finally {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException cleanup) {
+                    log.warn("업로드 임시 파일을 지우지 못했습니다.", cleanup);
+                }
+            }
         }
     }
 
-    private void deleteIncompleteUpload(Path path) {
+    private void deleteIncompleteUpload(String key) {
         try {
-            Files.deleteIfExists(path);
-        } catch (IOException exception) {
+            storage.delete(key);
+        } catch (RuntimeException exception) {
             log.warn("롤백된 업로드 파일을 정리할 수 없습니다.", exception);
         }
-    }
-
-    private Path storedPath(String key) {
-        Path path = storageDirectory.resolve(key).normalize();
-        if (!storageDirectory.equals(path.getParent())) {
-            throw new IllegalStateException("저장 파일 경로가 올바르지 않습니다.");
-        }
-        return path;
     }
 
     private static MediaType detectImageType(MultipartFile file) {
@@ -299,8 +314,40 @@ public class ProfileFileService {
         return StringUtils.hasText(name) ? name : "profile-image" + suffix;
     }
 
+    /**
+     * 공개 이미지 URL을 올린 사람의 파일 ID로 되돌린다. 등록 화면이 사진을 fileId로 다시 보낼 수 있게 한다.
+     * 이 서버의 파일 주소가 아니거나(외부 이미지) 올린 사람·용도가 다르면 그 URL은 결과에 없다.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Long> findOwnedImageFileIds(Long uploaderId, List<String> urls, String purpose) {
+        Map<String, String> keyByUrl = new LinkedHashMap<>();
+        for (String url : urls == null ? List.<String>of() : urls) {
+            storageKeyOf(url).ifPresent(key -> keyByUrl.put(url, key));
+        }
+        if (keyByUrl.isEmpty()) return Map.of();
+        Map<String, Long> idByKey = files.findByStorageKeyInAndUploaderIdAndPurpose(keyByUrl.values(), uploaderId, purpose)
+                .stream().collect(Collectors.toMap(StoredFile::getStorageKey, StoredFile::getId, (first, second) -> first));
+        Map<String, Long> result = new LinkedHashMap<>();
+        keyByUrl.forEach((url, key) -> { if (idByKey.containsKey(key)) result.put(url, idByKey.get(key)); });
+        return result;
+    }
+
+    private static Optional<String> storageKeyOf(String url) {
+        if (url == null) return Optional.empty();
+        try {
+            String path = java.net.URI.create(url).getPath();
+            String prefix = "/api/v1/files/";
+            int start = path == null ? -1 : path.indexOf(prefix);
+            if (start < 0) return Optional.empty();
+            String key = path.substring(start + prefix.length());
+            return key.isEmpty() || key.contains("/") ? Optional.empty() : Optional.of(key);
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
     public Optional<String> findImageUrl(String key) {
-        return Files.isRegularFile(storedPath(key)) ? Optional.of(publicUrl(key)) : Optional.empty();
+        return storage.exists(key) ? Optional.of(publicUrl(key)) : Optional.empty();
     }
 
     private static String publicUrl(String key) {

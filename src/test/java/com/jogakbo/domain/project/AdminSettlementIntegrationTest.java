@@ -38,6 +38,12 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
                 .andExpect(jsonPath("$.data.ledgerReconciled").isEmpty()).andExpect(jsonPath("$.data.bankAccount.accountNumberMasked").value("****1234"))
                 .andExpect(jsonPath("$.data.payoutAccount.accountAccessRequired").value(true));
         call(admin,s,"hold","hold",Map.of("reason","확인중","expectedVersion",0),200);
+        mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hold.heldBy").isNumber()).andExpect(jsonPath("$.data.hold.heldByName").isNotEmpty())
+                .andExpect(jsonPath("$.data.accountRegisteredAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.bankAccount.holderNameVerified").value(false));
+        mvc.perform(get("/api/v1/admin/settlements").header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.counts.ON_HOLD").isNumber());
         call(admin,s,"hold","hold2",Map.of("reason","확인중","expectedVersion",1),409);
         var body=Map.of("bankTransferConfirmed",true,"expectedVersion",1);
         var done=call(admin,s,"bank-payout-confirmation","paid",body,200);
@@ -48,7 +54,10 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
         long p=jdbc.queryForObject("select project_id from settlements where id=?",Long.class,s);
         mvc.perform(put(PayoutAccountIntegrationTest.URL).header("Authorization",owner(p)).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("bankName","새은행","accountNumber","111111115678","holderName","새이름","expectedVersion",1)))).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin)).andExpect(jsonPath("$.data.bankAccount.accountNumberMasked").value("****1234"));
+        mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin))
+                .andExpect(jsonPath("$.data.bankAccount.accountNumberMasked").value("****1234"))
+                .andExpect(jsonPath("$.data.bankAccount.holderNameVerified").doesNotExist())
+                .andExpect(jsonPath("$.data.bankAccount.registeredAt").doesNotExist());
         assertThat(jdbc.queryForObject("select count(*) from operation_emails where purpose like 'SETTLEMENT_%' and source_id=?",Long.class,s)).isEqualTo(2);
     }
     @Test void missingAccountAndFuturePaidAtRejectAndRequestCooldown()throws Exception{

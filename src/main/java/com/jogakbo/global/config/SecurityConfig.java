@@ -1,5 +1,6 @@
 package com.jogakbo.global.config;
 
+import com.jogakbo.domain.auth.controller.AppLinkController;
 import com.jogakbo.domain.participation.controller.SandboxPaymentController;
 import com.jogakbo.security.RestAccessDeniedHandler;
 import com.jogakbo.security.RestAuthenticationEntryPoint;
@@ -60,6 +61,8 @@ public class SecurityConfig {
                             "/api/v1/auth/**"
                     ).permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/actuator/health/readiness").permitAll();
+                    authorize.requestMatchers(HttpMethod.GET, "/.well-known/apple-app-site-association",
+                            "/.well-known/assetlinks.json", AppLinkController.RESET_PATH).permitAll();
                     authorize.requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook/portone").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/terms").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/countries", "/api/v1/support/faqs").permitAll();

@@ -19,6 +19,8 @@ public interface SurveyRepository extends Repository<Survey, Long> {
     @EntityGraph(attributePaths = "artist")
     List<Survey> findAllByIdIn(Collection<Long> ids);
 
+    List<Survey> findAllByArtistId(Long artistId);
+
     Optional<Survey> findByArtistIdAndRegistrationKey(Long artistId, String registrationKey);
 
     Optional<Survey> findByIdAndArtistId(Long id, Long artistId);

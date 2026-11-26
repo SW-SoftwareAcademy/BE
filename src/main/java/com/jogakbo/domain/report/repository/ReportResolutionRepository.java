@@ -8,5 +8,6 @@ import java.util.Optional;
 public interface ReportResolutionRepository extends JpaRepository<ReportResolution, Long> {
     Optional<ReportResolution> findByActorIdAndFingerprint(Long actorId, String fingerprint);
     Optional<ReportResolution> findByActorIdAndKeyHash(Long actorId, String keyHash);
+    List<ReportResolution> findByReportTargetIdOrderByCreatedAtDescIdDesc(Long reportTargetId);
     List<ReportResolution> findByArtistIdAndActionOrderByCreatedAtDescIdDesc(Long artistId, ReportAction action);
 }

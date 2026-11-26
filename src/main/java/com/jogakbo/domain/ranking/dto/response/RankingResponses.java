@@ -36,12 +36,16 @@ public final class RankingResponses {
     public record ProjectRank(int rank, Change changeType, Integer changeValue, ProjectCard project) {}
 
     public record ProjectCard(Long projectId, String title, String thumbnailUrl, String artistName,
-                              int currentQuantity, int goalQuantity, LocalDate deadline) {
+                              int currentQuantity, int goalQuantity, LocalDate deadline,
+                              @Schema(description = "목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,
+                              @Schema(description = "모인 금액(원)", example = "374400") long fundedAmount,
+                              @Schema(description = "목표 금액(원)", example = "360000") long goalAmount) {
         public static ProjectCard from(Project project) {
             return new ProjectCard(project.getId(), project.getTitle(),
                     project.getImageUrls().isEmpty() ? null : project.getImageUrls().getFirst(),
                     project.getArtist().getArtistName(), project.getCurrentQuantity(), project.getGoalQuantity(),
-                    project.getFundingEndAt().toLocalDate());
+                    project.getFundingEndAt().toLocalDate(), project.getAchievementRate(), project.getFundedAmount(),
+                    project.getGoalAmount());
         }
     }
 }

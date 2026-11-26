@@ -26,7 +26,8 @@ public final class AdminMemberResponses {
             @Schema(description = "모집·결제·제작 중인 공동제작 수. 작가가 아니면 null") Long activeProjectCount,
             @Schema(description = "취소를 뺀 뱃표 이력 수") long participationCount,
             String profileImageUrl,
-            @Schema(description = "기간제 정지 종료 시각. 무기한·정지 없음은 null") LocalDateTime suspendedUntil
+            @Schema(description = "기간제 정지 종료 시각. 무기한·정지 없음은 null") LocalDateTime suspendedUntil,
+            @Schema(description="NOT_SUBMITTED/PENDING/APPROVED/REJECTED/REVOKED. 팬 가입·미신청은 null") String artistStatus
     ) {}
 
     public record Counts(
@@ -105,7 +106,7 @@ public final class AdminMemberResponses {
             @Schema(description = "ADMIN 관리자 조치 / SYSTEM 자동 처리 / null 접수") String actor,
             @Schema(description = "정지 기간 DAYS_7/DAYS_30/INDEFINITE. 정지가 아니면 null") String duration,
             LocalDateTime suspendedUntil,
-            LocalDateTime occurredAt
+            LocalDateTime occurredAt, Long actorId, String actorName
     ) {}
 
     public record Memo(Long memoId, String content, Long createdBy, String createdByName, LocalDateTime createdAt) {}

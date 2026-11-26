@@ -34,6 +34,7 @@ public class AdminMemberController {
             탈퇴 회원도 기록으로 보여 주며 counts.withdrawn으로 따로 셉니다. counts는 검색·필터와 관계없는 전체 탭 건수입니다.
             목록 행의 activeProjectCount(작가 진행 중 배)와 participationCount(뱃표 이력)는 Figma 목록 문구용입니다.
             """)
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @GetMapping
     public BaseResponse<AdminMemberResponses.Search> list(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @RequestParam(required = false) String keyword, @RequestParam(required = false) String memberType,
@@ -50,6 +51,7 @@ public class AdminMemberController {
             version은 정지·해제 요청의 expectedVersion으로 보냅니다. 관리자 메모는 이 관리자 API에서만 제공합니다.
             """)
     @ApiResponse(responseCode = "404", description = "MEMBER404_50: 회원 없음(관리자 계정 포함)")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @GetMapping("/{memberId}")
     public BaseResponse<AdminMemberResponses.Detail> detail(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable Long memberId) {
@@ -65,6 +67,7 @@ public class AdminMemberController {
             """)
     @ApiResponse(responseCode = "404", description = "MEMBER404_50: 회원 없음")
     @ApiResponse(responseCode = "409", description = "MEMBER409_50: 상태·버전 충돌 또는 키 재사용")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @PostMapping("/{memberId}/suspension")
     public BaseResponse<AdminMemberResponses.Suspended> suspend(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable Long memberId, @RequestHeader(value = "Idempotency-Key", required = false) String key,
@@ -79,6 +82,7 @@ public class AdminMemberController {
             """)
     @ApiResponse(responseCode = "404", description = "MEMBER404_50: 회원 없음")
     @ApiResponse(responseCode = "409", description = "MEMBER409_50: 정지 상태가 아니거나 버전 충돌")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @DeleteMapping("/{memberId}/suspension")
     public BaseResponse<AdminMemberResponses.Lifted> lift(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable Long memberId, @Valid @RequestBody AdminMemberRequests.Lift request) {
@@ -91,6 +95,7 @@ public class AdminMemberController {
             """)
     @ApiResponse(responseCode = "404", description = "MEMBER404_50: 회원 없음")
     @ApiResponse(responseCode = "409", description = "MEMBER409_50: Idempotency-Key 재사용")
+    @ApiResponse(responseCode = "201", description = "메모 생성", useReturnTypeSchema = true)
     @PostMapping("/{memberId}/memos")
     @ResponseStatus(HttpStatus.CREATED)
     public BaseResponse<AdminMemberResponses.MemoCreated> memo(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,

@@ -34,8 +34,10 @@ class AdminProjectOperationIntegrationTest extends ReportTestSupport {
         JsonNode result = data(mvc.perform(takedown(admin, project, " 발송 지연 후 연락이 닿지 않아요. ", version(project)))
                 .andExpect(status().isOk()).andReturn());
         assertThat(result.get("status").asText()).isEqualTo("TAKEN_DOWN");
-        assertThat(result.get("refundBatchStatus").asText()).isEqualTo("POLICY_PENDING");
-        assertThat(result.get("refundablePaymentCount").isNull()).isTrue();
+        // 발송 전 나라(JP)의 PAID 결제 1건이 카드 자동 환불 대상이 된다. PG 취소는 커밋 뒤 처리기가 한다.
+        assertThat(result.get("refundBatchStatus").asText()).isEqualTo("IN_PROGRESS");
+        assertThat(result.get("refundablePaymentCount").asInt()).isEqualTo(1);
+        assertThat(sqlString("select status from payment_refunds where project_id=?", project)).isEqualTo("PENDING");
         long audit = result.get("auditLogId").asLong();
 
         assertThat(sqlString("select status from projects where id=?", project)).isEqualTo("TAKEN_DOWN");

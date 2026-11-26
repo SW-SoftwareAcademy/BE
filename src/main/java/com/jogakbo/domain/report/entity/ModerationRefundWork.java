@@ -26,4 +26,9 @@ public class ModerationRefundWork {
         this.status = "POLICY_PENDING";
         this.createdAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
     }
+
+    /** 환불 진행 요약. POLICY_PENDING은 환불 정책 확정 전에 내려간 옛 작업이다. */
+    public void updateStatus(String status) {
+        this.status = status;
+    }
 }

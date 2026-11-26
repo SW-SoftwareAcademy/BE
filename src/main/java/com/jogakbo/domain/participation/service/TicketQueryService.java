@@ -62,6 +62,7 @@ public class TicketQueryService {
     private final MemberAddressRepository addresses;
     private final ExchangeRates exchangeRates;
     private final ArtistPostRepository posts;
+    private final com.jogakbo.domain.participation.repository.PaymentRefundRepository refunds;
 
     public TicketList list(Long memberId, TicketListRequest request) {
         var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
@@ -85,7 +86,8 @@ public class TicketQueryService {
                 .findFirst().orElse(null);
         long participantCount = destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var summary = new TicketDetails.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus());
+                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus(),
+                project.getAchievementRate(), project.getFundedAmount(), project.getGoalAmount());
         var effectiveStatus = ticket.displaySourceStatus();
         var progress = effectiveStatus == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
@@ -153,7 +155,8 @@ public class TicketQueryService {
                 ticket.getQuantity(), payment.getId(), payment.getStatus(), CardCheckoutPolicy.deadline(project, payment),
                 amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display,
                 CardCheckoutPolicy.state(ticket, payment, LocalDateTime.now()),
-                CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now()));
+                CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now()),
+                com.jogakbo.domain.participation.dto.response.TicketRefund.from(refunds.findByPaymentId(payment.getId()).orElse(null)));
     }
 
     private Participation ownedTicket(Long memberId, long id) {
@@ -201,7 +204,8 @@ public class TicketQueryService {
         ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getArtistName(), project.getStatus());
+                project.getArtist().getArtistName(), project.getStatus(), project.getAchievementRate(),
+                project.getFundedAmount(), project.getGoalAmount());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
                 ? progressByProject.get(project.getId()) : null;
         Integer paymentAmount = status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null;

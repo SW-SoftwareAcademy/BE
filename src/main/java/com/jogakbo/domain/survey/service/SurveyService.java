@@ -14,6 +14,7 @@ import com.jogakbo.domain.project.service.ProjectStudioAccess;
 import com.jogakbo.domain.proposal.entity.GoodsProposal;
 import com.jogakbo.domain.proposal.repository.GoodsProposalRepository;
 import com.jogakbo.domain.proposal.service.ProposalPublication;
+import com.jogakbo.domain.survey.dto.SurveyImage;
 import com.jogakbo.domain.survey.dto.SurveyRegistration;
 import com.jogakbo.domain.survey.dto.SurveyResponses;
 import com.jogakbo.domain.survey.entity.Survey;
@@ -136,7 +137,8 @@ public class SurveyService {
         };
         return new Detail(survey.getId(), survey.getSurveyType(), survey.getStatus(), survey.isClosed(LocalDateTime.now()),
                 survey.getTitle(), new ArtistSummary(survey.getArtist().getId(), survey.getArtist().getArtistName()),
-                survey.getImageUrls(), survey.getDeadline().toLocalDate(), summary.respondentCount(),
+                survey.getImageUrls(), survey.getGoodsType(), SurveyImage.of(survey, files), survey.getDeadline().toLocalDate(),
+                summary.respondentCount(),
                 summary.requestedQuantity(), summary.estimatedUnitPrice(), survey.getPriceTiers(), countries,
                 new Spec(survey.getSpecDescription(), survey.getMaxQuantityPerPerson(), survey.getShipCountryCodes(), survey.getShipNote()), sourceProposal, own, result,
                 quote.price(summary.estimatedUnitPrice()), survey.getPriceTiers().stream()
@@ -230,7 +232,10 @@ public class SurveyService {
                          @Schema(allowableValues = {"NORMAL", "ENCORE"}, example = "NORMAL") String surveyType,
                          @Schema(example = "OPEN") Survey.Status status, @Schema(example = "false") boolean closed,
                          String title, ArtistSummary artist,
-                         List<String> imageUrls, LocalDate deadline, long respondentCount, long requestedQuantity, int estimatedUnitPrice,
+                         List<String> imageUrls,
+                         @Schema(description = "굿즈 종류. 공동제작 등록 goodsType에 그대로 보냅니다", example = "KEYRING") String goodsType,
+                         @Schema(description = "imageUrls와 같은 순서의 사진과 파일 ID") List<SurveyImage> images,
+                         LocalDate deadline, long respondentCount, long requestedQuantity, int estimatedUnitPrice,
                          List<Survey.PriceTier> priceTiers, List<CountryResponse> countryResponses, Spec spec,
                          SourceProposal sourceProposal, MyResponse myResponse, Result result,
                          PriceDisplay displayEstimatedUnitPrice, List<DisplayPriceTier> displayPriceTiers) {}

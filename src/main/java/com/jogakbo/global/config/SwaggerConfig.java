@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -33,6 +34,12 @@ public class SwaggerConfig {
                         .version("v1"))
                 .addSecurityItem(new SecurityRequirement().addList(SECURITY_SCHEME_NAME))
                 .components(new Components().addSecuritySchemes(SECURITY_SCHEME_NAME, securityScheme));
+    }
+
+    /** springdoc이 변환기를 등록한 뒤(모든 싱글톤 생성 후) 안쪽 타입 이름 규칙을 적용한다. */
+    @Bean
+    public SmartInitializingSingleton nestedSchemaNames() {
+        return NestedSchemaNames::install;
     }
 
     @Bean

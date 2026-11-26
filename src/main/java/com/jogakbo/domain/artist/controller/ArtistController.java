@@ -95,8 +95,10 @@ public class ArtistController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
             @Parameter(description = "공개 작가 ID", example = "3") @PathVariable String artistId,
             @Parameter(description = "생략 시 전체. SURVEY, UPCOMING, SAILING, COMPLETED") @RequestParam(required = false) String status,
-            @Parameter(description = "0부터 시작하는 페이지", example = "0") @RequestParam(defaultValue = "0") String page,
-            @Parameter(description = "페이지 크기 1~100", example = "20") @RequestParam(defaultValue = "20") String size) {
+            @Parameter(description = "0부터 시작하는 페이지", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") String page,
+            @Parameter(description = "페이지 크기 1~100", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") String size) {
         return BaseResponse.success(boats.list(memberId, parseArtistId(artistId), ArtistBoatRequest.parse(status, page, size)));
     }
 

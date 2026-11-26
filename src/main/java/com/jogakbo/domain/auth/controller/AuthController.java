@@ -101,7 +101,7 @@ public class AuthController {
     }
 
     @Operation(summary = "관리자 로그인",
-            description = "비밀번호 인증이 5회 실패하면 30분간 잠깁니다. Retry-After 헤더는 남은 잠금 시간을 초 단위로 반환합니다.",
+            description = "비밀번호 인증이 5회 실패하면 30분간 잠깁니다. 없는 이메일과 비관리자 이메일의 잘못된 비밀번호에도 같은 remainingAttempts·잠금 응답을 제공합니다. Retry-After 헤더는 남은 잠금 시간을 초 단위로 반환합니다. 비밀번호가 맞는 비관리자는 AUTH403_02입니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = """
                             {"email": "example@gmail.com", "password": "Test1234"}

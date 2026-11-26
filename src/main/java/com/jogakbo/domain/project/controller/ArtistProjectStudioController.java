@@ -18,6 +18,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/artists/me")
@@ -40,11 +42,13 @@ public class ArtistProjectStudioController {
     public BaseResponse<StudioProjectResponse.Search> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
             @Parameter(description = "공동제작 제목 검색어", example = "달토끼") @RequestParam(defaultValue = "") String keyword,
-            @Parameter(description = "스튜디오에 표시되는 공동제작 상태", example = "PAYMENT_COMPLETE")
-            @RequestParam(defaultValue = "ALL") ProjectStudioQuery.State displayState,
-            @Parameter(description = "굿즈 종류", example = "KEYRING")
-            @RequestParam(required = false) ProjectRegistration.GoodsType goodsType,
-            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(allowableValues = {"LATEST"}, defaultValue = "LATEST"))
+            @Parameter(description = "스튜디오에 표시되는 공동제작 상태. 여러 개는 OR 조건입니다(쉼표 또는 반복 파라미터). 생략하면 ALL",
+                    example = "RECRUITING,PAYMENT")
+            @RequestParam(required = false) List<ProjectStudioQuery.State> displayState,
+            @Parameter(description = "굿즈 종류. 여러 개는 OR 조건입니다(쉼표 또는 반복 파라미터). 생략하면 전체", example = "KEYRING,STICKER")
+            @RequestParam(required = false) List<ProjectRegistration.GoodsType> goodsType,
+            @Parameter(description = "LATEST는 최신순. DEADLINE은 지금 보이는 마감(수요조사·모집·결제 마감)이 가까운 순이며 마감이 없거나 지난 항목은 뒤에 최신순으로 둡니다",
+                    schema = @Schema(allowableValues = {"LATEST", "DEADLINE"}, defaultValue = "LATEST"))
             @RequestParam(defaultValue = "LATEST") String sort,
             @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,

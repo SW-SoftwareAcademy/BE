@@ -43,6 +43,27 @@ public class PayoutAccountCipher {
             return new String(cipher.doFinal(Base64.getDecoder().decode(value.ciphertext())),StandardCharsets.UTF_8);
         }catch(GeneralSecurityException|IllegalArgumentException exception){throw unavailable();}
     }
+    /** 정산 계좌 외 계좌(팬 환불 계좌)용. AAD를 용도·대상으로 분리해 다른 행의 암호문을 옮겨 써도 풀리지 않는다. */
+    public Encrypted encrypt(String scope,Long id,String account) {
+        requireKey();
+        byte[] iv=new byte[12];random.nextBytes(iv);
+        try {
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,iv));
+            cipher.updateAAD((scope+":"+id).getBytes(StandardCharsets.UTF_8));
+            return new Encrypted(Base64.getEncoder().encodeToString(cipher.doFinal(account.getBytes(StandardCharsets.UTF_8))),Base64.getEncoder().encodeToString(iv),keyId);
+        }catch(GeneralSecurityException exception){throw unavailable();}
+    }
+    // 관리자 이체 화면 등 내부 확인용. 응답·로그로 내보내지 않는다.
+    public String decrypt(String scope,Long id,Encrypted value) {
+        requireKey();if(!keyId.equals(value.keyId()))throw unavailable();
+        try {
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,Base64.getDecoder().decode(value.iv())));
+            cipher.updateAAD((scope+":"+id).getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(Base64.getDecoder().decode(value.ciphertext())),StandardCharsets.UTF_8);
+        }catch(GeneralSecurityException|IllegalArgumentException exception){throw unavailable();}
+    }
     private void requireKey(){if(key==null||keyId.isBlank()||keyId.length()>20)throw unavailable();}
     private static byte[] aad(Long id){return ("artist:"+id).getBytes(StandardCharsets.UTF_8);}
     private static CustomException unavailable(){return new CustomException(SettlementErrorCode.ENCRYPTION_UNAVAILABLE);}

@@ -28,7 +28,8 @@ public class AdminProjectShippingController {
             배송비를 수정할 때 이 응답의 version을 expectedVersion으로 보냅니다.
             countries의 displayCurrency는 국가 메타데이터이며 회원의 표시 통화 허용값이나 실제 승인 통화를 바꾸지 않습니다.
             확정된 개인 결제 기간은 paymentWindowHours=24, 프로젝트 기본 전체 기간은 projectPaymentWindowHours=48입니다.
-            미정 수수료·세율·국내 배송비·자동결제 재시도·정산·네트워크는 null로 명시합니다. 0 또는 서비스 준비 완료를 뜻하지 않습니다.
+            수수료율은 0.10, 카드 정산 기한은 전체 국가 발송 완료일부터 3일, 결제 다시 알림 간격은 12시간입니다.
+            dutiesTaxRate는 운영자가 저장한 나라별 세율이며 미설정이면 null입니다. 국내 배송비·자동결제 재시도·USDC 정산·네트워크는 null입니다.
             조회는 값을 변경하지 않으며 수수료·결제 정책 변경 API는 제공하지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -40,9 +41,11 @@ public class AdminProjectShippingController {
     }
 
     @Operation(summary = "나라별 묶음 배송비 설정 저장", description = """
-            요청에 포함된 나라의 배송비 구간을 저장합니다.
+            요청에 포함된 나라의 배송비 구간과 선택한 dutiesTaxRate(관세·세금 비율)를 저장합니다.
             첫 구간의 시작 수량은 1이며, 수량은 오름차순이고 개당 배송비는 앞 구간과 같거나 낮아야 합니다.
             새 정책 버전은 이후 등록하는 공동제작에 적용합니다.
+            dutiesTaxRate는 0~1, 소수 4자리까지입니다. 생략 또는 null은 기존 값을 유지하며 0은 명시적 0%입니다.
+            기존 공동제작·결제 금액은 바꾸지 않고 면세 기준 규칙은 추가하지 않습니다.
             """,
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = ShippingPolicyUpdate.class),

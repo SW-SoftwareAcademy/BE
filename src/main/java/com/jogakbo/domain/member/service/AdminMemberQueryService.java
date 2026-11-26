@@ -141,7 +141,7 @@ public class AdminMemberQueryService {
                     isArtist ? "ARTIST" : "FAN", member.getMemberType().name(), member.getStatus().name(), member.getCountryCode(),
                     artist != null && artist.isVerified(), artist == null ? 0 : artist.getWarningCount(),
                     artist == null ? null : active.getOrDefault(artist.getId(), 0L),
-                    tickets.getOrDefault(member.getId(), 0L), image(member), member.getSuspendedUntil());
+                    tickets.getOrDefault(member.getId(), 0L), image(member), member.getSuspendedUntil(), member.getArtistStatus()==null?null:member.getArtistStatus().name());
         }).toList();
     }
 
@@ -195,7 +195,7 @@ public class AdminMemberQueryService {
             history.add(new Sanction(sanction.getType().name(), sanction.getReason(), "PROCESSED",
                     sanction.getActorId() == null ? "SYSTEM" : "ADMIN",
                     sanction.getDuration() == null ? null : sanction.getDuration().name(),
-                    sanction.getSuspendedUntil(), sanction.getCreatedAt()));
+                    sanction.getSuspendedUntil(), sanction.getCreatedAt(), sanction.getActorId(), actorName(sanction.getActorId())));
         }
         if (artist != null) {
             em.createQuery("select r from ReportResolution r where r.artistId = :id and r.action in :actions", ReportResolution.class)
@@ -205,22 +205,24 @@ public class AdminMemberQueryService {
                         case WARN_ARTIST -> "WARNING";
                         case REVOKE_VERIFICATION -> "VERIFICATION_REVOKED";
                         default -> "PROJECT_TAKEN_DOWN";
-                    }, resolution.getReason(), "PROCESSED", "ADMIN", null, null, resolution.getCreatedAt())));
+                    }, resolution.getReason(), "PROCESSED", "ADMIN", null, null, resolution.getCreatedAt(), resolution.getActorId(), actorName(resolution.getActorId()))));
             em.createQuery("""
-                            select o.reason, o.occurredAt from OperationAuditLog o
+                            select o.reason, o.occurredAt, o.actorId, o.actorName from OperationAuditLog o
                             where o.category = 'PROJECT' and o.actionType = 'TAKE_DOWN_PROJECT' and o.targetType = 'PROJECT'
                               and o.targetId in (select p.id from Project p where p.artist.id = :id)
                             """, Object[].class).setParameter("id", artist.getId()).getResultStream()
                     .forEach(row -> history.add(new Sanction("PROJECT_TAKEN_DOWN", (String) row[0], "PROCESSED", "ADMIN", null, null,
-                            (java.time.LocalDateTime) row[1])));
+                            (java.time.LocalDateTime) row[1], (Long)row[2], (String)row[3])));
             em.createQuery("select r from Report r where r.target.artistId = :id and r.status = :received", Report.class)
                     .setParameter("id", artist.getId()).setParameter("received", Report.Status.RECEIVED).getResultStream()
                     .forEach(report -> history.add(new Sanction("REPORT_RECEIVED", report.getReason(), "IN_REVIEW", null, null, null,
-                            report.getCreatedAt())));
+                            report.getCreatedAt(), null, null)));
         }
         history.sort(Comparator.comparing(Sanction::occurredAt, Comparator.nullsLast(Comparator.reverseOrder())));
         return history;
     }
+
+    private String actorName(Long id) { return id==null?null:members.findById(id).map(Member::getNickname).orElse(null); }
 
     private List<AdminMemberResponses.Memo> memoList(Long memberId) {
         var rows = memos.findByMemberIdOrderByCreatedAtDescIdDesc(memberId);

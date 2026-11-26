@@ -27,6 +27,7 @@ import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.report.entity.ModerationRefundWork;
 import com.jogakbo.domain.report.repository.ModerationRefundWorkRepository;
 import com.jogakbo.domain.survey.repository.SurveyRepository;
+import com.jogakbo.domain.survey.repository.SurveyResponseRepository;
 import com.jogakbo.global.common.ExchangeRates;
 import com.jogakbo.global.common.ExchangeRates.DisplayQuote;
 import com.jogakbo.global.common.PageResponse;
@@ -52,6 +53,7 @@ import java.util.stream.Collectors;
 public class ProjectQueryService {
     private final ProjectRepository projects;
     private final SurveyRepository surveys;
+    private final SurveyResponseRepository surveyResponses;
     private final ProjectCountryRepository projectCountries;
     private final MemberRepository members;
     private final ArtistFollowRepository artistFollows;
@@ -76,13 +78,22 @@ public class ProjectQueryService {
             var projectCards = cards(viewer, projectIds.isEmpty() ? List.of() : projects.findAllByIdIn(projectIds), quote);
             Map<Long, Survey> surveyRows = surveyIds.isEmpty() ? Map.of() : surveys.findAllByIdIn(surveyIds).stream()
                     .collect(Collectors.toMap(Survey::getId, Function.identity()));
+            Map<Long, SurveyResponseRepository.SurveyTotal> surveyTotals = surveyIds.isEmpty() ? Map.of()
+                    : surveyResponses.totalsBySurvey(surveyIds).stream().collect(Collectors.toMap(
+                            SurveyResponseRepository.SurveyTotal::getSurveyId, Function.identity()));
             var content = feed.stream().map(row -> row.isSurvey()
-                    ? ProjectListItem.from(surveyRows.get(row.getId()), quote) : projectCards.get(row.getId())).toList();
+                    ? surveyCard(surveyRows.get(row.getId()), surveyTotals.get(row.getId()), quote)
+                    : projectCards.get(row.getId())).toList();
             return PageResponse.from(new PageImpl<>(content, request.pageable(), feed.getTotalElements()));
         }
         Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.pageable());
         var cards = cards(viewer, projectsPage.getContent(), quote);
         return PageResponse.from(projectsPage.map(project -> cards.get(project.getId())));
+    }
+
+    private static ProjectListItem surveyCard(Survey survey, SurveyResponseRepository.SurveyTotal total, DisplayQuote quote) {
+        return ProjectListItem.from(survey, total == null ? 0 : total.getRespondentCount(),
+                total == null ? 0 : total.getRequestedQuantity(), quote);
     }
 
     private Map<Long, ProjectListItem> cards(Optional<Member> viewer, List<Project> rows, DisplayQuote quote) {

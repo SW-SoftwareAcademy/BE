@@ -24,14 +24,19 @@ public class LoginService {
     private static final Duration ADMIN_LOCK_DURATION = Duration.ofMinutes(30);
 
     private final MemberRepository memberRepository;
+    private final jakarta.persistence.EntityManager em;
     private final PasswordEncoder passwordEncoder;
     private final SessionService sessionService;
     private final com.jogakbo.domain.member.service.MemberSuspensionExpiry suspensionExpiry;
 
     @Transactional(noRollbackFor = CustomException.class)
     public SessionResponse login(LoginRequest request, boolean admin) {
-        Member member = memberRepository.findLockedByEmail(request.email())
-                .orElseThrow(() -> new CustomException(AuthErrorCode.INVALID_CREDENTIALS));
+        Member member = memberRepository.findLockedByEmail(request.email()).orElse(null);
+        if (admin && (member == null || member.getRole() != MemberRole.ADMIN)) {
+            if (member != null && passwordMatches(request, member)) throw new CustomException(AuthErrorCode.ADMIN_ACCESS_REQUIRED);
+            failUnknownAdmin(request.email());
+        }
+        if (member == null) throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS);
         MemberRole requiredRole = admin ? MemberRole.ADMIN : MemberRole.USER;
         if (member.getRole() != requiredRole) {
             if (admin && passwordMatches(request, member)) {
@@ -59,6 +64,32 @@ public class LoginService {
         SessionService.requireActive(member);
         member.resetLoginFailures();
         return sessionService.create(member);
+    }
+
+    private void failUnknownAdmin(String email) {
+        String hash;
+        try {
+            hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(email.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        // A no-op upsert takes an exclusive row lock. INSERT IGNORE would take a shared
+        // duplicate-key lock and concurrent requests could deadlock while upgrading it.
+        em.createNativeQuery("INSERT INTO admin_login_failures(email_hash, failed_attempts) VALUES (:hash, 0) ON DUPLICATE KEY UPDATE email_hash=email_hash")
+                .setParameter("hash", hash).executeUpdate();
+        var failures = em.find(com.jogakbo.domain.auth.entity.AdminLoginFailure.class, hash,
+                jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        LocalDateTime now = LocalDateTime.now();
+        if (failures.getLockedUntil() != null && failures.getLockedUntil().isAfter(now)) {
+            throw new RetryAfterException(AuthErrorCode.LOGIN_LOCKED,
+                    (Duration.between(now, failures.getLockedUntil()).toMillis() + 999) / 1000);
+        }
+        if (failures.getLockedUntil() != null) failures.reset();
+        int remaining = MAX_ATTEMPTS - failures.fail();
+        if (remaining <= 0) {
+            failures.lockUntil(now.plus(ADMIN_LOCK_DURATION));
+            throw new RetryAfterException(AuthErrorCode.LOGIN_LOCKED, ADMIN_LOCK_DURATION.toSeconds());
+        }
+        throw new CustomException(AuthErrorCode.INVALID_CREDENTIALS, Map.of("remainingAttempts", remaining));
     }
 
     private boolean passwordMatches(LoginRequest request, Member member) {

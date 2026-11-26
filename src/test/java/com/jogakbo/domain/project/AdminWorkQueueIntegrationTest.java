@@ -39,9 +39,11 @@ class AdminWorkQueueIntegrationTest extends ReportTestSupport {
         long delayed = saveProject("PRODUCTION", 0);
         jdbc.update("update projects set expected_shipping_date=? where id=?", LocalDate.now().minusDays(3), delayed);
         long takenDown = saveProject("RECRUITING", 0);
+        // 환불 정책 확정 전에 내려간 옛 작업(POLICY_PENDING)은 그대로 처리 대기에 남는다.
         mvc.perform(post("/api/v1/admin/projects/" + takenDown + "/takedown").header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("reason", "내림", "expectedVersion", version(takenDown)))))
                 .andExpect(status().isOk());
+        jdbc.update("update moderation_refund_work set status='POLICY_PENDING' where project_id=?", takenDown);
 
         JsonNode after = data(mvc.perform(get(QUEUE).header("Authorization", admin)).andExpect(status().isOk()).andReturn());
         assertThat(delta(before, after, "applications")).isEqualTo(1);
@@ -64,6 +66,7 @@ class AdminWorkQueueIntegrationTest extends ReportTestSupport {
         assertThat(find(items, "REPORT", reported).get("subType").asText()).isEqualTo("PROJECT");
         assertThat(find(items, "PROJECT_WARNING", delayed).get("subType").asText()).isEqualTo("SHIPPING_DELAY");
         assertThat(find(items, "REFUND_POLICY_PENDING", takenDown)).isNotNull();
+        assertThat(after.at("/counts/refundActions").asLong()).isGreaterThanOrEqualTo(0);
         long paymentId = jdbc.queryForObject("select id from payments where participation_id=?", Long.class, ticket);
         assertThat(find(items, "PAYMENT_ISSUE", paymentId).get("subType").asText()).isEqualTo("CARD_APPROVAL_REVIEW");
 

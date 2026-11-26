@@ -28,6 +28,7 @@ public class FundingLifecycleService {
     private final ParticipationRepository tickets;
     private final TicketPaymentOpening paymentOpening;
     private final PaymentLifecycleService paymentLifecycle;
+    private final PaymentRefundService refunds;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void advance(long projectId) {
@@ -67,6 +68,8 @@ public class FundingLifecycleService {
                             Participation.ClosureReason.RECRUIT_FAILED, now));
         } else {
             paymentLifecycle.closeAfterFailure(project, now);
+            // 결제 미달 실패 확정: 이미 결제한 금액은 전액 자동 환불한다(G1, 기능명세 7.1.1).
+            refunds.openForPaymentFailure(project, now);
         }
         project.confirmFailure();
     }

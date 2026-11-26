@@ -42,6 +42,11 @@ dependencies {
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
     implementation 'org.apache.pdfbox:pdfbox:3.0.8'
+    implementation platform('software.amazon.awssdk:bom:2.35.0')
+    implementation('software.amazon.awssdk:s3') {
+        // 동기 S3Client만 쓴다. 비동기용 Netty 클라이언트는 받지 않는다(Apache HTTP 클라이언트 사용).
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
 
     runtimeOnly 'com.mysql:mysql-connector-j'
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
