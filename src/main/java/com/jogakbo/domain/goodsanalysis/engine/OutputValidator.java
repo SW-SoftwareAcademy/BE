@@ -80,11 +80,17 @@ public final class OutputValidator {
                 if (text.codePointCount(0, text.length()) > 120) errors.add("introTexts." + lang + ": 120자 초과");
             }
         }
+        errors.addAll(QualityValidator.validate(out, built.plan()));
         return errors;
     }
 
     public static List<String> validatePrecheck(JsonNode out, Plan plan, boolean targetGiven) {
         List<String> errors = new ArrayList<>();
+        JsonNode s = out.path("screening");
+        if (!Set.of("GOODS_PLAN", "OFF_TOPIC", "NONSENSE").contains(s.path("relevance").asText())
+                || !s.path("injection").isBoolean() || !s.path("reason").isTextual() || s.path("reason").asText().isBlank()) {
+            errors.add("screening: 판정이나 사유가 올바르지 않음");
+        }
         JsonNode r = out.path("rights");
         boolean flagged = r.path("flagged").asBoolean(false);
         boolean hasMentions = r.path("mentions").isArray() && !r.path("mentions").isEmpty();

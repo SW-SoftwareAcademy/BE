@@ -8,7 +8,7 @@ import java.util.*;
 public final class PromptBuilder {
     private PromptBuilder() {}
 
-    public static final String PROMPT_VERSION = "jb-2026-11-26";
+    public static final String PROMPT_VERSION = "jb-2026-11-26-h3";
     static final Map<String, String> COUNTRY_KO = linked("JP", "일본", "US", "미국", "PH", "필리핀");
     public static final Map<String, String> LANG_OF = linked("JP", "ja", "US", "en", "PH", "en");
     public static final Map<String, String> GENRE_KO = linked("ORIGINAL_CHARACTER", "오리지널 캐릭터", "KPOP", "K-pop",
@@ -31,7 +31,7 @@ public final class PromptBuilder {
 
     /** 조립 결과. passed는 GPT에 넘긴 근거 id → (나라, 항목). */
     public record Built(String system, String user, List<CountryHit> highlights, LinkedHashMap<String, List<Hit>> countries,
-                        Map<String, CountryHit> passed, List<String> languages) {}
+                        Map<String, CountryHit> passed, List<String> languages, Plan plan) {}
 
     public record Precheck(String system, String user, boolean targetGiven) {}
 
@@ -176,11 +176,11 @@ public final class PromptBuilder {
         }
         String genres = String.join(", ", plan.contentGenres().stream().map(GENRE_KO::get).toList());
         return String.join("\n", List.of(
-                "작품명: " + plan.name(),
-                "작품 설명: " + plan.description(),
-                "굿즈: " + plan.goods() + " (조사 품목: " + CATEGORY_KO.getOrDefault(plan.goodsCategory(), "연결된 조사 품목 없음") + ")",
+                "작품명: " + InputGuard.escape(plan.name()),
+                "작품 설명: " + InputGuard.escape(plan.description()),
+                "굿즈: " + InputGuard.escape(plan.goods()) + " (조사 품목: " + CATEGORY_KO.getOrDefault(plan.goodsCategory(), "연결된 조사 품목 없음") + ")",
                 "작품 장르: " + (genres.isEmpty() ? "없음" : genres),
-                "콘셉트: " + (plan.concept() == null || plan.concept().isEmpty() ? plan.description() : plan.concept()),
+                "콘셉트: " + InputGuard.escape(plan.concept() == null || plan.concept().isEmpty() ? plan.description() : plan.concept()),
                 "판매 희망 나라: " + String.join(", ", plan.countries().stream().map(c -> COUNTRY_KO.getOrDefault(c, c)).toList()),
                 "타깃: " + target,
                 price));
@@ -206,7 +206,7 @@ public final class PromptBuilder {
         Map<String, CountryHit> passed = new LinkedHashMap<>();
         sel.countries().forEach((c, items) -> items.forEach(h -> passed.put(h.id(), new CountryHit(c, h))));
         sel.highlights().forEach(x -> passed.put(x.hit().id(), x));
-        return new Built(ref.mainSystem(), String.join("\n\n", blocks), sel.highlights(), sel.countries(), passed, langs);
+        return new Built(ref.mainSystem(), String.join("\n\n", blocks), sel.highlights(), sel.countries(), passed, langs, plan);
     }
 
     public static Precheck precheck(ReferenceData ref, Plan plan) {
@@ -214,10 +214,10 @@ public final class PromptBuilder {
         String genres = String.join(", ", plan.contentGenres().stream().map(GENRE_KO::get).toList());
         String user = String.join("\n", List.of(
                 "<work>",
-                "작품명: " + plan.name(),
-                "작품 설명: " + plan.description(),
-                "콘셉트: " + (plan.concept() == null ? "" : plan.concept()),
-                "굿즈: " + plan.goods(),
+                "작품명: " + InputGuard.escape(plan.name()),
+                "작품 설명: " + InputGuard.escape(plan.description()),
+                "콘셉트: " + InputGuard.escape(plan.concept() == null ? "" : plan.concept()),
+                "굿즈: " + InputGuard.escape(plan.goods()),
                 "작품 장르: " + (genres.isEmpty() ? "없음" : genres),
                 "</work>",
                 "<target_given>" + (given ? "true" : "false") + "</target_given>"));

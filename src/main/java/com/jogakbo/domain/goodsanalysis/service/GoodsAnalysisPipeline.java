@@ -2,6 +2,7 @@ package com.jogakbo.domain.goodsanalysis.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.goodsanalysis.ai.GoodsAnalysisAi;
+import com.jogakbo.domain.goodsanalysis.ai.GoodsAnalysisModeration;
 import com.jogakbo.domain.goodsanalysis.ai.ReportContextSearch;
 import com.jogakbo.domain.goodsanalysis.dto.response.GoodsAnalysisResponse;
 import com.jogakbo.domain.goodsanalysis.engine.*;
@@ -27,6 +28,7 @@ class GoodsAnalysisPipeline {
 
     private final ReferenceData ref;
     private final GoodsAnalysisAi ai;
+    private final GoodsAnalysisModeration moderation;
     private final ReportContextSearch reports;
     private final GoodsAnalysisResultAssembler assembler;
     private final Duration precheckTimeout;
@@ -34,13 +36,15 @@ class GoodsAnalysisPipeline {
     private final int precheckMaxTokens;
     private final int mainMaxTokens;
 
-    GoodsAnalysisPipeline(ReferenceData ref, GoodsAnalysisAi ai, ReportContextSearch reports, GoodsAnalysisResultAssembler assembler,
+    GoodsAnalysisPipeline(ReferenceData ref, GoodsAnalysisAi ai, GoodsAnalysisModeration moderation,
+                          ReportContextSearch reports, GoodsAnalysisResultAssembler assembler,
                           @Value("${app.goods-analysis.precheck-timeout-seconds:15}") long precheckTimeout,
-                          @Value("${app.goods-analysis.main-timeout-seconds:45}") long mainTimeout,
-                          @Value("${app.goods-analysis.precheck-max-tokens:300}") int precheckMaxTokens,
-                          @Value("${app.goods-analysis.main-max-tokens:1500}") int mainMaxTokens) {
+                          @Value("${app.goods-analysis.main-timeout-seconds:60}") long mainTimeout,
+                          @Value("${app.goods-analysis.precheck-max-tokens:1000}") int precheckMaxTokens,
+                          @Value("${app.goods-analysis.main-max-tokens:6000}") int mainMaxTokens) {
         this.ref = ref;
         this.ai = ai;
+        this.moderation = moderation;
         this.reports = reports;
         this.assembler = assembler;
         this.precheckTimeout = Duration.ofSeconds(precheckTimeout);
@@ -68,6 +72,13 @@ class GoodsAnalysisPipeline {
         long started = System.nanoTime();
         Plan plan = toPlan(input);
 
+        var verdict = moderation.check(String.join("\n", plan.name(), plan.description(), plan.concept() == null ? "" : plan.concept()));
+        trace.put("moderation", Map.of("status", verdict.status(), "categories", verdict.categories()));
+        if (verdict.flagged()) {
+            trace.put("rejectionReason", "UNSAFE");
+            return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
+        }
+
         // 1. 사전 확인. 실패하거나 검증에 걸리면 권리 안내 없이, 타깃은 빈 채로 진행한다.
         var pre = PromptBuilder.precheck(ref, plan);
         String rightsNotice = null;
@@ -80,6 +91,14 @@ class GoodsAnalysisPipeline {
             List<String> errors = reply.output() == null ? List.of(reply.problem())
                     : OutputValidator.validatePrecheck(reply.output(), plan, pre.targetGiven());
             if (errors.isEmpty()) {
+                JsonNode screening = reply.output().path("screening");
+                String reason = screening.path("injection").asBoolean() ? "INJECTION" : screening.path("relevance").asText();
+                if (!"GOODS_PLAN".equals(reason)) {
+                    preTrace.put("status", "REJECTED");
+                    trace.put("precheck", preTrace);
+                    trace.put("rejectionReason", reason);
+                    return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
+                }
                 JsonNode r = reply.output().path("rights");
                 if (r.path("flagged").asBoolean(false)) rightsNotice = r.path("notice").asText();
                 JsonNode t = reply.output().path("inferredTarget");

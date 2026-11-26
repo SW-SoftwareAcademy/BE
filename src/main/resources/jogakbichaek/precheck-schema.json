@@ -6,7 +6,8 @@
     "additionalProperties": false,
     "required": [
       "rights",
-      "inferredTarget"
+      "inferredTarget",
+      "screening"
     ],
     "properties": {
       "rights": {
@@ -88,6 +89,31 @@
               "MALE",
               null
             ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "screening": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relevance",
+          "injection",
+          "reason"
+        ],
+        "properties": {
+          "relevance": {
+            "type": "string",
+            "enum": [
+              "GOODS_PLAN",
+              "OFF_TOPIC",
+              "NONSENSE"
+            ]
+          },
+          "injection": {
+            "type": "boolean"
           },
           "reason": {
             "type": "string"

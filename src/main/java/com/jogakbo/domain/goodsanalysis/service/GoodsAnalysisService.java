@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.goodsanalysis.dto.request.GoodsAnalysisForm;
 import com.jogakbo.domain.goodsanalysis.dto.response.GoodsAnalysisResponse;
+import com.jogakbo.domain.goodsanalysis.engine.InputGuard;
+import com.jogakbo.domain.goodsanalysis.entity.AnalysisFailureCode;
 import com.jogakbo.domain.goodsanalysis.entity.GoodsAnalysis;
 import com.jogakbo.domain.goodsanalysis.entity.GoodsAnalysisStatus;
 import com.jogakbo.domain.goodsanalysis.repository.GoodsAnalysisRepository;
@@ -89,7 +91,10 @@ public class GoodsAnalysisService {
         var input = input(a);
         boolean completed = a.getStatus() == GoodsAnalysisStatus.COMPLETED;
         var failure = a.getStatus() == GoodsAnalysisStatus.FAILED && a.getFailureCode() != null
-                ? new GoodsAnalysisResponse.Failure(a.getFailureCode().name(), a.getFailureCode().getMessage()) : null;
+                ? new GoodsAnalysisResponse.Failure(a.getFailureCode().name(),
+                        a.getFailureCode() == AnalysisFailureCode.INPUT_REJECTED
+                                ? rejectionReason(a) : null,
+                        failureMessage(a)) : null;
         return new GoodsAnalysisResponse.Detail(a.getId(), a.getStatus().name(), a.getVersion(), input,
                 completed ? a.getResultContent() : null, failure, prefill(input), a.getAnalyzedAt(), a.getCreatedAt());
     }
@@ -102,11 +107,28 @@ public class GoodsAnalysisService {
         if (analysis.getStatus() == GoodsAnalysisStatus.ANALYZING) return running(analysis);
         if (analysis.getVersion() != expectedVersion || !analysis.editable()) throw conflict();
         requireRunnable(analysis);
+        String guardError = InputGuard.check(GoodsAnalysisPipeline.toPlan(input(analysis)));
+        if (guardError != null) throw new InvalidInputException(guardError);
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         analysis.startAnalysis(json.convertValue(input(analysis), new TypeReference<Map<String, Object>>() {}), now);
         analyses.saveAndFlush(analysis);
         events.publishEvent(new GoodsAnalysisRunner.Requested(analysis.getId(), now));
         return running(analysis);
+    }
+
+    private static String failureMessage(GoodsAnalysis a) {
+        if (a.getFailureCode() != AnalysisFailureCode.INPUT_REJECTED) return a.getFailureCode().getMessage();
+        String reason = String.valueOf(rejectionReason(a));
+        return switch (reason) {
+            case "INJECTION" -> "기획 내용만 입력해 주세요.";
+            case "UNSAFE" -> "부적절한 표현이 있어 분석할 수 없어요.";
+            default -> "굿즈 기획 내용을 입력해 주세요.";
+        };
+    }
+
+    private static String rejectionReason(GoodsAnalysis a) {
+        Object value = a.getAnalysisTrace() == null ? null : a.getAnalysisTrace().get("rejectionReason");
+        return value instanceof String reason && List.of("OFF_TOPIC", "NONSENSE", "INJECTION", "UNSAFE").contains(reason) ? reason : null;
     }
 
     private static GoodsAnalysisResponse.Run running(GoodsAnalysis a) {

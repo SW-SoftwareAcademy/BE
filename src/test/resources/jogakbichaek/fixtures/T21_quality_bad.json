@@ -1,0 +1,48 @@
+{
+  "highlights": [
+    {
+      "itemId": "JP-R2-intent.accessory",
+      "text": "일본 10·20대는 한국산 액세서리 구매 의향이 29.7%예요. 응원봉 키링은 소량 예약 판매로 수요를 먼저 확인해요."
+    },
+    {
+      "itemId": "US-R14-music",
+      "text": "일본 10·20대는 한국산 액세서리 구매 의향이 29.7%예요. 응원봉 키링은 소량 예약 판매로 수요를 먼저 확인해요."
+    },
+    {
+      "itemId": "PH-R2-intent.accessory",
+      "text": "필리핀 10·20대는 한국산 액세서리 구매 의향이 71.6%예요. 보라색 그라데이션 색상 옵션을 늘려 볼 만해요."
+    }
+  ],
+  "planning": "확실히 성공할 ポーズ 상품이다.",
+  "conceptAdvices": [
+    {
+      "countryCode": "JP",
+      "text": "예쁜 상품으로 구성해요.",
+      "usedIds": [
+        "JP-R15-music-appeal1",
+        "JP-R4-intent.unknownBrand"
+      ]
+    },
+    {
+      "countryCode": "US",
+      "text": "예쁜 상품으로 구성해요.",
+      "usedIds": [
+        "US-R15-music-appeal1",
+        "US-R16-music-barrier1"
+      ]
+    },
+    {
+      "countryCode": "PH",
+      "text": "예쁜 상품으로 구성해요.",
+      "usedIds": [
+        "PH-R16-music-barrier1",
+        "PH-R15-music-appeal2"
+      ]
+    }
+  ],
+  "culturalMotif": null,
+  "introTexts": {
+    "ja": "架空のアイドルのペンライトをかたどった、紫グラデーションのアクリルキーホルダーです。",
+    "en": "An acrylic keyring shaped like a fictional idol's light stick, glowing in purple gradients."
+  }
+}
