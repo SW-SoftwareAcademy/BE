@@ -1,0 +1,111 @@
+{
+  "name": "jogakbichaek_result",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "highlights",
+      "planning",
+      "conceptAdvices",
+      "culturalMotif",
+      "introTexts"
+    ],
+    "properties": {
+      "highlights": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "itemId",
+            "text"
+          ],
+          "properties": {
+            "itemId": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "planning": {
+        "type": "string"
+      },
+      "conceptAdvices": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "countryCode",
+            "text",
+            "usedIds"
+          ],
+          "properties": {
+            "countryCode": {
+              "type": "string",
+              "enum": [
+                "JP",
+                "US",
+                "PH"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "usedIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "culturalMotif": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+          "patternId",
+          "suggestion"
+        ],
+        "properties": {
+          "patternId": {
+            "type": "string"
+          },
+          "suggestion": {
+            "type": "string"
+          }
+        }
+      },
+      "introTexts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ja",
+          "en"
+        ],
+        "properties": {
+          "ja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

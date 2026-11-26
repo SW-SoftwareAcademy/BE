@@ -1,0 +1,1565 @@
+{
+  "source": {
+    "symbolDictionary": {
+      "title": "전통문화 상징사전",
+      "org": "국가유산진흥원",
+      "version": "2025-06-02",
+      "url": "https://www.data.go.kr/data/15143561/fileData.do",
+      "license": "공공누리 제1유형(출처표시)"
+    },
+    "designPattern": {
+      "title": "디자인문양",
+      "org": "한국문화정보원(문화포털)",
+      "version": "2026-09-21",
+      "url": "https://www.data.go.kr/data/15069701/fileData.do",
+      "license": "공공누리 제1유형(출처표시), 제3자 권리 포함 저작권 표시"
+    }
+  },
+  "subcategories": [
+    {
+      "id": "P01",
+      "category": "기하문",
+      "subcategory": "가로줄문",
+      "rowCount": 1,
+      "representativeSeq": 546,
+      "representativeArtifact": "도제떡살",
+      "meaning": "가로줄 문양은 균형과 조화를 상징하며, 반복적인 선이 주는 안정감과 질서를 표현한다. 점 패턴은 생명력과 풍요를 상징하며, 자연과 인간의 조화를 뜻한다.",
+      "designs": [
+        {
+          "did": "53244",
+          "artifact": "도제떡살",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=854&did=53244&reffer=shape"
+        },
+        {
+          "did": "56606",
+          "artifact": "법주사 금강문",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=14&did=56606&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "category": "기하문",
+      "subcategory": "동그라미문",
+      "rowCount": 5,
+      "representativeSeq": 547,
+      "representativeArtifact": "암막새",
+      "meaning": "동그라미 문양은 완전함과 조화를 상징한다. 원은 끝이 없고 끊임없이 이어지는 형태로, 영원함과 균형을 나타낸다. 이 문양은 건축물의 안정과 통합을 기원하며, 평온함과 안정을 상징하는 중요한 요소로 사용된다.",
+      "designs": [
+        {
+          "did": "56903",
+          "artifact": "신흥사 범종각",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1647&did=56903&reffer=shape"
+        },
+        {
+          "did": "54120",
+          "artifact": "수덕사 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=715&did=54120&reffer=shape"
+        },
+        {
+          "did": "54165",
+          "artifact": "수덕사 기와편",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=718&did=54165&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "category": "기하문",
+      "subcategory": "물결문",
+      "rowCount": 2,
+      "representativeSeq": 552,
+      "representativeArtifact": "대빈묘 문인석",
+      "meaning": "물결문은 자연의 흐름과 순환을 상징한다. 이 문양은 끊임없이 변화하는 자연의 질서를 나타내며, 조화롭고 안정된 삶을 기원하는 의미를 담고 있다. 곡선이 만들어내는 부드러운 흐름은 평화와 안정을 상징하며, 유연한 사고와 포용력을 나타낸다.",
+      "designs": [
+        {
+          "did": "62135",
+          "artifact": "대빈묘 문인석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1696&did=62135&reffer=shape"
+        },
+        {
+          "did": "62134",
+          "artifact": "대빈묘 장명등",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1695&did=62134&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "category": "기하문",
+      "subcategory": "반동그라미문",
+      "rowCount": 1,
+      "representativeSeq": 554,
+      "representativeArtifact": "운곡서원",
+      "meaning": "반동그라미 문양은 조화와 균형을 상징한다. 반동그라미는 미완성의 상태를 나타내면서도, 중심의 원과 결합하여 완전함을 향한 가능성을 나타낸다. 이러한 문양은 공간의 안정성과 조화로운 에너지를 나타내며, 전통 건축물의 장식적 아름다움과 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "55593",
+          "artifact": "운곡서원",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=847&did=55593&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "category": "기하문",
+      "subcategory": "번개문",
+      "rowCount": 1,
+      "representativeSeq": 555,
+      "representativeArtifact": "용고",
+      "meaning": "번개문은 강렬한 에너지와 변화의 힘을 상징한다. 번개의 모양은 빠르고 강한 변화를 나타내며, 이를 통해 생명력과 활력을 불러일으킨다. 태극 문양과의 결합은 우주적 조화와 균형을 나타내며, 북을 통해 강력한 에너지와 생명력을 전달하는 상징적 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61597",
+          "artifact": "용고",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1603&did=61597&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "category": "기하문",
+      "subcategory": "사각형문",
+      "rowCount": 5,
+      "representativeSeq": 556,
+      "representativeArtifact": "순창원 정자각 소맷돌",
+      "meaning": "사각형 문양은 안정성과 질서를 상징한다. 직선과 각이 이루는 형태는 규칙성과 구조적인 균형을 나타내며, 완전함을 상징하는 사각형은 전통 건축물에서 조화와 질서를 표현하는 중요한 디자인 요소이다. 이를 통해 공간의 안정과 조화를 기원하는 의미를 지닌다.",
+      "designs": [
+        {
+          "did": "61939",
+          "artifact": "순창원 정자각 소맷돌",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1676&did=61939&reffer=shape"
+        },
+        {
+          "did": "58276",
+          "artifact": "수덕사 관음전 부연",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=731&did=58276&reffer=shape"
+        },
+        {
+          "did": "60053",
+          "artifact": "수원 화성 화서문 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1228&did=60053&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P07",
+      "category": "기하문",
+      "subcategory": "삼각형문",
+      "rowCount": 2,
+      "representativeSeq": 561,
+      "representativeArtifact": "백자떡살",
+      "meaning": "삼각형 문양은 안정성과 질서를 상징한다. 삼각형은 견고하고 안정된 구조를 나타내며, 그 반복적인 패턴은 조화와 균형을 의미한다. 이러한 문양은 떡에 장식적 아름다움을 더하면서도 번영과 풍요를 기원하는 상징적 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "80709",
+          "artifact": "바늘꽂이",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1413&did=80709&reffer=shape"
+        },
+        {
+          "did": "61218",
+          "artifact": "백자떡살",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1454&did=61218&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P08",
+      "category": "기하문",
+      "subcategory": "태극문",
+      "rowCount": 15,
+      "representativeSeq": 563,
+      "representativeArtifact": "계단 난간석",
+      "meaning": "태극문은 우주와 자연의 조화를 상징한다. 태극은 음과 양, 서로 다른 두 에너지가 서로 결합하여 조화를 이루는 모습을 나타내며, 이를 통해 대립적인 요소들이 결국 균형과 평화를 이루는 깊은 철학적 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61938",
+          "artifact": "순창원 홍살문",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1675&did=61938&reffer=shape"
+        },
+        {
+          "did": "61989",
+          "artifact": "익릉 신도비각 창살",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1684&did=61989&reffer=shape"
+        },
+        {
+          "did": "59860",
+          "artifact": "수원화성행궁 홍살문 세로살대",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1208&did=59860&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P09",
+      "category": "기하문",
+      "subcategory": "팔괘문",
+      "rowCount": 1,
+      "representativeSeq": 578,
+      "representativeArtifact": "금속장식",
+      "meaning": "팔괘문은 자연의 이치와 우주의 질서를 상징하며, 하늘과 땅, 인간의 상호작용을 표현한다. 이 문양은 8개의 상징적인 도형으로 구성되어 있으며, 각각이 특정한 자연 현상이나 원리를 나타낸다. 팔괘문은 인간과 자연, 우주의 조화를 추구하는 사상을 반영하며, 모든 만물이 연결되어 있다는 철학적 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "78233",
+          "artifact": "금속장식",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1289&did=78233&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "category": "동물문",
+      "subcategory": "거북문",
+      "rowCount": 1,
+      "representativeSeq": 45,
+      "representativeArtifact": "성종태실비 귀부",
+      "meaning": "거북은 오랜 시간 동안 생명을 유지하는 신성한 동물로 여겨졌다. 특히 왕실의 유물에서는 국가의 안정과 번영을 기원하는 의미로 사용되었다. 거북은 또한 보호와 강인함을 상징하여 왕실의 권위를 나타낸다.",
+      "designs": [
+        {
+          "did": "58285",
+          "artifact": "수덕사 청련당",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=721&did=58285&reffer=shape"
+        },
+        {
+          "did": "60663",
+          "artifact": "성종태실비 귀부",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=117&did=60663&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P11",
+      "category": "동물문",
+      "subcategory": "기러기문",
+      "rowCount": 1,
+      "representativeSeq": 46,
+      "representativeArtifact": "목기러기",
+      "meaning": "기러기가 한 번 짝을 맺으면 평생을 함께 한다는 특성에서 영원한 사랑과 충성을 의미한다. 전통 혼례에서 기러기를 사용하는 것은 부부가 서로 믿고 의지하며 평생을 함께하겠다는 서약의 상징적인 표현이다.",
+      "designs": [
+        {
+          "did": "61548",
+          "artifact": "목기러기",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1592&did=61548&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P12",
+      "category": "동물문",
+      "subcategory": "까마귀문",
+      "rowCount": 1,
+      "representativeSeq": 47,
+      "representativeArtifact": "창덕궁 애련정 수막새",
+      "meaning": "까마귀는 전통적으로 지혜와 신비로움을 상징하며, 궁궐과 같은 신성한 공간에서 외부의 악령을 물리치고 평화와 안녕을 기원하는 상징적인 의미를 지닌다.",
+      "designs": [
+        {
+          "did": "60198",
+          "artifact": "창덕궁 애련정 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=100&did=60198&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "category": "동물문",
+      "subcategory": "나비문",
+      "rowCount": 16,
+      "representativeSeq": 48,
+      "representativeArtifact": "베개마구리",
+      "meaning": "나비문 문양은 변화를 상징하며, 아름다움과 행복, 장수를 기원하는 의미를 담고 있다. 특히 전통 자수에서는 나비와 꽃이 함께 어우러져 복과 풍요를 상징하는 문양으로 자주 사용되었다. 이러한 문양은 가정의 평안과 번영을 기원하는 의미로 자수에 자주 나타난다.",
+      "designs": [
+        {
+          "did": "59564",
+          "artifact": "삼랑성 종해루 암막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1711&did=59564&reffer=shape"
+        },
+        {
+          "did": "77897",
+          "artifact": "삼층농 장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1274&did=77897&reffer=shape"
+        },
+        {
+          "did": "24477",
+          "artifact": "이층나비장",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1235&did=24477&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P14",
+      "category": "동물문",
+      "subcategory": "닭문",
+      "rowCount": 1,
+      "representativeSeq": 64,
+      "representativeArtifact": "베갯모",
+      "meaning": "닭을 형상화한 닭문 문양은 새벽을 알리는 상징으로, 새로운 시작과 희망을 의미한다. 꼬리와 깃털이 풍성하게 표현되어 활력과 생명력을 강조하며, 대칭적 구도와 다채로운 색감이 조화를 이루어 밝고 긍정적인 기운을 전달한다. 닭의 기상은 집안의 안녕과 번영을 기원하는 의미로 사용되었다.",
+      "designs": [
+        {
+          "did": "81774",
+          "artifact": "베갯모",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1446&did=81774&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P15",
+      "category": "동물문",
+      "subcategory": "도철문",
+      "rowCount": 2,
+      "representativeSeq": 65,
+      "representativeArtifact": "장릉 무석인",
+      "meaning": "도철문은 악귀를 물리치고 공간을 수호하는 상징적인 의미를 지닌다. 특히 장릉의 도철문은 무덤을 보호하고 왕실의 안녕을 기원하는 역할을 하며, 강력한 힘을 가진 도깨비의 모습을 통해 외부의 악령과 나쁜 기운을 차단하는 수호적인 의미를 전달한다.",
+      "designs": [
+        {
+          "did": "78832",
+          "artifact": "장릉 무석인",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1326&did=78832&reffer=shape"
+        },
+        {
+          "did": "60708",
+          "artifact": "창경궁 옥천교 홍예",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=120&did=60708&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P16",
+      "category": "동물문",
+      "subcategory": "말문",
+      "rowCount": 6,
+      "representativeSeq": 67,
+      "representativeArtifact": "마패",
+      "meaning": "말을 형상화한 말문 문양은 속도와 힘을 상징한다. 역동적인 자세와 날렵한 몸매로 표현된 말은 이동과 권력을 상징하며, 자유로운 기상과 활력을 시각적으로 전달한다. 유려한 곡선과 민첩한 동세가 강조된 디자인은 말이 가진 역동성과 용맹함을 강조하며, 이동을 통한 변화와 발전의 이미지를 담고 있다.",
+      "designs": [
+        {
+          "did": "61923",
+          "artifact": "수경원 석마",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1668&did=61923&reffer=shape"
+        },
+        {
+          "did": "61924",
+          "artifact": "수경원 석마",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1669&did=61924&reffer=shape"
+        },
+        {
+          "did": "61929",
+          "artifact": "순창원 석마",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1671&did=61929&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P17",
+      "category": "동물문",
+      "subcategory": "물고기문",
+      "rowCount": 5,
+      "representativeSeq": 73,
+      "representativeArtifact": "자물쇠",
+      "meaning": "물고기를 형상화한 동물문은 풍요와 번영을 상징한다. 물고기의 유려한 곡선과 세밀하게 표현된 비늘은 끊임없는 성장과 번영을 시각적으로 나타내며, 물 속에서 자유롭게 움직이는 모습을 통해 자유로움과 활력을 상징한다. 이 문양은 보호와 풍요를 기원하는 상징적 의미로 사용되었다.",
+      "designs": [
+        {
+          "did": "51387",
+          "artifact": "자물쇠",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=865&did=51387&reffer=shape"
+        },
+        {
+          "did": "81207",
+          "artifact": "청자상감물고기문대접",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1427&did=81207&reffer=shape"
+        },
+        {
+          "did": "81210",
+          "artifact": "청자상감물고기문대접",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1428&did=81210&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P18",
+      "category": "동물문",
+      "subcategory": "박쥐문",
+      "rowCount": 19,
+      "representativeSeq": 78,
+      "representativeArtifact": "반짇고리",
+      "meaning": "박쥐를 형상화한 동물문 문양은 복과 장수를 상징한다. 박쥐의 날개가 대칭적으로 펼쳐진 모습은 균형과 조화를 나타내며, 부드러운 곡선이 복을 불러오는 기운을 강조한다. 디자인적으로는 넓게 퍼진 날개와 섬세한 곡선이 문양에 생동감을 부여하며, 복과 긍정적인 에너지를 시각적으로 전달한다.",
+      "designs": [
+        {
+          "did": "59563",
+          "artifact": "삼랑성 종해루 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1710&did=59563&reffer=shape"
+        },
+        {
+          "did": "23588",
+          "artifact": "이층농",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1661&did=23588&reffer=shape"
+        },
+        {
+          "did": "61964",
+          "artifact": "순창원 정자각 암막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1681&did=61964&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P19",
+      "category": "동물문",
+      "subcategory": "뱀문",
+      "rowCount": 2,
+      "representativeSeq": 97,
+      "representativeArtifact": "용양봉저정 토수",
+      "meaning": "뱀문 문양은 보호와 장수를 상징하며, 특히 악운을 막고 건축물의 안전을 기원하는 의미가 담겨 있다. 뱀은 재생과 변화를 상징하는 동물로, 이러한 문양은 전통 건축물에서 집안의 안녕과 번영을 기원하는 중요한 요소로 사용되었다. 뱀의 유연한 몸체와 날카로운 시선은 위험을 막고 재앙을 물리친다는 의미를 지니고 있다.",
+      "designs": [
+        {
+          "did": "59669",
+          "artifact": "용양봉저정 토수",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=39&did=59669&reffer=shape"
+        },
+        {
+          "did": "59682",
+          "artifact": "용양봉저정 토수",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=40&did=59682&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P20",
+      "category": "동물문",
+      "subcategory": "범문",
+      "rowCount": 10,
+      "representativeSeq": 99,
+      "representativeArtifact": "강릉 석호",
+      "meaning": "범문 문양은 전통적으로 용맹과 권위를 상징하며, 호랑이는 힘과 보호를 의미하는 동물로 여겨졌다. 이러한 문양은 주로 악운을 물리치고 집안의 안녕을 기원하는 의미로 사용되었으며, 특히 건축물 주변에 배치되어 외부로부터의 위험을 막는 역할을 했다. 호랑이의 강렬한 눈빛과 단단한 몸은 보호와 힘의 상징으로 중요한 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61934",
+          "artifact": "순창원 석호",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1673&did=61934&reffer=shape"
+        },
+        {
+          "did": "61935",
+          "artifact": "순창원 석호",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1674&did=61935&reffer=shape"
+        },
+        {
+          "did": "61973",
+          "artifact": "익릉 석호",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1687&did=61973&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P21",
+      "category": "동물문",
+      "subcategory": "봉황문",
+      "rowCount": 8,
+      "representativeSeq": 109,
+      "representativeArtifact": "세종대왕 영릉 곡장 수막새",
+      "meaning": "봉황문(鳳凰紋)은 장수와 번영, 신성함을 상징하는 문양으로, 주로 왕실의 권위와 평화를 나타낸다. 봉황은 전설적인 새로서 길조를 상징하며, 왕릉에 사용된 수막새는 왕실의 번영과 안녕을 기원하는 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61921",
+          "artifact": "수경원 곡장 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1667&did=61921&reffer=shape"
+        },
+        {
+          "did": "74551",
+          "artifact": "수원 화성 북동포루 암막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1197&did=74551&reffer=shape"
+        },
+        {
+          "did": "59871",
+          "artifact": "수원 화성 동북공심돈 암막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1213&did=59871&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P22",
+      "category": "동물문",
+      "subcategory": "사슴문",
+      "rowCount": 3,
+      "representativeSeq": 117,
+      "representativeArtifact": "경대",
+      "meaning": "사슴문은 장수를 상징하며, 구름과 함께 묘사된 모습은 영적인 보호와 평안을 의미한다. 사슴은 선하고 온화한 동물로 여겨져 장수와 번영을 기원하는 상징으로 자주 사용되었다. 이 문양은 경대의 소유자에게 평안과 장수를 기원하는 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "77715",
+          "artifact": "반닫이 장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1270&did=77715&reffer=shape"
+        },
+        {
+          "did": "80802",
+          "artifact": "경대",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1417&did=80802&reffer=shape"
+        },
+        {
+          "did": "78619",
+          "artifact": "반닫이 백동장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1302&did=78619&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P23",
+      "category": "동물문",
+      "subcategory": "사자문",
+      "rowCount": 3,
+      "representativeSeq": 120,
+      "representativeArtifact": "창덕궁 인정전 계단",
+      "meaning": "사자문은 왕실의 권위와 힘을 상징하며, 사자는 강력한 보호의 상징으로 악귀를 물리치고 궁궐을 수호하는 역할을 한다. 사자 문양은 궁궐의 위엄과 권위를 나타내며, 왕실의 안녕과 평안을 기원하는 상징적인 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "60274",
+          "artifact": "창덕궁 인정전 계단",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=103&did=60274&reffer=shape"
+        },
+        {
+          "did": "23306",
+          "artifact": "불비상",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=65&did=23306&reffer=shape"
+        },
+        {
+          "did": "23308",
+          "artifact": "불비상",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=67&did=23308&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P24",
+      "category": "동물문",
+      "subcategory": "새문",
+      "rowCount": 6,
+      "representativeSeq": 123,
+      "representativeArtifact": "순창원 정자각 수막새",
+      "meaning": "새문은 전통적으로 평화와 자유를 상징한다. 순창원 정자각의 수막새에 새겨진 새 문양은 궁궐과 왕릉의 안녕과 평화를 기원하는 의미를 담고 있으며, 하늘을 나는 새의 모습은 영적인 보호와 안식의 상징으로 사용되었다.",
+      "designs": [
+        {
+          "did": "61956",
+          "artifact": "순창원 정자각 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1678&did=61956&reffer=shape"
+        },
+        {
+          "did": "59365",
+          "artifact": "강화 고려궁지 승평문 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1478&did=59365&reffer=shape"
+        },
+        {
+          "did": "59432",
+          "artifact": "광성보 쌍충비각 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1494&did=59432&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P25",
+      "category": "동물문",
+      "subcategory": "양문",
+      "rowCount": 4,
+      "representativeSeq": 129,
+      "representativeArtifact": "수경원 석양",
+      "meaning": "양문은 온순함과 평화를 상징하며, 양은 전통적으로 순수함과 희생의 상징으로 여겨졌다. 수경원의 석양은 무덤을 지키는 수호자로서, 망자의 평온한 안식과 왕실의 안녕을 기원하는 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61920",
+          "artifact": "수경원 석양",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1666&did=61920&reffer=shape"
+        },
+        {
+          "did": "61926",
+          "artifact": "수경원 석양",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1670&did=61926&reffer=shape"
+        },
+        {
+          "did": "62284",
+          "artifact": "강릉 석양",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1502&did=62284&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P26",
+      "category": "동물문",
+      "subcategory": "용문",
+      "rowCount": 8,
+      "representativeSeq": 133,
+      "representativeArtifact": "명릉 비각 용두",
+      "meaning": "용문은 권위와 신성함을 상징하며, 용은 전통적으로 하늘과 땅을 잇는 신성한 존재로 여겨진다. 명릉 비각의 용두는 왕실의 위엄과 권위를 나타내며, 악귀를 물리치고 왕실의 안녕을 기원하는 보호적 상징으로 사용되었다.",
+      "designs": [
+        {
+          "did": "62143",
+          "artifact": "명릉 비각 용두",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1699&did=62143&reffer=shape"
+        },
+        {
+          "did": "59722",
+          "artifact": "수원향교 외삼문 용두",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1659&did=59722&reffer=shape"
+        },
+        {
+          "did": "62113",
+          "artifact": "경릉 정자각 망와",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1690&did=62113&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P27",
+      "category": "동물문",
+      "subcategory": "원숭이문",
+      "rowCount": 1,
+      "representativeSeq": 141,
+      "representativeArtifact": "경복궁 근정전 월대",
+      "meaning": "원숭이문은 지혜와 재치를 상징하며, 벽사의 의미도 가지고 있다. 궁궐의 보호와 번영을 기원하는 상징으로 사용된다.",
+      "designs": [
+        {
+          "did": "60962",
+          "artifact": "경복궁 근정전 월대",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1358&did=60962&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P28",
+      "category": "동물문",
+      "subcategory": "잉어문",
+      "rowCount": 2,
+      "representativeSeq": 142,
+      "representativeArtifact": "경복궁 함원전 토수",
+      "meaning": "잉어문은 끈기와 번영을 상징하며, 물과 관련된 상징으로서 풍요와 행운을 기원하는 의미를 지닌다. 궁궐의 보호와 번영을 상징하는 역할도 한다.",
+      "designs": [
+        {
+          "did": "61161",
+          "artifact": "경복궁 함원전 토수",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1366&did=61161&reffer=shape"
+        },
+        {
+          "did": "60650",
+          "artifact": "창경궁 문정전 토수",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=114&did=60650&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P29",
+      "category": "동물문",
+      "subcategory": "쥐문",
+      "rowCount": 2,
+      "representativeSeq": 144,
+      "representativeArtifact": "경복궁 근정전 월대",
+      "meaning": "쥐문은 풍요와 번영을 상징하며, 지혜롭고 민첩한 동물로 여겨져 보호와 번영을 기원하는 의미를 담고 있다. 궁궐의 수호와 복을 상징한다.",
+      "designs": [
+        {
+          "did": "60953",
+          "artifact": "경복궁 근정전 월대",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1355&did=60953&reffer=shape"
+        },
+        {
+          "did": "60964",
+          "artifact": "경복궁 근정전 월대",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1359&did=60964&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P30",
+      "category": "동물문",
+      "subcategory": "코끼리문",
+      "rowCount": 1,
+      "representativeSeq": 146,
+      "representativeArtifact": "홍릉 코끼리상",
+      "meaning": "코끼리문은 힘과 지혜, 인내를 상징하며, 왕실의 보호와 번영을 기원하는 의미를 담고 있다. 코끼리는 장수와 안녕을 상징하는 동물이다.",
+      "designs": [
+        {
+          "did": "74310",
+          "artifact": "홍릉 코끼리상",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1193&did=74310&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P31",
+      "category": "동물문",
+      "subcategory": "학문",
+      "rowCount": 1,
+      "representativeSeq": 147,
+      "representativeArtifact": "반닫이 백동장석",
+      "meaning": "학문은 장수와 고결함을 상징하며, 조화를 이루는 모습은 부부의 사랑과 가정의 평안을 기원하는 의미를 담고 있다. 학은 장수와 평화를 상징하는 동물로 여겨진다.",
+      "designs": [
+        {
+          "did": "78563",
+          "artifact": "반닫이 백동장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1301&did=78563&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P32",
+      "category": "동물문",
+      "subcategory": "해태문",
+      "rowCount": 1,
+      "representativeSeq": 148,
+      "representativeArtifact": "창덕궁 금천교 난간",
+      "meaning": "해태문은 정의와 공정을 상징하며, 악귀를 물리치고 화를 방지하는 벽사의 의미를 지닌다. 궁궐의 보호와 번영을 기원하는 상징으로 자주 사용된다.",
+      "designs": [
+        {
+          "did": "60103",
+          "artifact": "창덕궁 금천교 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=96&did=60103&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P33",
+      "category": "문자문",
+      "subcategory": "만자문",
+      "rowCount": 4,
+      "representativeSeq": 527,
+      "representativeArtifact": "고비",
+      "meaning": "만자문은 불교에서 번영과 평화를 상징하며, 영속성과 조화로운 삶을 의미한다. 이 문양은 집안의 안녕과 행복을 기원하는 상징적인 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "74137",
+          "artifact": "홍릉 침전 천장",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1184&did=74137&reffer=shape"
+        },
+        {
+          "did": "61398",
+          "artifact": "고비",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1565&did=61398&reffer=shape"
+        },
+        {
+          "did": "78293",
+          "artifact": "금속장식",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1292&did=78293&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P34",
+      "category": "문자문",
+      "subcategory": "범자문",
+      "rowCount": 3,
+      "representativeSeq": 531,
+      "representativeArtifact": "칠장사 산신각 망와",
+      "meaning": "범자문은 불교의 가르침과 깨달음을 상징하며, 영적 보호와 안녕을 기원하는 의미를 담고 있다. 이 문양은 건물의 평안과 번영을 기원하는 상징적 의미를 지닌다.",
+      "designs": [
+        {
+          "did": "58314",
+          "artifact": "신안사 대광전 지붕",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1656&did=58314&reffer=shape"
+        },
+        {
+          "did": "53159",
+          "artifact": "수덕사 황하정루 장혀",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=734&did=53159&reffer=shape"
+        },
+        {
+          "did": "52692",
+          "artifact": "내소사 사천왕문 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1557&did=52692&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P35",
+      "category": "문자문",
+      "subcategory": "수자문",
+      "rowCount": 7,
+      "representativeSeq": 535,
+      "representativeArtifact": "베갯모판",
+      "meaning": "수자문은 장수와 건강을 상징하며, 가정의 안녕과 번영을 기원하는 의미를 담고 있다. 이 문양은 침구류에 사용되어 가정의 보호와 행복을 상징한다.",
+      "designs": [
+        {
+          "did": "59618",
+          "artifact": "현절사 망새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1179&did=59618&reffer=shape"
+        },
+        {
+          "did": "61910",
+          "artifact": "수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=870&did=61910&reffer=shape"
+        },
+        {
+          "did": "59425",
+          "artifact": "광성보 쌍충비각 암막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1488&did=59425&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P36",
+      "category": "문자문",
+      "subcategory": "아자문",
+      "rowCount": 2,
+      "representativeSeq": 541,
+      "representativeArtifact": "바구니",
+      "meaning": "아자문은 복과 행복을 상징하며, 집안의 평안과 조화를 기원하는 의미를 담고 있다. 이 문양은 전통 생활용품에 흔히 사용되어, 생활 속에서 긍정적인 에너지를 불러일으키는 역할을 한다.",
+      "designs": [
+        {
+          "did": "77690",
+          "artifact": "반닫이 장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1269&did=77690&reffer=shape"
+        },
+        {
+          "did": "61221",
+          "artifact": "바구니",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1455&did=61221&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P37",
+      "category": "문자문",
+      "subcategory": "희·희자문",
+      "rowCount": 3,
+      "representativeSeq": 544,
+      "representativeArtifact": "보적사 세마대 수막새",
+      "meaning": "희자문은 행복과 기쁨을 상징하며, 가정의 번영과 행복을 기원하는 의미를 담고 있다. 이 문양은 전통적인 의미를 바탕으로 긍정적인 에너지를 전하는 역할을 한다.",
+      "designs": [
+        {
+          "did": "61957",
+          "artifact": "순창원 정자각 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1679&did=61957&reffer=shape"
+        },
+        {
+          "did": "58686",
+          "artifact": "보적사 세마대 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=851&did=58686&reffer=shape"
+        },
+        {
+          "did": "61538",
+          "artifact": "백석상감필통",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1590&did=61538&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P38",
+      "category": "복합문",
+      "subcategory": "구름·학문",
+      "rowCount": 1,
+      "representativeSeq": 579,
+      "representativeArtifact": "홍릉 무석인",
+      "meaning": "구름과 학은 전통적으로 길상과 장수를 상징한다. 학의 우아한 비행은 고귀함과 장수를 나타내며, 구름은 하늘과 연결되는 자연의 조화로움을 강조한다. 이 두 문양의 결합은 천상의 영역과 인간 세계를 이어주는 상징적 의미를 담고 있으며, 전체적으로 평화와 번영을 상징하는 중요한 장식 요소이다.",
+      "designs": [
+        {
+          "did": "74227",
+          "artifact": "홍릉 문석인",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1189&did=74227&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P39",
+      "category": "식물문",
+      "subcategory": "국덩굴문",
+      "rowCount": 1,
+      "representativeSeq": 149,
+      "representativeArtifact": "청룡사 범종각 창방",
+      "meaning": "덩굴은 생명력과 끊임없는 성장을 상징하며, 이 문양에서 덩굴의 곡선은 자연의 끊임없는 순환과 조화로움을 나타낸다. 덩굴이 길게 뻗어나가는 형상은 강한 생명력을 암시하며, 전통 건축물에 활기와 생기를 더해준다. 국덩굴문은 건축물의 외관을 장식하는 동시에, 자연과 인간의 조화로운 관계를 상징하는 중요한 요소로 기능한다.",
+      "designs": [
+        {
+          "did": "72805",
+          "artifact": "청룡사 범종각 창방",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=152&did=72805&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P40",
+      "category": "식물문",
+      "subcategory": "국화문",
+      "rowCount": 13,
+      "representativeSeq": 150,
+      "representativeArtifact": "분청사기완",
+      "meaning": "국화는 전통적으로 장수와 고결함을 상징하며, 이 문양에서 국화의 간결한 표현은 그 의미를 더욱 부각시킨다. 대칭적인 꽃잎의 배열은 자연의 조화로움을 나타내며, 국화문을 통해 도자기의 장식적 요소와 상징성을 동시에 전달한다. 국화의 모습은 사용자의 삶에 평온함과 고결함을 상징하는 의미로 다가온다.",
+      "designs": [
+        {
+          "did": "77436",
+          "artifact": "청자대접",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1258&did=77436&reffer=shape"
+        },
+        {
+          "did": "53216",
+          "artifact": "신헌고택 대문 국화동자 못",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1265&did=53216&reffer=shape"
+        },
+        {
+          "did": "61901",
+          "artifact": "분청사기완",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=877&did=61901&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P41",
+      "category": "식물문",
+      "subcategory": "꽃문",
+      "rowCount": 105,
+      "representativeSeq": 163,
+      "representativeArtifact": "연화문수막새",
+      "meaning": "연화문은 주로 건축물에서 사용되며, 생명과 번영, 풍요를 상징한다. 둥근 씨방과 연씨는 생식과 번영을 뜻하며, 연꽃의 부드러운 곡선은 건축물에 안정감과 생명력을 부여하는 역할을 한다.",
+      "designs": [
+        {
+          "did": "27528",
+          "artifact": "대원사 김지장전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1120&did=27528&reffer=shape"
+        },
+        {
+          "did": "53234",
+          "artifact": "나무조각",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1652&did=53234&reffer=shape"
+        },
+        {
+          "did": "27272",
+          "artifact": "쌍계사 금강문",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1660&did=27272&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P42",
+      "category": "식물문",
+      "subcategory": "나무문",
+      "rowCount": 2,
+      "representativeSeq": 269,
+      "representativeArtifact": "발형토기",
+      "meaning": "나무문은 성장과 생명력을 상징하며, 자연의 질서를 담고 있다. 나뭇가지의 형태는 강인한 생명력과 자연의 순환을 나타내며, 풍요와 번영의 의미를 내포하고 있다.",
+      "designs": [
+        {
+          "did": "61856",
+          "artifact": "발형토기",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=874&did=61856&reffer=shape"
+        },
+        {
+          "did": "81076",
+          "artifact": "백자청화대접",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1423&did=81076&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P43",
+      "category": "식물문",
+      "subcategory": "나무열매문",
+      "rowCount": 1,
+      "representativeSeq": 271,
+      "representativeArtifact": "명칭분청사기철화풀꽃문병",
+      "meaning": "나무열매문은 풍요와 번영을 상징하며, 열매의 형상은 결실과 성장을 나타낸다. 자연의 생명력을 담고 있는 이 문양은 강인한 생명력과 자연의 조화를 표현한다.",
+      "designs": [
+        {
+          "did": "24609",
+          "artifact": "분청사기철화풀꽃문병",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=149&did=24609&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P44",
+      "category": "식물문",
+      "subcategory": "난초문",
+      "rowCount": 1,
+      "representativeSeq": 272,
+      "representativeArtifact": "버선본집",
+      "meaning": "난초문은 고결함과 순수함을 상징하며, 겸손과 품격을 나타낸다. 난초는 자연 속에서의 고요한 아름다움을 상징하며, 고상한 성품을 의미하기도 한다.",
+      "designs": [
+        {
+          "did": "75306",
+          "artifact": "버선본집",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1244&did=75306&reffer=shape"
+        },
+        {
+          "did": "51917",
+          "artifact": "기림사 천왕문 포벽",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1484&did=51917&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P45",
+      "category": "식물문",
+      "subcategory": "대나무문",
+      "rowCount": 1,
+      "representativeSeq": 273,
+      "representativeArtifact": "반닫이",
+      "meaning": "대나무는 한국 전통에서 고결함과 끈기를 상징하는 식물로, 이 문양은 그 의미를 잘 반영한다. 대나무의 곧은 줄기와 뾰족한 잎은 강인함과 고결함을 상징하며, 그 배치는 자연의 조화와 평온함을 나타낸다. 이 문양은 전통 가구에 단순한 장식 이상의 상징적 의미를 부여하며, 공간에 자연의 고요함을 전달하는 역할을 한다.",
+      "designs": [
+        {
+          "did": "81417",
+          "artifact": "반닫이",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1434&did=81417&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P46",
+      "category": "식물문",
+      "subcategory": "덩굴문",
+      "rowCount": 24,
+      "representativeSeq": 274,
+      "representativeArtifact": "남한행궁 한남루 익공",
+      "meaning": "덩굴문은 끝없이 뻗어나가는 덩굴처럼 생명력과 번영을 상징한다. 자연의 조화로운 성장과 연속성을 나타내며, 영원성과 풍요를 의미하는 대표적인 문양이다.",
+      "designs": [
+        {
+          "did": "54829",
+          "artifact": "신안사 대광전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1655&did=54829&reffer=shape"
+        },
+        {
+          "did": "57751",
+          "artifact": "은제 장신구",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=737&did=57751&reffer=shape"
+        },
+        {
+          "did": "56673",
+          "artifact": "세심사 산령당",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=740&did=56673&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P47",
+      "category": "식물문",
+      "subcategory": "마름꽃문",
+      "rowCount": 1,
+      "representativeSeq": 298,
+      "representativeArtifact": "홍릉 침전 돌계단",
+      "meaning": "마름꽃문은 마름꽃의 형태를 본뜬 문양으로, 자연의 아름다움과 조화를 상징한다. 이 문양은 끊임없이 피어나는 생명력을 나타내며, 풍요와 번영의 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "74077",
+          "artifact": "홍릉 침전 돌계단",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1182&did=74077&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P48",
+      "category": "식물문",
+      "subcategory": "매화문",
+      "rowCount": 1,
+      "representativeSeq": 299,
+      "representativeArtifact": "우저서원 내삼문 지붕",
+      "meaning": "매화문은 봄을 알리는 상징적인 꽃으로, 고귀함과 절개를 의미한다. 추운 겨울을 이기고 피어나는 매화는 인내와 청렴을 상징하며, 자연의 아름다움과 강인한 생명력을 표현한다.",
+      "designs": [
+        {
+          "did": "59206",
+          "artifact": "우저서원 내삼문 지붕",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=861&did=59206&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P49",
+      "category": "식물문",
+      "subcategory": "모란문",
+      "rowCount": 4,
+      "representativeSeq": 300,
+      "representativeArtifact": "익릉 장명등",
+      "meaning": "모란 문양은 부귀와 번영을 상징하며, 아름다움과 권위를 나타낸다. 이러한 문양은 전통적으로 왕실이나 귀족들의 건축물에 사용되어 화려함과 부귀영화를 기원하는 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "82349",
+          "artifact": "익릉 장명등",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1663&did=82349&reffer=shape"
+        },
+        {
+          "did": "74824",
+          "artifact": "베갯모",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1243&did=74824&reffer=shape"
+        },
+        {
+          "did": "77098",
+          "artifact": "바늘집",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1255&did=77098&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P50",
+      "category": "식물문",
+      "subcategory": "보상화문",
+      "rowCount": 3,
+      "representativeSeq": 304,
+      "representativeArtifact": "반닫이 무쇠장석",
+      "meaning": "보상화문은 재생과 번영을 상징하며, 영원한 생명력을 기원하는 의미를 담고 있다. 전통적으로 행복과 번영을 상징하는 장식 문양으로 자주 사용되었다.",
+      "designs": [
+        {
+          "did": "77949",
+          "artifact": "이층농 앞바탕",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1279&did=77949&reffer=shape"
+        },
+        {
+          "did": "78178",
+          "artifact": "반닫이 무쇠장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1285&did=78178&reffer=shape"
+        },
+        {
+          "did": "78180",
+          "artifact": "반닫이 무쇠장석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1286&did=78180&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P51",
+      "category": "식물문",
+      "subcategory": "복숭아문",
+      "rowCount": 2,
+      "representativeSeq": 307,
+      "representativeArtifact": "표주박",
+      "meaning": "복숭아문은 장수와 건강을 상징하며, 복숭아의 형태는 생명력과 재생의 의미를 담고 있다. 전통적으로 복숭아는 불로장생을 기원하는 상징물로 사용되었다.",
+      "designs": [
+        {
+          "did": "58415",
+          "artifact": "백담사 일주문 별화",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=21&did=58415&reffer=shape"
+        },
+        {
+          "did": "61413",
+          "artifact": "표주박",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1568&did=61413&reffer=shape"
+        },
+        {
+          "did": "60407",
+          "artifact": "덕수궁 석어당 석조물",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=206&did=60407&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P52",
+      "category": "식물문",
+      "subcategory": "석류문",
+      "rowCount": 1,
+      "representativeSeq": 309,
+      "representativeArtifact": "골무",
+      "meaning": "복숭아문은 장수와 건강을 상징하며, 복숭아는 불로장생을 기원하는 의미로 사용되었다. 이러한 문양은 장식적 요소로써 길상적인 의미를 담고 있다.",
+      "designs": [
+        {
+          "did": "61507",
+          "artifact": "골무",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1585&did=61507&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P53",
+      "category": "식물문",
+      "subcategory": "연꽃문",
+      "rowCount": 127,
+      "representativeSeq": 310,
+      "representativeArtifact": "수어장대 부연착고",
+      "meaning": "연꽃 문양은 순수함과 깨달음을 상징하며, 재생과 번영의 의미를 담고 있다. 전통적으로 연꽃은 불교적 의미를 가지며, 평화와 안정을 기원하는 상징으로 사용되었다.",
+      "designs": [
+        {
+          "did": "53136",
+          "artifact": "연화문수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1648&did=53136&reffer=shape"
+        },
+        {
+          "did": "53233",
+          "artifact": "연화문수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1651&did=53233&reffer=shape"
+        },
+        {
+          "did": "51212",
+          "artifact": "연화문수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1662&did=51212&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P54",
+      "category": "식물문",
+      "subcategory": "연덩굴문",
+      "rowCount": 22,
+      "representativeSeq": 437,
+      "representativeArtifact": "숭렬전 익공",
+      "meaning": "연덩굴문은 식물의 덩굴처럼 끊임없이 뻗어 나가는 생명력을 상징한다. 이 문양은 끝없이 이어지는 성장과 번영을 나타내며, 자연 속에서 끊임없이 재생되고 확장되는 에너지를 시각적으로 표현한다. 연덩굴의 유려한 곡선은 자연의 아름다움과 조화를 상징하며, 끊임없는 순환과 생명의 연결을 드러낸다.",
+      "designs": [
+        {
+          "did": "62162",
+          "artifact": "명릉 정자각 화반",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1703&did=62162&reffer=shape"
+        },
+        {
+          "did": "54664",
+          "artifact": "신안사 대광전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1654&did=54664&reffer=shape"
+        },
+        {
+          "did": "53143",
+          "artifact": "수덕사 범종각 부연",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=725&did=53143&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P55",
+      "category": "식물문",
+      "subcategory": "영지버섯문",
+      "rowCount": 1,
+      "representativeSeq": 459,
+      "representativeArtifact": "신헌고택 문고리",
+      "meaning": "영지버섯문은 영지버섯의 생명력과 건강, 장수를 상징한다. 버섯의 유려한 곡선은 자연의 지속적인 성장과 번영을 의미하며, 그 특유의 형상은 강인한 생명력을 나타낸다. 문고리에 새겨진 이 문양은 집의 출입구에 보호와 장수의 의미를 더하며, 자연과 인간의 조화를 상징하는 장식적 요소로 작용한다.",
+      "designs": [
+        {
+          "did": "53218",
+          "artifact": "신헌고택 문고리",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1266&did=53218&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P56",
+      "category": "식물문",
+      "subcategory": "인동문",
+      "rowCount": 1,
+      "representativeSeq": 460,
+      "representativeArtifact": "인동무늬수막새",
+      "meaning": "인동문은 끊임없는 생명력과 번영을 상징한다. 인동덩굴의 유려한 곡선은 자연의 지속적인 성장과 번영을 나타내며, 그 복잡한 형태는 자연의 조화로움과 연결성을 강조한다. 인동무늬 수막새에 새겨진 이 문양은 건축물에 장식적 미를 더하고, 자연과 인간의 조화를 시각적으로 표현하는 중요한 장식 요소로 사용된다.",
+      "designs": [
+        {
+          "did": "52514",
+          "artifact": "인동무늬수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=5&did=52514&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P57",
+      "category": "식물문",
+      "subcategory": "잎사귀문",
+      "rowCount": 21,
+      "representativeSeq": 461,
+      "representativeArtifact": "창릉 난간",
+      "meaning": "잎사귀문은 생명력과 성장, 번영을 상징한다. 잎사귀의 유려한 곡선은 자연의 끊임없는 성장과 조화를 나타내며, 그 섬세한 형태는 자연의 질서와 풍요로움을 강조한다.난간에 새겨진 이 문양은 건축물에 자연의 생동감과 아름다움을 더하며, 자연과 인간의 조화로운 관계를 시각적으로 구현하고 있다.",
+      "designs": [
+        {
+          "did": "62150",
+          "artifact": "명릉 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1701&did=62150&reffer=shape"
+        },
+        {
+          "did": "62190",
+          "artifact": "창릉 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1705&did=62190&reffer=shape"
+        },
+        {
+          "did": "62220",
+          "artifact": "홍릉 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1708&did=62220&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P58",
+      "category": "식물문",
+      "subcategory": "풀꽃문",
+      "rowCount": 7,
+      "representativeSeq": 482,
+      "representativeArtifact": "분청사기철화문매병",
+      "meaning": "풀꽃문은 자연의 생명력, 성장, 그리고 풍요를 상징한다. 풀꽃의 섬세한 형태와 부드러운 곡선은 자연의 조화와 균형을 나타내며, 그 아름다움은 자연의 풍요로움과 인간의 미적 감각을 결합한다. 백자에 새겨진 이 문양은 자연의 생동감을 병에 담아내어, 아름다움과 상징성을 동시에 전달하는 중요한 장식적 요소로 작용한다.",
+      "designs": [
+        {
+          "did": "74350",
+          "artifact": "홍릉 석양",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1194&did=74350&reffer=shape"
+        },
+        {
+          "did": "61769",
+          "artifact": "인선왕후릉 석마",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=839&did=61769&reffer=shape"
+        },
+        {
+          "did": "51386",
+          "artifact": "분청사기철화문매병",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=864&did=51386&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P59",
+      "category": "식물문",
+      "subcategory": "풀문",
+      "rowCount": 8,
+      "representativeSeq": 489,
+      "representativeArtifact": "풀문양분청사기병",
+      "meaning": "풀문양은 풍요로움과 생명력을 상징합니다. 자연의 생동감과 재생의 의미를 담고 있으며, 이를 통해 인류와 자연의 조화를 표현하고자 했습니다.",
+      "designs": [
+        {
+          "did": "53137",
+          "artifact": "풀문양분청사기병",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1649&did=53137&reffer=shape"
+        },
+        {
+          "did": "24626",
+          "artifact": "백자철화초문항아리",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=81&did=24626&reffer=shape"
+        },
+        {
+          "did": "81236",
+          "artifact": "백자청화풀문주전자",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1429&did=81236&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P60",
+      "category": "인공물문",
+      "subcategory": "구슬이음",
+      "rowCount": 5,
+      "representativeSeq": 497,
+      "representativeArtifact": "명릉 난간",
+      "meaning": "구슬이음 문양은 전통적으로 연결과 연속성을 상징하며, 이를 통해 가정과 공동체의 연대와 안정성을 나타낸다. 둥글고 매끄러운 구슬 형태는 지속적인 순환과 조화의 의미를 담고 있으며, 난간이나 기둥 장식에 자주 사용되어 건축물의 견고함과 미적 감각을 더해준다.",
+      "designs": [
+        {
+          "did": "62149",
+          "artifact": "명릉 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1700&did=62149&reffer=shape"
+        },
+        {
+          "did": "59894",
+          "artifact": "수원 화성 동장대 치미",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1217&did=59894&reffer=shape"
+        },
+        {
+          "did": "62355",
+          "artifact": "태릉 난간",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=829&did=62355&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P61",
+      "category": "인공물문",
+      "subcategory": "불꽃문",
+      "rowCount": 1,
+      "representativeSeq": 502,
+      "representativeArtifact": "괴헌고택 모서리방 기와",
+      "meaning": "불꽃문은 강한 에너지와 생명력을 상징하며, 재앙을 물리치고 번영을 기원하는 의미를 담고 있다. 기와의 불꽃문은 건물의 보호와 함께 장식적인 역할도 수행한다.",
+      "designs": [
+        {
+          "did": "52689",
+          "artifact": "괴헌고택 모서리방 기와",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1149&did=52689&reffer=shape"
+        },
+        {
+          "did": "25325",
+          "artifact": "직지사 사천왕상",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1307&did=25325&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P62",
+      "category": "인공물문",
+      "subcategory": "여의두문",
+      "rowCount": 5,
+      "representativeSeq": 503,
+      "representativeArtifact": "건릉 망주석",
+      "meaning": "여의두문은 길상과 번영을 상징하며, 원만함과 조화를 나타낸다. 왕릉을 보호하고 번영을 기원하는 중요한 장식 요소로 사용된다.",
+      "designs": [
+        {
+          "did": "54893",
+          "artifact": "신안사 삼성각",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1657&did=54893&reffer=shape"
+        },
+        {
+          "did": "56834",
+          "artifact": "신흥사 극락보전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=746&did=56834&reffer=shape"
+        },
+        {
+          "did": "77839",
+          "artifact": "무쇠장석반닫이 광두정, 감잡이",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1272&did=77839&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P63",
+      "category": "인공물문",
+      "subcategory": "연꽃봉우리문",
+      "rowCount": 5,
+      "representativeSeq": 508,
+      "representativeArtifact": "수경원 망주석",
+      "meaning": "연꽃봉우리문은 순수함과 재생, 깨달음을 상징하며, 왕릉의 신성함과 보호를 기원하는 의미를 담고 있다. 왕실의 안녕과 번영을 상징하는 중요한 장식 요소이다.",
+      "designs": [
+        {
+          "did": "61919",
+          "artifact": "수경원 망주석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1665&did=61919&reffer=shape"
+        },
+        {
+          "did": "74418",
+          "artifact": "수원 화성행궁 미로한정 절병통",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1196&did=74418&reffer=shape"
+        },
+        {
+          "did": "62015",
+          "artifact": "건릉 난간석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1449&did=62015&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P64",
+      "category": "인공물문",
+      "subcategory": "칠보문",
+      "rowCount": 1,
+      "representativeSeq": 513,
+      "representativeArtifact": "노리개",
+      "meaning": "칠보문은 부와 길상을 상징하며, 화려하고 다채로운 색상과 패턴을 통해 풍요로움과 번영을 기원하는 의미를 담고 있다. 노리개의 아름다움을 더하는 중요한 문양이다.",
+      "designs": [
+        {
+          "did": "77036",
+          "artifact": "노리개",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1251&did=77036&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P65",
+      "category": "인물문",
+      "subcategory": "귀신문",
+      "rowCount": 20,
+      "representativeSeq": 1,
+      "representativeArtifact": "세종대왕 영릉 상석 고석",
+      "meaning": "사람을 형상화한 인물 문양은 강렬한 얼굴 표정을 통해 외부의 악한 기운을 물리치는 힘을 상징한다. 무서운 표정과 날카로운 이빨은 부정적인 기운을 막고 보호의 의미를 담고 있으며, 강력한 수호의 역할을 한다.",
+      "designs": [
+        {
+          "did": "62137",
+          "artifact": "대빈묘 상석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1698&did=62137&reffer=shape"
+        },
+        {
+          "did": "62153",
+          "artifact": "명릉 상석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1702&did=62153&reffer=shape"
+        },
+        {
+          "did": "53189",
+          "artifact": "귀면와당",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1650&did=53189&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P66",
+      "category": "인물문",
+      "subcategory": "사람문",
+      "rowCount": 6,
+      "representativeSeq": 21,
+      "representativeArtifact": "연령군 이훤 신도비 문인석",
+      "meaning": "사람을 형상화한 사람문은 존경과 권위를 상징한다. 인물의 자세와 복장은 권위적인 모습을 강조하며, 석상의 정돈된 형태는 질서와 안정감을 나타낸다. 사람문은 고위 인물이나 왕족의 신성함과 존귀함을 표현하는 중요한 상징적 요소다.",
+      "designs": [
+        {
+          "did": "61931",
+          "artifact": "순창원 문인석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1672&did=61931&reffer=shape"
+        },
+        {
+          "did": "59656",
+          "artifact": "연령군 이훤 신도비 문인석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=711&did=59656&reffer=shape"
+        },
+        {
+          "did": "61770",
+          "artifact": "인선왕후릉 문인석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=840&did=61770&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P67",
+      "category": "인물문",
+      "subcategory": "얼굴문",
+      "rowCount": 18,
+      "representativeSeq": 27,
+      "representativeArtifact": "말뚝이탈",
+      "meaning": "사람을 형상화한 사람문 문양은 인간의 다양한 감정과 사회적 관계를 상징한다. 이 문양은 사람의 표정과 몸짓을 통해 인간의 내면을 과장되게 표현하며, 사회적 풍자와 해학을 시각적으로 구현한다. 사람문 문양의 큰 눈과 입, 독특한 얼굴 구성은 인간의 희로애락을 강조하며, 그 디자인은 풍부한 감정 표현을 목적으로 만들어진다.",
+      "designs": [
+        {
+          "did": "53214",
+          "artifact": "신헌고택 사래기와",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1264&did=53214&reffer=shape"
+        },
+        {
+          "did": "74189",
+          "artifact": "홍릉 고석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1185&did=74189&reffer=shape"
+        },
+        {
+          "did": "82654",
+          "artifact": "충무시 문화동 벅수",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=833&did=82654&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P68",
+      "category": "자연산수문",
+      "subcategory": "구름문",
+      "rowCount": 11,
+      "representativeSeq": 515,
+      "representativeArtifact": "익릉 정자각 부연개판",
+      "meaning": "구름문은 하늘과 신성함을 상징하며, 영원한 번영과 평화, 안녕을 기원하는 의미를 담고 있다. 구름은 상승하는 기운을 표현하며 긍정적인 상징으로 사용된다.",
+      "designs": [
+        {
+          "did": "62136",
+          "artifact": "대빈묘 문인석",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1697&did=62136&reffer=shape"
+        },
+        {
+          "did": "54592",
+          "artifact": "신안사 극락전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1653&did=54592&reffer=shape"
+        },
+        {
+          "did": "61994",
+          "artifact": "익릉 정자각 부연개판",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1689&did=61994&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P69",
+      "category": "자연산수문",
+      "subcategory": "달문",
+      "rowCount": 1,
+      "representativeSeq": 525,
+      "representativeArtifact": "연",
+      "meaning": "달 문양은 순환과 재생을 상징한다. 달은 밤의 빛으로 어둠 속에서도 희망과 방향성을 제공하며, 주기적인 변화를 통해 생명력과 풍요로움을 나타낸다. 이 문양은 자연의 조화와 균형을 의미하며, 끊임없는 순환 속에서 번영을 기원하는 상징적 역할을 한다.",
+      "designs": [
+        {
+          "did": "61354",
+          "artifact": "연",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1561&did=61354&reffer=shape"
+        }
+      ]
+    },
+    {
+      "id": "P70",
+      "category": "자연산수문",
+      "subcategory": "해문",
+      "rowCount": 1,
+      "representativeSeq": 526,
+      "representativeArtifact": "화령전 운한각 수막새",
+      "meaning": "해문은 태양의 생명력과 에너지를 상징한다. 태양은 모든 생명의 근원으로서 밝음과 희망을 가져오며, 그 빛을 통해 어둠을 물리친다. 이러한 문양은 풍요와 번영을 의미하며, 건축물의 안녕과 발전을 기원하는 상징적 역할을 한다.",
+      "designs": [
+        {
+          "did": "60043",
+          "artifact": "화령전 운한각 수막새",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1226&did=60043&reffer=shape"
+        },
+        {
+          "did": "27428",
+          "artifact": "관룡사 명부전",
+          "url": "http://www.culture.go.kr/tradition/designPatternView.do?seq=1153&did=27428&reffer=shape"
+        }
+      ]
+    }
+  ]
+}

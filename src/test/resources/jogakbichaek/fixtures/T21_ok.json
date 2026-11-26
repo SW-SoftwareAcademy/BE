@@ -1,0 +1,18 @@
+{
+  "highlights": [
+    {"itemId": "JP-R2-intent.accessory", "text": "일본 10·20대는 한국산 액세서리 구매 의향이 29.7%예요. 응원봉 키링은 소량 예약 판매로 수요를 먼저 확인해요."},
+    {"itemId": "US-R14-music", "text": "미국 10·20대는 한국 음악 경험률이 77.8%로 미국 전체(72.1%)보다 높아요. 응원봉 모양을 전면에 내세워요."},
+    {"itemId": "PH-R2-intent.accessory", "text": "필리핀 10·20대는 한국산 액세서리 구매 의향이 71.6%예요. 보라색 그라데이션 색상 옵션을 늘려 볼 만해요."}
+  ],
+  "planning": "가상 아이돌의 응원봉을 키링으로 옮긴 기획이라 무엇을 위한 굿즈인지 한눈에 보여요. 그룹 이름을 작게 새겨 오리지널 세계관이 드러나게 하면 좋아요.",
+  "conceptAdvices": [
+    {"countryCode": "JP", "text": "일본 음악 경험자는 좋아하는 이유로 퍼포먼스를 가장 많이 꼽아요(42.5%). 응원봉 키링에 무대 조명 느낌을 살리고, 처음 보는 작가라도 믿을 수 있게 제작 과정 사진을 먼저 보여 주세요.", "usedIds": ["JP-R15-music-appeal1", "JP-R4-intent.unknownBrand"]},
+    {"countryCode": "US", "text": "미국은 음악 자체가 좋아서라는 이유가 36.3%예요. 보라색 그라데이션에 곡 분위기를 담고, 한글 문구를 넣는다면 영어를 같이 써 주세요.", "usedIds": ["US-R15-music-appeal1", "US-R16-music-barrier1"]},
+    {"countryCode": "PH", "text": "필리핀은 한국어 가사가 어렵다는 응답이 28.0%예요. 응원봉 키링 포장에 영어 소개를 함께 넣고, 무대 위 동작을 담은 카드를 곁들여요.", "usedIds": ["PH-R16-music-barrier1", "PH-R15-music-appeal2"]}
+  ],
+  "culturalMotif": null,
+  "introTexts": {
+    "ja": "架空のアイドルのペンライトをかたどった、紫グラデーションのアクリルキーホルダーです。",
+    "en": "An acrylic keyring shaped like a fictional idol's light stick, glowing in purple gradients."
+  }
+}

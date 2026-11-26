@@ -111,6 +111,17 @@ app:
     access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}
   mail:
     from: ${MAIL_FROM:no-reply@jogakbo.com}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    temperature: ${OPENAI_TEMPERATURE:}
+  goods-analysis:
+    precheck-timeout-seconds: ${GOODS_ANALYSIS_PRECHECK_TIMEOUT_SECONDS:15}
+    main-timeout-seconds: ${GOODS_ANALYSIS_MAIN_TIMEOUT_SECONDS:45}
+    stale-minutes: ${GOODS_ANALYSIS_STALE_MINUTES:5}
+    executor-threads: ${GOODS_ANALYSIS_EXECUTOR_THREADS:2}
+    executor-queue: ${GOODS_ANALYSIS_EXECUTOR_QUEUE:32}
 
 logging:
   level:

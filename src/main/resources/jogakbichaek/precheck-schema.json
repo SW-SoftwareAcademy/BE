@@ -1,0 +1,99 @@
+{
+  "name": "jogakbichaek_precheck",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "rights",
+      "inferredTarget"
+    ],
+    "properties": {
+      "rights": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flagged",
+          "mentions",
+          "notice"
+        ],
+        "properties": {
+          "flagged": {
+            "type": "boolean"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "kind"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "PERSON",
+                    "WORK",
+                    "BRAND"
+                  ]
+                }
+              }
+            }
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "inferredTarget": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+          "ageGroups",
+          "gender",
+          "reason"
+        ],
+        "properties": {
+          "ageGroups": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AGE_10S",
+                "AGE_20S",
+                "AGE_30S",
+                "AGE_40S",
+                "AGE_50S"
+              ]
+            }
+          },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "FEMALE",
+              "MALE",
+              null
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

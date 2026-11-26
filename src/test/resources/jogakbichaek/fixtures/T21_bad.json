@@ -1,0 +1,15 @@
+{
+  "highlights": [
+    {"itemId": "JP-R2-intent.accessory", "text": "일본 10·20대는 한국산 액세서리 구매 의향이 31.5%예요. 소량 예약 판매로 수요를 먼저 확인해요."},
+    {"itemId": "US-R14-music", "text": "미국 10·20대는 한국 음악 경험률이 77.8%로 미국 전체(72.1%)보다 높아요. 응원봉 모양을 전면에 내세워요."},
+    {"itemId": "PH-R2-intent.accessory", "text": "필리핀 10·20대는 한국산 액세서리 구매 의향이 71.6%예요. 색상 옵션을 늘려 볼 만해요."}
+  ],
+  "planning": "응원봉 모양이라 팬들에게 많이 팔릴 거예요.",
+  "conceptAdvices": [
+    {"countryCode": "JP", "text": "일본은 퍼포먼스를 좋아하는 이유로 꼽아요(42.5%). 무대 조명 느낌을 살려요.", "usedIds": ["JP-R15-music-appeal1"]},
+    {"countryCode": "US", "text": "미국은 캐릭터 경험률이 32.2%예요. 영어를 같이 써 주세요.", "usedIds": ["JP-R1-characterExperience", "US-R16-music-barrier1"]},
+    {"countryCode": "PH", "text": "필리핀은 한국어 가사가 어렵다는 응답이 28.0%예요. 영어 소개를 함께 넣어요.", "usedIds": ["PH-R16-music-barrier1"]}
+  ],
+  "culturalMotif": {"patternId": "P99", "suggestion": "응원봉 끝에 문양을 넣어요."},
+  "introTexts": {"ja": null, "en": "The most popular idol keyring."}
+}
