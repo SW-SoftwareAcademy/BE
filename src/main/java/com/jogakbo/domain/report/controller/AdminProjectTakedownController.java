@@ -33,6 +33,7 @@ public class AdminProjectTakedownController {
             """)
     @ApiResponse(responseCode = "404", description = "PROJECT404_50: 공동제작 없음")
     @ApiResponse(responseCode = "409", description = "PROJECT409_50: 버전 충돌 또는 내릴 수 없는 상태")
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @PostMapping("/{projectId}/takedown")
     public BaseResponse<ProjectTakedownResponse> takeDown(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @PathVariable Long projectId, @Valid @RequestBody ProjectTakedownRequest request) {

@@ -84,6 +84,39 @@ class OpenApiSchemaNameIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.Destination").doesNotExist());
     }
 
+    @Test
+    void 모든_API_성공_응답은_타입_있는_스키마를_제공한다() throws Exception {
+        var document = mapper.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        var failures = new java.util.ArrayList<String>();
+        document.path("paths").properties().forEach(path -> {
+            if (!path.getKey().startsWith("/api/v1/")) return;
+            path.getValue().properties().forEach(operation -> {
+                var responses = operation.getValue().path("responses");
+                boolean[] hasSuccess = {false};
+                responses.properties().forEach(response -> {
+                    if (!response.getKey().matches("2[0-9][0-9]")) return;
+                    hasSuccess[0] = true;
+                    // PortOne intentionally returns HTTP 200 without a body.
+                    if (path.getKey().equals("/api/v1/payments/webhook/portone")) return;
+                    var content = response.getValue().path("content");
+                    if (content.isEmpty()) failures.add(path.getKey() + " " + operation.getKey() + ": content 없음");
+                    content.properties().forEach(media -> {
+                        var schema = media.getValue().path("schema");
+                        if (schema.isEmpty() || schema.toString().contains("MapStringObject"))
+                            failures.add(path.getKey() + " " + operation.getKey() + ": " + schema);
+                        String reference=schema.path("$ref").asText();
+                        if(reference.startsWith("#/components/schemas/") && document.path("components").path("schemas")
+                                .path(reference.substring("#/components/schemas/".length())).isMissingNode())
+                            failures.add(path.getKey()+": 누락된 참조 "+reference);
+                    });
+                });
+                if (!hasSuccess[0]) failures.add(path.getKey() + " " + operation.getKey() + ": 2xx 없음");
+            });
+        });
+        assertThat(failures).isEmpty();
+    }
+
     private void collect(JavaType type, Map<String, Set<String>> typesByName, Set<String> visited) {
         if (type == null || !visited.add(type.toCanonical())) return;
         if (HttpEntity.class.isAssignableFrom(type.getRawClass()) || type.isContainerType() || type.isReferenceType()) {

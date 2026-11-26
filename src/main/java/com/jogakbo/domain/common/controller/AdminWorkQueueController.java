@@ -29,6 +29,7 @@ public class AdminWorkQueueController {
             counts는 메뉴 배지와 같은 조건의 전체 건수입니다. 카드 지급이 남은 미완료 정산과 답변 대기 고객 문의도 포함합니다.
             모두 처리하면 content는 빈 배열입니다(B1a). page0, size20(최대100). 조회만 하며 상태를 바꾸지 않습니다.
             """)
+    @ApiResponse(responseCode = "200", description = "요청 성공", useReturnTypeSchema = true)
     @GetMapping
     public BaseResponse<WorkQueueResponse> queue(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
             @RequestParam(defaultValue = "0") String page, @RequestParam(defaultValue = "20") String size) {
