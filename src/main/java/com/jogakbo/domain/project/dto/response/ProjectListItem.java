@@ -14,15 +14,16 @@ public record ProjectListItem(
         Long projectId,
         String title,
         String artistName,
+        @Schema(description = "작가 ID. 같은 이름의 작가를 구분할 때 사용합니다", example = "3") Long artistId,
         String thumbnailUrl,
         ProjectDisplayState status,
         int unitPrice,
         long achievementRate,
         long fundedAmount,
         long goalAmount,
-        int currentQuantity,
+        @Schema(description = "공동제작은 현재 모인 수량, 수요조사는 희망 수량 합계") int currentQuantity,
         LocalDateTime deadline,
-        Long participantCount,
+        @Schema(description = "공동제작은 탑승 인원, 수요조사는 응답 인원") Long participantCount,
         Long paidCount,
         LocalDateTime paymentDeadline,
         String expectedShippingText,
@@ -38,19 +39,20 @@ public record ProjectListItem(
         boolean showShipping = project.getStatus() == ProjectStatus.PRODUCTION && project.getExpectedShippingDate() != null;
         String thumbnail = project.getImageUrls().isEmpty() ? null : project.getImageUrls().getFirst();
         return new ProjectListItem(project.getId(), project.getTitle(), project.getArtist().getArtistName(),
-                thumbnail, stage, project.getUnitPrice(), project.getAchievementRate(),
+                project.getArtist().getId(), thumbnail, stage, project.getUnitPrice(), project.getAchievementRate(),
                 project.getFundedAmount(), project.getGoalAmount(), project.getCurrentQuantity(),
                 project.getFundingEndAt(), participants, payment ? paidCount : null, payment ? project.getPaymentDeadline() : null,
                 showShipping ? project.getExpectedShippingDate().getMonthValue() + "월 발송 예정" : null, "PROJECT", null,
                 quote.price(project.getUnitPrice()), quote.price(project.getFundedAmount()), quote.price(project.getGoalAmount()));
     }
 
-    public static ProjectListItem from(Survey survey, DisplayQuote quote) {
+    public static ProjectListItem from(Survey survey, long respondentCount, long requestedQuantity, DisplayQuote quote) {
         String thumbnail = survey.getImageUrls().isEmpty() ? null : survey.getImageUrls().getFirst();
         int unitPrice = survey.getPriceTiers().getFirst().unitPrice();
-        return new ProjectListItem(null, survey.getTitle(), survey.getArtist().getArtistName(),
+        return new ProjectListItem(null, survey.getTitle(), survey.getArtist().getArtistName(), survey.getArtist().getId(),
                 thumbnail, ProjectDisplayState.SURVEY, unitPrice, 0, 0,
-                survey.getGoalAmount(), 0, survey.getDeadline(), 0L, null, null, null, "SURVEY", survey.getId(),
+                survey.getGoalAmount(), Math.toIntExact(requestedQuantity), survey.getDeadline(), respondentCount, null, null, null,
+                "SURVEY", survey.getId(),
                 quote.price(unitPrice), quote.price(0), quote.price(survey.getGoalAmount()));
     }
 }

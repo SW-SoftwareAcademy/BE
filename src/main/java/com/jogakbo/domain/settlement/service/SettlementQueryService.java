@@ -2,6 +2,7 @@ package com.jogakbo.domain.settlement.service;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.project.entity.*;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
+import com.jogakbo.domain.settlement.dto.ArtistSettlementResponses;
 import com.jogakbo.domain.settlement.entity.*;
 import com.jogakbo.domain.settlement.exception.SettlementErrorCode;
 import com.jogakbo.global.common.PageInfo;
@@ -21,7 +22,7 @@ public class SettlementQueryService {
     private final PayoutAccountService accounts;
     private final EntityManager em;
 
-    public Map<String,Object> mine(Long memberId,String month,int page,int size){
+    public ArtistSettlementResponses.Page mine(Long memberId,String month,int page,int size){
         var artist=access.artist(memberId,false);YearMonth selected;
         try{selected=month==null?YearMonth.now(ZoneId.of("Asia/Seoul")):YearMonth.parse(month);}catch(RuntimeException ex){throw new InvalidInputException("month: YYYY-MM 형식이 필요합니다.");}
         String base=" from Project p where p.artist.id=:id and (p.status in :states or exists(select s.id from Settlement s where s.projectId=p.id))";
@@ -29,21 +30,31 @@ public class SettlementQueryService {
         var projects=em.createQuery("select p"+base+" order by p.createdAt desc,p.id desc",Project.class)
                 .setParameter("id",artist.getId()).setParameter("states",states).setFirstResult(Math.toIntExact((long)page*size)).setMaxResults(size).getResultList();
         long total=em.createQuery("select count(p)"+base,Long.class).setParameter("id",artist.getId()).setParameter("states",states).getSingleResult();
-        List<Map<String,Object>> rows=new ArrayList<>();
-        for(var p:projects){var s=findByProject(p.getId());rows.add(map("projectId",p.getId(),"settlementId",s==null?null:s.getId(),"title",p.getTitle(),
-                "status",s==null?"NOT_SETTLED":s.getStatus(),"netAmount",s==null?null:s.getCardNet(),"departedAt",p.getDepartedAt(),
-                "bankPaidAt",s==null?null:s.getCardPaidAt(),"thumbnailUrl",p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst(),"paidQuantity",s==null?null:s.getPaidQuantity()));}
+        List<ArtistSettlementResponses.Row> rows=new ArrayList<>();
+        for(var p:projects){var s=findByProject(p.getId());rows.add(new ArtistSettlementResponses.Row(p.getId(),s==null?null:s.getId(),p.getTitle(),
+                s==null?"NOT_SETTLED":s.getStatus().name(),s==null?null:s.getCardNet(),p.getDepartedAt(),
+                s==null?null:s.getCardPaidAt(),p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst(),s==null?null:s.getPaidQuantity()));}
         var all=em.createQuery("select s from Settlement s where s.artistId=:id",Settlement.class).setParameter("id",artist.getId()).getResultList();
         long waiting=all.stream().filter(s->s.getStatus()!=Settlement.Status.COMPLETED).mapToLong(Settlement::getCardNet).sum();
         long completed=all.stream().filter(s->s.getCompletedAt()!=null && YearMonth.from(s.getCompletedAt()).equals(selected)).mapToLong(Settlement::getCardNet).sum();
         var account=accounts.find(artist.getId());
-        return map("content",rows,"pageInfo",page(page,size,total),"summary",map("waitingAmount",waiting,"completedAmountForMonth",completed,"month",selected.toString(),"waitingNetAmount",waiting,"completedThisMonthNetAmount",completed),
-                "payoutDestination",map("bankAccountMasked",account==null?null:account.getBankName()+" "+account.masked(),"walletAddressMasked",null,"walletStatus","INTEGRATION_PENDING"));
+        return new ArtistSettlementResponses.Page(rows,page(page,size,total),new ArtistSettlementResponses.Summary(waiting,completed,selected.toString(),waiting,completed),
+                new ArtistSettlementResponses.PayoutDestination(account==null?null:account.getBankName()+" "+account.masked(),null,"INTEGRATION_PENDING"));
     }
-    public Map<String,Object> artistDetail(Long memberId,Long id){
+    public ArtistSettlementResponses.Detail artistDetail(Long memberId,Long id){
         var artist=access.artist(memberId,false);var s=find(id);
         if(!artist.getId().equals(s.getArtistId()))throw new CustomException(SettlementErrorCode.NOT_FOUND);
-        return detail(s,false);
+        var p=em.find(Project.class,s.getProjectId());var account=accounts.find(s.getArtistId());
+        var bank=s.getStatus()==Settlement.Status.COMPLETED
+                ?new ArtistSettlementResponses.BankAccount(s.getPayoutBankName(),s.getPayoutAccountMasked(),s.getPayoutHolderName(),s.getPayoutAccountVersion(),null,null)
+                :account==null?null:new ArtistSettlementResponses.BankAccount(account.getBankName(),account.masked(),account.getHolderName(),account.getVersion(),false,account.getCreatedAt());
+        return new ArtistSettlementResponses.Detail(s.getId(),p.getId(),p.getTitle(),s.getStatus(),s.getVersion(),
+                Math.addExact(s.getCardGross(),s.getUsdcGross()),s.getFeeRate(),Math.addExact(s.getCardFee(),s.getUsdcFee()),s.getCardNet(),
+                new ArtistSettlementResponses.Card(s.getCardGross(),s.getCardFee(),s.getCardNet(),s.getCardPaidAt(),s.getCardPaymentCount(),s.getCardQuantity()),
+                new ArtistSettlementResponses.Usdc(s.getUsdcGross(),s.getUsdcFee(),s.getUsdcNet(),s.getUsdcPayoutAmount(),s.getUsdcPayoutStatus(),s.getUsdcPayoutStatus(),
+                        s.getUsdcPaidAt(),s.getUsdcTxHash(),s.getUsdcPaymentCount(),s.getUsdcQuantity()),
+                bank,s.getDueAt(),due(s),s.getHeldAt()==null?null:new ArtistSettlementResponses.Hold(s.getHoldReason(),s.getHeldAt()),
+                s.getPaidQuantity(),s.getUnitPriceSnapshot(),s.getDepartedAt(),s.getAllCountriesShippedAt());
     }
     public Map<String,Object> adminDetail(Long memberId,Long id){members.findAdmin(memberId);return detail(find(id),true);}
 

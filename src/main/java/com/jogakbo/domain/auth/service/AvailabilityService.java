@@ -21,5 +21,6 @@ public class AvailabilityService {
         return new NameAvailability(memberType, name, !taken);
     }
 
+    @io.swagger.v3.oas.annotations.media.Schema(name = "NameAvailability")
     public record NameAvailability(MemberType memberType, String name, boolean available) {}
 }

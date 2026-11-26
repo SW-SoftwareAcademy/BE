@@ -86,7 +86,8 @@ public class TicketQueryService {
                 .findFirst().orElse(null);
         long participantCount = destinations.stream().mapToLong(ProjectCountry::getParticipantCount).sum();
         var summary = new TicketDetails.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus());
+                project.getArtist().getId(), project.getArtist().getArtistName(), project.getStatus(),
+                project.getAchievementRate(), project.getFundedAmount(), project.getGoalAmount());
         var effectiveStatus = ticket.displaySourceStatus();
         var progress = effectiveStatus == PAYMENT_PENDING && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketDetails.PaymentProgress(participantCount, paidCount(project), deadline(ticket, payment)) : null;
@@ -203,7 +204,8 @@ public class TicketQueryService {
         ParticipationStatus status = ticket.displaySourceStatus();
         boolean boarding = status == ParticipationStatus.BOARDING;
         var summary = new TicketList.ProjectSummary(project.getId(), project.getTitle(), thumbnail(project),
-                project.getArtist().getArtistName(), project.getStatus());
+                project.getArtist().getArtistName(), project.getStatus(), project.getAchievementRate(),
+                project.getFundedAmount(), project.getGoalAmount());
         var progress = status == ParticipationStatus.DEPARTURE_PENDING
                 ? progressByProject.get(project.getId()) : null;
         Integer paymentAmount = status == PAYMENT_PENDING && payment != null ? payment.getTotalAmount() : null;

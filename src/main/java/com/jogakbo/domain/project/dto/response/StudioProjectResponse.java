@@ -33,7 +33,9 @@ public final class StudioProjectResponse {
                        Long artistId, String artistName, Long achievementRate, LocalDate expectedShippingDate,
                        List<String> attentionReasons, LocalDateTime surveyDeadline,
                        @Schema(description = "수요조사 응답 인원", example = "31") Long respondentCount,
-                       @Schema(description = "수요조사 희망 수량 합계", example = "54") Long requestedQuantity) {}
+                       @Schema(description = "수요조사 희망 수량 합계", example = "54") Long requestedQuantity,
+                       @Schema(description = "모집 마감 시각. 카드의 마감 D-n 표시에 씁니다. 수요조사는 surveyDeadline을 봅니다",
+                               example = "2026-12-20T23:59:00") LocalDateTime fundingEndAt) {}
 
     @Schema(name = "StudioProjectDetail")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -48,7 +50,10 @@ public final class StudioProjectResponse {
                          long fundedAmount, LocalDateTime fundingEndAt, List<Project.PriceTier> priceTiers, long paidQuantity,
                          RecruitmentDecision recruitmentDecision, Artist artist, List<String> attentionReasons,
                          PaymentSummary paymentSummary, PageResponse<Participant> pendingParticipants, List<History> history,
-                         @Schema(example = "PRODUCTION_COMPLETE") String displayState, String failureReason) {}
+                         @Schema(example = "PRODUCTION_COMPLETE") String displayState, String failureReason,
+                         @Schema(description = "결제 다시 알리기를 다시 보낼 수 있는 시각. 지금 보낼 수 있거나 결제 진행 중이 아니면 null",
+                                 example = "2026-12-12T15:00:00", nullable = true)
+                         LocalDateTime nextReminderAvailableAt) {}
 
     @Schema(name = "StudioProjectCountry")
     public record Country(@Schema(example = "JP") String countryCode, @Schema(example = "30") int quantity,
@@ -59,7 +64,12 @@ public final class StudioProjectResponse {
                           @Schema(example = "2500") int feePerUnit, ProjectCountry.ShippingTier nextShippingTier,
                           @Schema(description = "결제 완료이며 유효한 제작·발송·수령 뱃표 인원") long shipmentParticipantCount,
                           @Schema(description = "결제 완료이며 유효한 제작·발송·수령 굿즈 수량") long shipmentQuantity,
-                          @Schema(description = "이번에 발송 가능한 PRODUCTION 뱃표 인원. 발송 후 0") long pendingShipmentCount) {}
+                          @Schema(description = "이번에 발송 가능한 PRODUCTION 뱃표 인원. 발송 후 0") long pendingShipmentCount,
+                          @Schema(description = "작가가 국제 발송할 그 나라 물류센터. 운영자가 등록하기 전이면 null", nullable = true)
+                          Destination destination) {}
+    @Schema(description = "국제 발송 받는 곳")
+    public record Destination(@Schema(example = "일본 물류센터") String hubName,
+                              @Schema(example = "운영자가 등록한 물류센터 주소") String address) {}
     public record Production(@Schema(example = "2027-01-04T10:00:00") LocalDateTime startedAt,
                              @Schema(example = "2027-01-08T12:30:00") LocalDateTime sampleCompletedAt,
                              @Schema(example = "2027-01-18T13:00:00") LocalDateTime completedAt,

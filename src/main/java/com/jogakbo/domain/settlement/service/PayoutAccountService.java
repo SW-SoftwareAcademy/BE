@@ -42,6 +42,8 @@ public class PayoutAccountService {
         return em.createQuery("select a from ArtistPayoutAccount a where a.artistId=:id",ArtistPayoutAccount.class).setParameter("id",artistId).getResultStream().findFirst().orElse(null);
     }
     public static BankAccount summary(ArtistPayoutAccount a){return a==null?null:new BankAccount(a.getBankName(),a.masked(),a.getHolderName(),a.getVersion(),false,a.getCreatedAt());}
+    @io.swagger.v3.oas.annotations.media.Schema(name="PayoutBankAccount")
     public record BankAccount(String bankName,String accountNumberMasked,String holderName,long version,boolean holderNameVerified,LocalDateTime registeredAt){}
+    @io.swagger.v3.oas.annotations.media.Schema(name="PayoutAccountDestination")
     public record Destination(BankAccount bankAccount,Object wallet,String walletStatus,long version,boolean holderNameVerified){}
 }

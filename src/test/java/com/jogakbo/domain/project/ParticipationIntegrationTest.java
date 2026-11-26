@@ -439,7 +439,7 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(examples.at("/USDC/value/cardId").isMissingNode()).isTrue();
         assertThat(spec.at("/components/schemas/BoardingRequest/properties/paymentMethodType/enum"))
                 .extracting(JsonNode::asText).containsExactly("CARD", "USDC");
-        assertThat(spec.at("/components/schemas/Participation/properties/status/enum"))
+        assertThat(spec.at("/components/schemas/ProjectDetailResponseParticipation/properties/status/enum"))
                 .extracting(JsonNode::asText).containsExactlyInAnyOrderElementsOf(
                         ParticipationStatus.ACTIVE.stream().map(Enum::name).toList());
     }

@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -318,11 +319,13 @@ class ProjectQueryIntegrationTest {
                         .isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/projects'].post.summary").value("공동제작 등록"))
                 .andExpect(jsonPath("$.paths['/api/v1/projects'].post.responses['201']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'sort')].schema.enum[0]")
-                        .value(hasItem("LATEST")))
-                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'displayState')].schema.enum[*]")
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'sort')].schema.enum[*]")
+                        .value(hasItems("LATEST", "DEADLINE")))
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'displayState')].schema.type")
+                        .value(hasItem("array")))
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'displayState')].schema.items.enum[*]")
                         .value(hasItem("PAYMENT_COMPLETE")))
-                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'goodsType')].schema.enum[*]")
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/studio-items'].get.parameters[?(@.name == 'goodsType')].schema.items.enum[*]")
                         .value(hasItem("KEYRING")))
                 .andExpect(jsonPath("$.paths['/api/v1/artists/me/projects/{projectId}/participations'].get.parameters[?(@.name == 'paymentFilter')].schema.enum[*]")
                         .value(hasItem("PAID")))
