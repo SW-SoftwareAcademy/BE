@@ -14,13 +14,19 @@ import java.util.List;
 public record Plan(String name, String description, String concept, String goods, String goodsCategory,
                    List<String> contentGenres, List<String> countries, List<String> targetAges, String targetGender,
                    List<String> motifTags, Integer salePrice, Integer unitCost, Integer moldCost, Integer minQuantity,
-                   boolean targetInferred) {
+                   boolean targetInferred, List<String> surveyGenres) {
+    public Plan(String name, String description, String concept, String goods, String goodsCategory,
+            List<String> contentGenres, List<String> countries, List<String> targetAges, String targetGender,
+            List<String> motifTags, Integer salePrice, Integer unitCost, Integer moldCost, Integer minQuantity, boolean targetInferred) {
+        this(name,description,concept,goods,goodsCategory,contentGenres,countries,targetAges,targetGender,motifTags,salePrice,unitCost,moldCost,minQuantity,targetInferred,null);
+    }
 
     public Plan {
         contentGenres = contentGenres == null ? List.of() : List.copyOf(contentGenres);
         countries = countries == null ? List.of() : List.copyOf(countries);
         targetAges = targetAges == null ? List.of() : List.copyOf(targetAges);
         motifTags = motifTags == null ? List.of() : List.copyOf(motifTags);
+        surveyGenres = surveyGenres == null ? null : List.copyOf(surveyGenres);
         targetGender = targetGender == null || targetGender.isEmpty() ? null : targetGender;
     }
 
@@ -30,6 +36,6 @@ public record Plan(String name, String description, String concept, String goods
 
     public Plan withTarget(List<String> ages, String gender, boolean inferred) {
         return new Plan(name, description, concept, goods, goodsCategory, contentGenres, countries, ages, gender,
-                motifTags, salePrice, unitCost, moldCost, minQuantity, inferred);
+                motifTags, salePrice, unitCost, moldCost, minQuantity, inferred, surveyGenres);
     }
 }

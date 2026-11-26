@@ -79,6 +79,8 @@ public class GoodsAnalysisController {
 
     @Operation(summary = "조각비책 입력·진행·결과 조회 (A18)", description = """
             DRAFT·ANALYZING은 result가 null, FAILED는 failure가 있고, COMPLETED만 result를 돌려줍니다.
+            입력 차단 시 failure.code=INPUT_REJECTED, failure.reason=OFF_TOPIC/NONSENSE/INJECTION/UNSAFE/OUT_OF_SCOPE/INSUFFICIENT_DETAILS입니다.
+            다른 실패 코드에서는 failure.reason이 null입니다. FAILED에서 입력을 수정하면 DRAFT로 돌아갑니다.
             result는 분석 시점에 저장한 값이라 공공데이터가 갱신돼도 바뀌지 않습니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -96,7 +98,7 @@ public class GoodsAnalysisController {
             ANALYZING 중 같은 요청은 진행 중인 작업을 돌려줍니다. COMPLETED 재분석은 새 기획(A15)으로 요청합니다.
             """)
     @ApiResponse(responseCode = "202", description = "분석 접수")
-    @ApiResponse(responseCode = "400", description = "분석 필수 입력 누락")
+    @ApiResponse(responseCode = "400", description = "필수 입력 누락 또는 입력 규칙 위반(설명 10자·콘셉트 2자 미만, 반복·기호뿐인 입력). GLOBAL400, 필드: 사유. 분석 가능한 기획에 섞인 무관한 질문·지시는 무시합니다.")
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "승인된 작가 권한 필요")
     @ApiResponse(responseCode = "404", description = "본인의 기획을 찾을 수 없음")

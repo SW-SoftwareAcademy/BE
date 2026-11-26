@@ -2,6 +2,7 @@ package com.jogakbo.domain.goodsanalysis.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jogakbo.domain.goodsanalysis.ai.GoodsAnalysisAi;
+import com.jogakbo.domain.goodsanalysis.ai.GoodsAnalysisModeration;
 import com.jogakbo.domain.goodsanalysis.ai.ReportContextSearch;
 import com.jogakbo.domain.goodsanalysis.dto.response.GoodsAnalysisResponse;
 import com.jogakbo.domain.goodsanalysis.engine.*;
@@ -27,6 +28,7 @@ class GoodsAnalysisPipeline {
 
     private final ReferenceData ref;
     private final GoodsAnalysisAi ai;
+    private final GoodsAnalysisModeration moderation;
     private final ReportContextSearch reports;
     private final GoodsAnalysisResultAssembler assembler;
     private final Duration precheckTimeout;
@@ -34,13 +36,15 @@ class GoodsAnalysisPipeline {
     private final int precheckMaxTokens;
     private final int mainMaxTokens;
 
-    GoodsAnalysisPipeline(ReferenceData ref, GoodsAnalysisAi ai, ReportContextSearch reports, GoodsAnalysisResultAssembler assembler,
+    GoodsAnalysisPipeline(ReferenceData ref, GoodsAnalysisAi ai, GoodsAnalysisModeration moderation,
+                          ReportContextSearch reports, GoodsAnalysisResultAssembler assembler,
                           @Value("${app.goods-analysis.precheck-timeout-seconds:15}") long precheckTimeout,
                           @Value("${app.goods-analysis.main-timeout-seconds:60}") long mainTimeout,
                           @Value("${app.goods-analysis.precheck-max-tokens:1000}") int precheckMaxTokens,
                           @Value("${app.goods-analysis.main-max-tokens:6000}") int mainMaxTokens) {
         this.ref = ref;
         this.ai = ai;
+        this.moderation = moderation;
         this.reports = reports;
         this.assembler = assembler;
         this.precheckTimeout = Duration.ofSeconds(precheckTimeout);
@@ -68,7 +72,17 @@ class GoodsAnalysisPipeline {
         long started = System.nanoTime();
         Plan plan = toPlan(input);
 
-        // 1. 사전 확인. 실패하거나 검증에 걸리면 권리 안내 없이, 타깃은 빈 채로 진행한다.
+        var verdict = moderation.check(String.join("\n", plan.name(), plan.description(), plan.concept() == null ? "" : plan.concept()));
+        trace.put("moderation", Map.of("status", verdict.status(), "categories", verdict.categories()));
+        if (!Set.of("OK", "DISABLED").contains(verdict.status())) {
+            return finish(analysisId,started,trace,model,null,AnalysisFailureCode.INTERNAL_ERROR);
+        }
+        if (verdict.flagged()) {
+            trace.put("rejectionReason", "UNSAFE");
+            return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
+        }
+
+        // 1. 필수 사전 확인. 실패하면 본 생성·근거 검색 전에 중단한다.
         var pre = PromptBuilder.precheck(ref, plan);
         String rightsNotice = null;
         boolean inferred = false;
@@ -80,6 +94,25 @@ class GoodsAnalysisPipeline {
             List<String> errors = reply.output() == null ? List.of(reply.problem())
                     : OutputValidator.validatePrecheck(reply.output(), plan, pre.targetGiven());
             if (errors.isEmpty()) {
+                JsonNode screening = reply.output().path("screening");
+                String relevance = screening.path("relevance").asText();
+                String reason = "GOODS_PLAN".equals(relevance) ? "GOODS_PLAN"
+                        : screening.path("injection").asBoolean() ? "INJECTION" : relevance;
+                if (!"GOODS_PLAN".equals(reason)) {
+                    preTrace.put("status", "REJECTED");
+                    trace.put("precheck", preTrace);
+                    trace.put("rejectionReason", reason);
+                    return finish(analysisId, started, trace, model, null, AnalysisFailureCode.INPUT_REJECTED);
+                }
+                String scope=reply.output().path("scope").path("decision").asText();
+                if (!"IN_SCOPE".equals(scope)) {
+                    preTrace.put("status", "REJECTED"); trace.put("precheck",preTrace);
+                    trace.put("rejectionReason", "OUT_OF_SCOPE".equals(scope)?"OUT_OF_SCOPE":"INSUFFICIENT_DETAILS");
+                    return finish(analysisId,started,trace,model,null,AnalysisFailureCode.INPUT_REJECTED);
+                }
+                plan=ScopeGate.apply(reply.output(),plan);
+                preTrace.put("scope",scope); preTrace.put("appliedContentGenres",plan.contentGenres());
+                preTrace.put("surveyGenres",plan.surveyGenres());
                 JsonNode r = reply.output().path("rights");
                 if (r.path("flagged").asBoolean(false)) rightsNotice = r.path("notice").asText();
                 JsonNode t = reply.output().path("inferredTarget");
@@ -102,6 +135,11 @@ class GoodsAnalysisPipeline {
             preTrace.put("error", e.getClass().getSimpleName());
         }
         trace.put("precheck", preTrace);
+        if (!"OK".equals(preTrace.get("status"))) {
+            return finish(analysisId,started,trace,model,null,
+                    "TIMEOUT".equals(preTrace.get("status"))?AnalysisFailureCode.AI_TIMEOUT:
+                    "INVALID".equals(preTrace.get("status"))?AnalysisFailureCode.AI_OUTPUT_INVALID:AnalysisFailureCode.INTERNAL_ERROR);
+        }
 
         // 2~4. 점검 규칙, 항목 고르기, 보고서 문단
         var evaluation = CheckRules.evaluate(ref, plan);
@@ -114,6 +152,15 @@ class GoodsAnalysisPipeline {
         }
         var built = PromptBuilder.build(ref, plan, evaluation, context, null);
         trace.put("reportParagraphs", context.size());
+        List<Map<String, Object>> reportReferences = context.stream().filter(p -> p.id() != null).map(p -> {
+            Map<String, Object> citation = new LinkedHashMap<>();
+            citation.put("id", p.id()); citation.put("countryCode", p.country()); citation.put("page", p.page());
+            citation.put("pdfPage", p.pdfPage()); citation.put("title", p.sourceTitle()); citation.put("url", p.sourceUrl());
+            citation.put("corpusVersion", p.corpusVersion());
+            citation.put("sourceSha256", p.sourceSha256());
+            return citation;
+        }).toList();
+        trace.put("reportReferences", reportReferences);
         trace.put("passedItems", built.passed().values().stream().map(x -> PromptBuilder.itemView(x.country(), x.hit())).toList());
 
         // 5~6. 본 생성과 검증. 오류가 있으면 오류 목록을 붙여 한 번 다시 부른다.
@@ -128,7 +175,7 @@ class GoodsAnalysisPipeline {
             attempts.add(at);
             GoodsAnalysisAi.Reply reply;
             try {
-                reply = ai.complete(new GoodsAnalysisAi.Call("main", built.system(), user, ref.mainSchema(), mainTimeout, mainMaxTokens));
+                reply = ai.complete(new GoodsAnalysisAi.Call("main", built.system(), user, PromptBuilder.outputSchema(ref.mainSchema(),built), mainTimeout, mainMaxTokens));
             } catch (GoodsAnalysisAi.Timeout e) {
                 at.put("status", "TIMEOUT");
                 return finish(analysisId, started, trace, model, null, AnalysisFailureCode.AI_TIMEOUT);
@@ -151,6 +198,8 @@ class GoodsAnalysisPipeline {
 
         // 7. 결과 조립
         var result = assembler.assemble(input, plan, inferred, rightsNotice, evaluation, built, output);
+        result.put("reportReferences", reportReferences);
+        result.put("appliedContentGenres",plan.contentGenres());
         return finish(analysisId, started, trace, model, result, null);
     }
 

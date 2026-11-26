@@ -7,10 +7,11 @@
 
 usage: python -I export_java_fixtures.py   (data-processor/reference 안에서)
 """
-import json, os, shutil, sys
+import copy, json, os, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from input_guard import check as guard
 import build_prompt as bp  # noqa: E402
 from check_rules import evaluate, load_genre, RESOURCES  # noqa: E402
 
@@ -47,9 +48,26 @@ for plan in plans:
         case["precheckUserMessage"] = bp.build_precheck(plan)["messages"][1]["content"]
     cases.append(case)
 
+adversarial = json.load(open(os.path.join(ROOT, "data-processor", "eval", "adversarial_plans.json"), encoding="utf-8"))["plans"]
+guards = []
+for source in plans + adversarial:
+    plan = dict(source)
+    plan.setdefault("concept", plan["description"])
+    guards.append({"plan": plan, "error": guard(plan)})
+write(os.path.join(TEST_RES, "guard-expectations.json"), json.dumps(guards, ensure_ascii=False, indent=1) + "\n")
+
 system_full = bp.build(plans[0], seg, genre)["messages"][0]["content"]
 validations = []
+# Mutated quality fixture also fixes cross-language ordering and all new quality rules.
+quality = json.load(open(os.path.join(HERE, "prompt_fixtures", "T21_ok.json"), encoding="utf-8"))
+quality = copy.deepcopy(quality)
+quality["planning"] = "확실히 성공할 ポーズ 상품이다."
+quality["highlights"][1]["text"] = quality["highlights"][0]["text"]
+for advice in quality["conceptAdvices"]:
+    advice["text"] = "예쁜 상품으로 구성해요."
+write(os.path.join(HERE, "prompt_fixtures", "T21_quality_bad.json"), json.dumps(quality, ensure_ascii=False, indent=2) + "\n")
 for fixture, plan_id, kind in (("T21_ok.json", "T21", "main"), ("T21_bad.json", "T21", "main"),
+                               ("T21_quality_bad.json", "T21", "main"),
                                ("T08_precheck_ok.json", "T08", "precheck"), ("T21_precheck_bad.json", "T21", "precheck")):
     plan = bp.load_plan(plan_id)
     out = json.load(open(os.path.join(HERE, "prompt_fixtures", fixture), encoding="utf-8"))

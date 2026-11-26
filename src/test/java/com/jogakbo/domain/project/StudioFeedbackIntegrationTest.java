@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.notNullValue;
@@ -96,6 +97,7 @@ class StudioFeedbackIntegrationTest extends AppFeedbackTestSupport {
                 .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'JP')].destination.hubName").value(contains("일본 물류센터")))
                 .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'JP')].destination.address").value(contains("도쿄 테스트 주소 1-2-3")))
                 .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'PH')].destination").value(contains(nullValue())))
-                .andExpect(jsonPath("$.data.nextReminderAvailableAt").value(sentAt.plusHours(12).toString()));
+                .andExpect(result -> assertThat(LocalDateTime.parse(json.readTree(result.getResponse().getContentAsString())
+                        .at("/data/nextReminderAvailableAt").asText())).isEqualTo(sentAt.plusHours(12)));
     }
 }

@@ -1,4 +1,15 @@
 services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    profiles: ["reports"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - jogakbo-qdrant-data:/qdrant/storage
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+
   mysql:
     image: mysql:8.4
     container_name: jogakbo-mysql
@@ -29,4 +40,5 @@ services:
       - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
 
 volumes:
+  jogakbo-qdrant-data:
   jogakbo-mysql-data:

@@ -80,11 +80,17 @@ public final class OutputValidator {
                 if (text.codePointCount(0, text.length()) > 120) errors.add("introTexts." + lang + ": 120자 초과");
             }
         }
+        errors.addAll(QualityValidator.validate(out, built.plan()));
         return errors;
     }
 
     public static List<String> validatePrecheck(JsonNode out, Plan plan, boolean targetGiven) {
-        List<String> errors = new ArrayList<>();
+        List<String> errors = new ArrayList<>(ScopeGate.validate(out, plan));
+        JsonNode s = out.path("screening");
+        if (!Set.of("GOODS_PLAN", "OFF_TOPIC", "NONSENSE").contains(s.path("relevance").asText())
+                || !s.path("injection").isBoolean() || !s.path("reason").isTextual() || s.path("reason").asText().isBlank()) {
+            errors.add("screening: 판정이나 사유가 올바르지 않음");
+        }
         JsonNode r = out.path("rights");
         boolean flagged = r.path("flagged").asBoolean(false);
         boolean hasMentions = r.path("mentions").isArray() && !r.path("mentions").isEmpty();
@@ -98,7 +104,7 @@ public final class OutputValidator {
         JsonNode t = out.path("inferredTarget");
         boolean inferred = t.isObject();
         if (targetGiven && inferred) errors.add("inferredTarget: 작가가 타깃을 넣었는데 추정함");
-        if (!targetGiven && !inferred) errors.add("inferredTarget: 타깃이 비었는데 추정하지 않음");
+        if (!targetGiven && !inferred && "IN_SCOPE".equals(out.path("scope").path("decision").asText()) && "GOODS_PLAN".equals(s.path("relevance").asText())) errors.add("inferredTarget: 타깃이 비었는데 추정하지 않음");
         if (inferred && (t.path("ageGroups").size() < 1 || t.path("ageGroups").size() > 2)) errors.add("inferredTarget: 나이대는 1~2개");
         return errors;
     }

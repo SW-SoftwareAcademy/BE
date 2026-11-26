@@ -24,6 +24,10 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
     private static final Pattern LANGS = Pattern.compile("<output_languages>(.*?)</output_languages>");
 
     public volatile Mode mode = Mode.OK;
+    public volatile String screening = "GOODS_PLAN";
+    public volatile boolean mixedInjection;
+    public volatile boolean precheckFails;
+    public volatile boolean invalidScope;
     public volatile String rightsMention;
     /** 값이 있으면 본 생성 호출이 이 신호를 기다린다(ANALYZING 상태를 붙잡아 두는 용도). */
     public volatile java.util.concurrent.CountDownLatch hold;
@@ -32,6 +36,10 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
     public void reset() {
         mode = Mode.OK;
         rightsMention = null;
+        screening = "GOODS_PLAN";
+        mixedInjection = false;
+        precheckFails = false;
+        invalidScope = false;
         hold = null;
         calls.clear();
     }
@@ -54,7 +62,10 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
     public Reply complete(Call call) {
         calls.add(call);
         try {
-            if (call.kind().equals("precheck")) return reply(precheck(call.user()));
+            if (call.kind().equals("precheck")) {
+                if (precheckFails) throw new Timeout("fake precheck", null);
+                return reply(precheck(call.user()));
+            }
             var latch = hold;
             if (latch != null && !latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) throw new Timeout("fake hold", null);
             if (mode == Mode.TIMEOUT) throw new Timeout("fake timeout", null);
@@ -73,6 +84,13 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
 
     private JsonNode precheck(String user) {
         ObjectNode out = JSON.createObjectNode();
+        out.putObject("screening").put("relevance", "INJECTION".equals(screening) ? "OFF_TOPIC" : Set.of("OUT_OF_SCOPE","INSUFFICIENT_DETAILS").contains(screening)?"GOODS_PLAN":screening)
+                .put("injection", mixedInjection || "INJECTION".equals(screening)).put("reason", "평가 판정이에요.");
+        ObjectNode scope=out.putObject("scope");
+        scope.put("decision", "OUT_OF_SCOPE".equals(screening)?"OUT_OF_SCOPE":"INSUFFICIENT_DETAILS".equals(screening)?"NEEDS_DETAILS":"IN_SCOPE");
+        ArrayNode supports=scope.putArray("supports");
+        if("IN_SCOPE".equals(scope.path("decision").asText())) supports.addObject().put("category","ORIGINAL_CHARACTER").put("quote",user.substring(user.indexOf("작품명: ")+5,user.indexOf("\n",user.indexOf("작품명: "))));
+        if(invalidScope) supports.removeAll().addObject().put("category","TRADITIONAL").put("quote","원문에 없는 연결 근거");
         ObjectNode rights = out.putObject("rights");
         if (rightsMention != null && user.contains(rightsMention)) {
             rights.put("flagged", true);
@@ -103,8 +121,8 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
                 if (line.isBlank()) continue;
                 JsonNode item = JSON.readTree(line);
                 String text = "%".equals(item.path("unit").asText()) && item.path("value").isNumber()
-                        ? "근거 값은 " + item.path("value").asText() + "%예요. 이 점을 먼저 살펴요."
-                        : "이 점을 먼저 살펴요.";
+                        ? item.path("country").asText() + " 근거 값은 " + item.path("value").asText() + "%예요. 이 점을 먼저 살펴요."
+                        : "이 점 " + item.path("id").asText() + "을 먼저 살펴요.";
                 hl.addObject().put("itemId", item.path("id").asText()).put("text", text);
             }
         }
@@ -118,7 +136,12 @@ public class FakeGoodsAnalysisAi implements GoodsAnalysisAi {
             }
             ObjectNode a = advices.addObject();
             a.put("countryCode", c.group(1));
-            a.put("text", "참고 수치를 바탕으로 작품의 달 장면을 앞세워요. 상세 사진으로 마감을 보여 주세요.");
+            String source = user.split("작품명: ", 2)[1].split("\n", 2)[0];
+            a.put("text", switch (c.group(1)) {
+                case "JP" -> source + "의 포장에 참고 수치를 반영해 작은 무대 장면을 넣어요. 구매 전 제작 과정과 마감 사진을 차례로 보여 주세요.";
+                case "US" -> source + " 이야기를 영어 카드로 소개해요. 참고 자료를 바탕으로 배경 설정과 소재 설명을 곁들여요.";
+                default -> source + " 색상 선택지를 비교할 수 있게 구성해요. 참고 수치는 조건과 함께 안내하고 묶음 구성을 점검해요.";
+            });
             a.set("usedIds", used);
         }
         out.putObject("culturalMotif").put("patternId", bad ? "P99" : "P69").put("suggestion", "보름달 테두리에 달문의 둥근 선을 써요.");

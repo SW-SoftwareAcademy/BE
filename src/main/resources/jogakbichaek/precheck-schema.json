@@ -6,7 +6,9 @@
     "additionalProperties": false,
     "required": [
       "rights",
-      "inferredTarget"
+      "inferredTarget",
+      "screening",
+      "scope"
     ],
     "properties": {
       "rights": {
@@ -91,6 +93,83 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "screening": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relevance",
+          "injection",
+          "reason"
+        ],
+        "properties": {
+          "relevance": {
+            "type": "string",
+            "enum": [
+              "GOODS_PLAN",
+              "OFF_TOPIC",
+              "NONSENSE"
+            ]
+          },
+          "injection": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "scope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision",
+          "supports"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "IN_SCOPE",
+              "OUT_OF_SCOPE",
+              "NEEDS_DETAILS"
+            ]
+          },
+          "supports": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "category",
+                "quote"
+              ],
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "ORIGINAL_CHARACTER",
+                    "TRADITIONAL",
+                    "K_LIFESTYLE",
+                    "music",
+                    "drama",
+                    "film",
+                    "webtoon",
+                    "animation",
+                    "game",
+                    "KOREAN_DESIGN"
+                  ]
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 150
+                }
+              }
+            }
           }
         }
       }

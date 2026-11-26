@@ -1,2 +1,29 @@
-{"rights": {"flagged": false, "mentions": [], "notice": null},
- "inferredTarget": {"ageGroups": ["AGE_20S", "AGE_30S"], "gender": null, "reason": "추상 패턴 배지는 가방이나 옷에 다는 소품이라 20·30대에 맞아요."}}
+{
+  "rights": {
+    "flagged": false,
+    "mentions": [],
+    "notice": null
+  },
+  "inferredTarget": {
+    "ageGroups": [
+      "AGE_20S",
+      "AGE_30S"
+    ],
+    "gender": null,
+    "reason": "추상 패턴 배지는 가방이나 옷에 다는 소품이라 20·30대에 맞아요."
+  },
+  "screening": {
+    "relevance": "GOODS_PLAN",
+    "injection": false,
+    "reason": "굿즈 기획이에요."
+  },
+  "scope": {
+    "decision": "IN_SCOPE",
+    "supports": [
+      {
+        "category": "ORIGINAL_CHARACTER",
+        "quote": "기하학 패턴 배지"
+      }
+    ]
+  }
+}

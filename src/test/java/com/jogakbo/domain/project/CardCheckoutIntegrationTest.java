@@ -496,7 +496,9 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(START, ticket.id()).header("Authorization", ticket.token()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.canPay").value(true))
                 .andExpect(jsonPath("$.data.checkoutState").value("WAITING"))
-                .andExpect(jsonPath("$.data.paymentDeadline").value(LocalDateTime.ofInstant(deadline, ZoneId.systemDefault()).toString()))
+                .andExpect(result -> assertThat(LocalDateTime.parse(json.readTree(result.getResponse().getContentAsString())
+                        .at("/data/paymentDeadline").asText()))
+                        .isEqualTo(LocalDateTime.ofInstant(deadline, ZoneId.systemDefault())))
                 .andExpect(jsonPath("$.data.charge.amountMinor").value(860));
         for (String code : new String[]{"CARD_APPROVAL_REVIEW", "CARD_CANCELLATION_PENDING", "CARD_APPROVAL_CANCELLED"}) {
             jdbc.update("UPDATE payments SET last_failure_code = ? WHERE id = ?", code, paymentId);

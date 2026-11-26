@@ -320,9 +320,12 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     private long survey(long owner,int days){
-        return surveys.save(Survey.open(artists.findById(owner).orElseThrow(),"수요조사","KEYRING",List.of(),
+        long id=surveys.save(Survey.open(artists.findById(owner).orElseThrow(),"수요조사","KEYRING",List.of(),
                 List.of(new Survey.PriceTier(1,10000),new Survey.PriceTier(5,8000)),5,300000,
                 LocalDateTime.now().plusDays(days),unique(),unique())).getId();
+        // Published fixtures must precede the query cutoff even when the DB rounds timestamp precision.
+        jdbc.update("UPDATE surveys SET created_at=? WHERE id=?",LocalDateTime.now().minusSeconds(2),id);
+        return id;
     }
 
     private void response(long survey,Member fan,int quantity){
