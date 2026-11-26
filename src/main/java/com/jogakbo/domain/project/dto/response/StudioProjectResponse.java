@@ -21,7 +21,7 @@ public final class StudioProjectResponse {
 
     @Schema(name = "StudioProjectSearch")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Search(List<Item> content, PageInfo pageInfo, Map<String, Long> counts) {}
+    public record Search(List<Item> content, PageInfo pageInfo, Map<String, Long> counts, Map<String, Long> chipCounts) {}
 
     @Schema(name = "StudioProjectItem")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -31,6 +31,7 @@ public final class StudioProjectResponse {
                        long fundedAmount, long goalAmount, long participantCount, long paidCount,
                        LocalDateTime paymentDeadline, boolean shipmentPending, String thumbnailUrl,
                        Long artistId, String artistName, Long achievementRate, LocalDate expectedShippingDate,
+                       @Schema(description="주의 사유", allowableValues={"SHIPPING_DELAY","GOAL_NOT_REACHED","PAYMENT_INCOMPLETE","PAYMENT_INCOMPLETE_RISK"})
                        List<String> attentionReasons, LocalDateTime surveyDeadline,
                        @Schema(description = "수요조사 응답 인원", example = "31") Long respondentCount,
                        @Schema(description = "수요조사 희망 수량 합계", example = "54") Long requestedQuantity,
@@ -48,12 +49,14 @@ public final class StudioProjectResponse {
                          LocalDate expectedShippingDate, List<Country> countries, List<String> allowedActions,
                          Production production, String thumbnailUrl, String goodsType, Integer maxQuantityPerPerson,
                          long fundedAmount, LocalDateTime fundingEndAt, List<Project.PriceTier> priceTiers, long paidQuantity,
-                         RecruitmentDecision recruitmentDecision, Artist artist, List<String> attentionReasons,
+                         RecruitmentDecision recruitmentDecision, Artist artist,
+                         @Schema(allowableValues={"SHIPPING_DELAY","GOAL_NOT_REACHED","PAYMENT_INCOMPLETE","PAYMENT_INCOMPLETE_RISK"}) List<String> attentionReasons,
                          PaymentSummary paymentSummary, PageResponse<Participant> pendingParticipants, List<History> history,
                          @Schema(example = "PRODUCTION_COMPLETE") String displayState, String failureReason,
                          @Schema(description = "결제 다시 알리기를 다시 보낼 수 있는 시각. 지금 보낼 수 있거나 결제 진행 중이 아니면 null",
                                  example = "2026-12-12T15:00:00", nullable = true)
-                         LocalDateTime nextReminderAvailableAt) {}
+                         LocalDateTime nextReminderAvailableAt,
+                         @Schema(description="최근 작가 운영 알림의 재확인 상태 PENDING/DUE/RESOLVED", allowableValues={"PENDING","DUE","RESOLVED"}) String followUpStatus) {}
 
     @Schema(name = "StudioProjectCountry")
     public record Country(@Schema(example = "JP") String countryCode, @Schema(example = "30") int quantity,

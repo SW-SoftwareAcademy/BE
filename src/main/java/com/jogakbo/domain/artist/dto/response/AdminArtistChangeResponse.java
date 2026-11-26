@@ -14,12 +14,14 @@ public final class AdminArtistChangeResponse {
     public record Search(List<Item> content, PageInfo pageInfo, Map<ArtistRequest.Status, Long> counts) {}
 
     public record Item(Long requestId, Long artistId, ArtistRequest.Type requestType, ArtistRequest.Status status,
-                       String beforeValue, String afterValue, LocalDateTime createdAt) {}
+                       String beforeValue, String afterValue, LocalDateTime createdAt, String artistName,
+                       LocalDateTime reviewedAt, ArtistApplicationResponse.Rejection rejection) {}
 
     public record Detail(Long requestId, ArtistRequest.Type requestType, ArtistRequest.Status status, long version,
                          Long artistId, Snapshot before, Snapshot after, String changeReason, boolean duplicateName,
                          long activeProjectCount, LocalDateTime lastApprovedAt, LocalDateTime nextChangeAvailableAt,
-                         String verificationCode, SnsReview snsReview, String profileImageUrl) {}
+                         String verificationCode, SnsReview snsReview, String profileImageUrl, String artistName,
+                         LocalDateTime reviewedAt, ArtistApplicationResponse.Rejection rejection) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Snapshot(String artistName, String romanizedName, String snsUrl) {}
