@@ -111,6 +111,34 @@ app:
     access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}
   mail:
     from: ${MAIL_FROM:no-reply@jogakbo.com}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    temperature: ${OPENAI_TEMPERATURE:}
+  goods-analysis:
+    reports:
+      enabled: ${GOODS_ANALYSIS_REPORTS_ENABLED:false}
+      qdrant-url: ${QDRANT_URL:http://127.0.0.1:6333}
+      qdrant-api-key: ${QDRANT_API_KEY:}
+      collection: ${GOODS_ANALYSIS_REPORT_COLLECTION:jogakbichaek_reports_v1}
+      corpus-version: ${GOODS_ANALYSIS_REPORT_CORPUS_VERSION:hallyu-2026-summary-v1}
+      embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
+      per-country: ${GOODS_ANALYSIS_REPORTS_PER_COUNTRY:2}
+      min-score: ${GOODS_ANALYSIS_REPORTS_MIN_SCORE:0.15}
+      timeout-seconds: ${GOODS_ANALYSIS_REPORTS_TIMEOUT_SECONDS:5}
+    precheck-timeout-seconds: ${GOODS_ANALYSIS_PRECHECK_TIMEOUT_SECONDS:15}
+    main-timeout-seconds: ${GOODS_ANALYSIS_MAIN_TIMEOUT_SECONDS:60}
+    moderation-enabled: ${GOODS_ANALYSIS_MODERATION_ENABLED:true}
+    moderation-model: ${GOODS_ANALYSIS_MODERATION_MODEL:omni-moderation-latest}
+    moderation-timeout-seconds: ${GOODS_ANALYSIS_MODERATION_TIMEOUT_SECONDS:5}
+    # 추론 모델은 내부 추론 토큰도 이 한도에 포함된다(gpt-6-luna 실측 본 생성 최대 3,632토큰)
+    precheck-max-tokens: ${GOODS_ANALYSIS_PRECHECK_MAX_TOKENS:1000}
+    main-max-tokens: ${GOODS_ANALYSIS_MAIN_MAX_TOKENS:6000}
+    stale-minutes: ${GOODS_ANALYSIS_STALE_MINUTES:5}
+    executor-threads: ${GOODS_ANALYSIS_EXECUTOR_THREADS:2}
+    executor-queue: ${GOODS_ANALYSIS_EXECUTOR_QUEUE:32}
 
 logging:
   level:

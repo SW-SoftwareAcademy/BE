@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import com.jogakbo.domain.artist.dto.request.ArtistSearchRequest.Genre;
+import static com.jogakbo.domain.artist.service.ArtistRecommendationPolicy.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +51,8 @@ public class ArtistDiscoveryRepository {
             where m.role = 'USER' and m.artist_status = 'APPROVED' and m.status = 'ACTIVE'
             """;
 
-    public Page<Long> search(ArtistSearchRequest request, LocalDateTime now, Pageable page) {
+    public Page<Long> search(ArtistSearchRequest request, LocalDateTime now, Pageable page,
+                             ArtistRecommendationRepository.Context context, long seed) {
         var params = parameters(now);
         StringBuilder where = new StringBuilder(" where 1=1");
         if (!request.keyword().isEmpty()) {
@@ -102,9 +105,58 @@ public class ArtistDiscoveryRepository {
         String order = switch (request.sort()) {
             case FOLLOWERS -> "c.follower_count desc, c.created_at desc, c.id desc";
             case ACTIVE_PROJECTS -> "c.active_count desc, c.created_at desc, c.id desc";
-            case RECOMMENDED, NEWEST -> "c.created_at desc, c.id desc";
+            case NEWEST -> "c.created_at desc, c.id desc";
+            case RECOMMENDED -> recommendationOrder(params, now, context, seed);
         };
         return ids(" from (" + CATALOG + ") c" + where, order, params, page);
+    }
+
+    private String recommendationOrder(MapSqlParameterSource params, LocalDateTime now,
+                                       ArtistRecommendationRepository.Context context, long seed) {
+        timestamp(params, "recentSince", now.minusDays(RECENT_DAYS));
+        params.addValue("activePoints", ACTIVE).addValue("soonPoints", SOON).addValue("postPoints", RECENT_POST)
+                .addValue("popularityPoints", POPULARITY).addValue("newPoints", NEW_ARTIST)
+                .addValue("countryActive", COUNTRY_ACTIVE).addValue("countryParticipants", COUNTRY_PARTICIPANTS)
+                .addValue("countryTarget", COUNTRY_TARGET).addValue("dailyPoints", DAILY)
+                .addValue("followPenalty", FOLLOW_PENALTY).addValue("shuffleMod", SHUFFLE_MODULUS)
+                .addValue("shuffleMultiplier", SHUFFLE_MULTIPLIER).addValue("seed", seed);
+        StringBuilder score = new StringBuilder("""
+                (case when c.active_count > 0 then :activePoints else 0 end
+                + case when exists (select 1 from projects p where p.artist_id=c.id and p.status='RECRUITING'
+                  and p.failure_decision_pending_at is null and p.funding_start_at <= :now
+                  and p.funding_end_at > :now and p.funding_end_at <= :soon) then :soonPoints else 0 end
+                + case when c.latest_post >= :recentSince then :postPoints else 0 end
+                + :popularityPoints * ln(1.0+c.follower_count) / coalesce(nullif((
+                  select ln(1.0+max(a.follower_count)) from artists a join members m on m.id=a.member_id
+                  where m.role='USER' and m.artist_status='APPROVED' and m.status='ACTIVE'),0),1)
+                + case when c.new_at between :newSince and :now then :newPoints else 0 end
+                + cast(:dailyPoints as double) * mod(mod(c.id,:shuffleMod)*:shuffleMultiplier+:seed,:shuffleMod) / (:shuffleMod-1)
+                """);
+        double maxTaste = context.taste().values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        score.append(" + greatest(0.0");
+        for (Genre genre : Genre.values()) {
+            params.addValue("tasteGenre" + genre.name(), "," + genre.name() + ",")
+                    .addValue("tastePoints" + genre.name(), maxTaste == 0 ? 0.0 : TASTE * context.taste().get(genre) / maxTaste);
+            score.append(",case when locate(:tasteGenre").append(genre.name())
+                    .append(",concat(',',coalesce(c.genres,''),',')) > 0 then :tastePoints")
+                    .append(genre.name()).append(" else 0 end");
+        }
+        score.append(")");
+        if (context.country() != null) {
+            params.addValue("country", context.country());
+            score.append(" + case when exists (select 1 from projects p join project_countries pc on pc.project_id=p.id")
+                    .append(" where p.artist_id=c.id and pc.country_code=:country and ").append(ACTIVE_PROJECT)
+                    .append(" ) then :countryActive else 0 end")
+                    .append(" + :countryParticipants * least(1.0, coalesce((select sum(pc.participant_count) from projects p")
+                    .append(" join project_countries pc on pc.project_id=p.id where p.artist_id=c.id and pc.country_code=:country and ")
+                    .append(PUBLIC_PROJECT).append("),0) * 1.0 / :countryTarget)");
+        }
+        if (context.fanId() != null) {
+            params.addValue("fanId", context.fanId());
+            score.append(" - case when exists (select 1 from artist_follows f where f.artist_id=c.id and f.member_id=:fanId)")
+                    .append(" then :followPenalty else 0 end");
+        }
+        return score.append(") desc, c.created_at desc, c.id desc").toString();
     }
 
     public Page<Long> followings(Long memberId, LocalDateTime now, Pageable page) {
@@ -145,8 +197,8 @@ public class ArtistDiscoveryRepository {
     private MapSqlParameterSource parameters(LocalDateTime now) {
         var params = new MapSqlParameterSource();
         timestamp(params, "now", now);
-        timestamp(params, "newSince", now.minusDays(30));
-        timestamp(params, "soon", now.plusDays(3));
+        timestamp(params, "newSince", now.minusDays(NEW_DAYS));
+        timestamp(params, "soon", now.plusDays(SOON_DAYS));
         timestamp(params, "postCutoff", now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1));
         return params;
     }

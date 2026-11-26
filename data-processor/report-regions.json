@@ -1,0 +1,120 @@
+{
+  "sourceTitle": "2026 해외한류실태조사(2025년 기준) 요약편",
+  "sourceUrl": "https://www.archivecenter.net/hallyuresearch/archive/srch/ArchiveNewSrchView.do?i_id=153488",
+  "corpusVersion": "hallyu-2026-summary-v1",
+  "note": "요약편 2쪽 펼침 PDF의 원점은 좌하단. 표·그림을 제외한 본문 영역. GLOBAL은 전체 조사 맥락이며 특정 국가의 수치 근거로 쓰지 않는다. 추출 후 원문 대조 전에는 approved=false.",
+  "regions": [
+    {
+      "pdfPage": 22,
+      "page": 42,
+      "rect": [
+        20,
+        370,
+        244,
+        690
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "appeal"
+    },
+    {
+      "pdfPage": 22,
+      "page": 42,
+      "rect": [
+        244,
+        370,
+        505,
+        690
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "appeal"
+    },
+    {
+      "pdfPage": 22,
+      "page": 42,
+      "rect": [
+        20,
+        35,
+        244,
+        370
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "barriers"
+    },
+    {
+      "pdfPage": 22,
+      "page": 42,
+      "rect": [
+        244,
+        35,
+        505,
+        370
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "barriers"
+    },
+    {
+      "pdfPage": 66,
+      "page": 130,
+      "rect": [
+        100,
+        30,
+        500,
+        550
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "overview"
+    },
+    {
+      "pdfPage": 66,
+      "page": 131,
+      "rect": [
+        530,
+        475,
+        1010,
+        690
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "genres"
+    },
+    {
+      "pdfPage": 67,
+      "page": 132,
+      "rect": [
+        20,
+        35,
+        505,
+        555
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "diversity-channel"
+    },
+    {
+      "pdfPage": 67,
+      "page": 133,
+      "rect": [
+        530,
+        35,
+        1010,
+        690
+      ],
+      "countryCodes": [
+        "GLOBAL"
+      ],
+      "group": "diversity-channel"
+    }
+  ]
+}
