@@ -20,6 +20,8 @@ public final class SurveyStudio {
     public record Detail(@Schema(example = "11") Long surveyId, @Schema(example = "OPEN") Survey.Status status,
                          @Schema(description = "마감 결과를 저장할 때 전달하는 버전", example = "0") long version,
                          @Schema(example = "2026-11-20") LocalDate deadline, @Schema(example = "true") boolean closed,
+                         @Schema(description = "굿즈 종류. 공동제작 등록 goodsType에 그대로 보냅니다", example = "KEYRING") String goodsType,
+                         @Schema(description = "수요조사 사진과 파일 ID. 공동제작 등록 imageFileIds에 fileId를 보냅니다") List<SurveyImage> images,
                          @Schema(example = "31") long respondentCount, @Schema(example = "54") long requestedQuantity,
                          @Schema(example = "475000") long goalAmount, List<Country> countryResponses,
                          @Schema(description = "전체 수량과 예상 단가를 곱한 참고 금액(원)", example = "567000") BigInteger suggestedProjectAmount,

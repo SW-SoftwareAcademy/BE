@@ -36,7 +36,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -310,6 +312,38 @@ public class ProfileFileService {
             throw new InvalidInputException("file: 파일 이름은 255자 이하여야 합니다.");
         }
         return StringUtils.hasText(name) ? name : "profile-image" + suffix;
+    }
+
+    /**
+     * 공개 이미지 URL을 올린 사람의 파일 ID로 되돌린다. 등록 화면이 사진을 fileId로 다시 보낼 수 있게 한다.
+     * 이 서버의 파일 주소가 아니거나(외부 이미지) 올린 사람·용도가 다르면 그 URL은 결과에 없다.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Long> findOwnedImageFileIds(Long uploaderId, List<String> urls, String purpose) {
+        Map<String, String> keyByUrl = new LinkedHashMap<>();
+        for (String url : urls == null ? List.<String>of() : urls) {
+            storageKeyOf(url).ifPresent(key -> keyByUrl.put(url, key));
+        }
+        if (keyByUrl.isEmpty()) return Map.of();
+        Map<String, Long> idByKey = files.findByStorageKeyInAndUploaderIdAndPurpose(keyByUrl.values(), uploaderId, purpose)
+                .stream().collect(Collectors.toMap(StoredFile::getStorageKey, StoredFile::getId, (first, second) -> first));
+        Map<String, Long> result = new LinkedHashMap<>();
+        keyByUrl.forEach((url, key) -> { if (idByKey.containsKey(key)) result.put(url, idByKey.get(key)); });
+        return result;
+    }
+
+    private static Optional<String> storageKeyOf(String url) {
+        if (url == null) return Optional.empty();
+        try {
+            String path = java.net.URI.create(url).getPath();
+            String prefix = "/api/v1/files/";
+            int start = path == null ? -1 : path.indexOf(prefix);
+            if (start < 0) return Optional.empty();
+            String key = path.substring(start + prefix.length());
+            return key.isEmpty() || key.contains("/") ? Optional.empty() : Optional.of(key);
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
     }
 
     public Optional<String> findImageUrl(String key) {

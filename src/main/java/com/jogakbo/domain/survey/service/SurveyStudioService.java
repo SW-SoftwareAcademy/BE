@@ -1,5 +1,7 @@
 package com.jogakbo.domain.survey.service;
 
+import com.jogakbo.domain.survey.dto.SurveyImage;
+import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.project.service.ProjectShippingPolicies;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
 import com.jogakbo.domain.survey.dto.SurveyStudio;
@@ -30,6 +32,7 @@ public class SurveyStudioService {
     private final SurveyResponseRepository responses;
     private final ProjectShippingPolicies shipping;
     private final SurveyResultNotifications notifications;
+    private final ProfileFileService files;
 
     @Transactional(readOnly = true)
     public SurveyStudio.Detail detail(Long memberId, Long surveyId) {
@@ -44,7 +47,7 @@ public class SurveyStudioService {
                 ? List.of(SurveyStudio.Action.OPEN_PROJECT, SurveyStudio.Action.CANCEL) : List.<SurveyStudio.Action>of();
         var amount = BigInteger.valueOf(summary.requestedQuantity()).multiply(BigInteger.valueOf(summary.estimatedUnitPrice()));
         return new SurveyStudio.Detail(surveyId, survey.getStatus(), survey.getVersion(), survey.getDeadline().toLocalDate(),
-                closed, summary.respondentCount(), summary.requestedQuantity(), survey.getGoalAmount(), countries, amount, actions);
+                closed, survey.getGoodsType(), SurveyImage.of(survey, files), summary.respondentCount(), summary.requestedQuantity(), survey.getGoalAmount(), countries, amount, actions);
     }
 
     @Transactional(readOnly = true)
