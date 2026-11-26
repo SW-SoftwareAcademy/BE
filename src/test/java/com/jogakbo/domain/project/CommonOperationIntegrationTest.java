@@ -45,6 +45,44 @@ class CommonOperationIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void dutiesRatesAreVersionedPreservedAndOnlyCopiedToNewProjects() throws Exception {
+        String admin=admin();
+        String artist=artist();
+        mvc.perform(patch(SETTINGS+"/shipping").header("Authorization",admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"countries\":[{\"countryCode\":\"JP\",\"tiers\":[{\"fromQuantity\":1,\"feePerUnit\":3000}],\"dutiesTaxRate\":0.125}]}"))
+                .andExpect(status().isOk());
+        var body=registrationBody(upload(artist));
+        long oldId=json.readTree(mvc.perform(register(artist,body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).at("/data/projectId").asLong();
+        assertThat(destinations.findByProjectIdAndCountryCode(oldId,"JP").orElseThrow().getDutiesTaxRate()).isEqualByComparingTo("0.125");
+        mvc.perform(toggle(admin,"JP",false,1)).andExpect(status().isOk());
+        mvc.perform(toggle(admin,"JP",true,2)).andExpect(status().isOk());
+        shipping(admin,3,2500); // Omitted dutiesTaxRate preserves the value through both kinds of policy updates.
+        mvc.perform(get(SETTINGS).header("Authorization",admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shipping[0].dutiesTaxRate").value(0.125))
+                .andExpect(jsonPath("$.data.updatedByName").isNotEmpty())
+                .andExpect(jsonPath("$.data.paymentPolicy.feeRate").value(0.1))
+                .andExpect(jsonPath("$.data.paymentPolicy.cardSettlementWithinDays").value(3))
+                .andExpect(jsonPath("$.data.paymentPolicy.reminderIntervalHours").value(12))
+                .andExpect(jsonPath("$.data.paymentPolicy.maxAutomaticRetries").isEmpty());
+        for(String rate:List.of("-0.1","1.0001","0.12345"))mvc.perform(patch(SETTINGS+"/shipping")
+                .header("Authorization",admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":4,\"countries\":[{\"countryCode\":\"JP\",\"tiers\":[{\"fromQuantity\":1,\"feePerUnit\":2500}],\"dutiesTaxRate\":"+rate+"}]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch(SETTINGS+"/shipping").header("Authorization",admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":4,\"countries\":[{\"countryCode\":\"JP\",\"tiers\":[{\"fromQuantity\":1,\"feePerUnit\":2500}],\"dutiesTaxRate\":0}]}"))
+                .andExpect(status().isOk());
+        long newId=json.readTree(mvc.perform(post(PROJECTS).header("Authorization",artist)
+                .header("Idempotency-Key","new-duty-policy").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/projectId").asLong();
+        assertThat(destinations.findByProjectIdAndCountryCode(newId,"JP").orElseThrow().getDutiesTaxRate()).isEqualByComparingTo("0");
+        assertThat(destinations.findByProjectIdAndCountryCode(oldId,"JP").orElseThrow().getDutiesTaxRate()).isEqualByComparingTo("0.125");
+        mvc.perform(patch(SETTINGS+"/shipping").header("Authorization",admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":4,\"countries\":[{\"countryCode\":\"JP\",\"tiers\":[{\"fromQuantity\":1,\"feePerUnit\":2500}],\"dutiesTaxRate\":0.9}]}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void togglesOnlyNewShippingAndPreservesResidenceOldProjectsAndDisabledStateAcrossFeeUpdates() throws Exception {
         String admin = admin();
         long version = shipping(admin, 0, 3000);
@@ -197,9 +235,9 @@ class CommonOperationIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(SETTINGS).header("Authorization", admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.paymentPolicy.paymentWindowHours").value(24))
                 .andExpect(jsonPath("$.data.paymentPolicy.projectPaymentWindowHours").value(48))
-                .andExpect(jsonPath("$.data.paymentPolicy.feeRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentPolicy.feeRate").value(0.1))
                 .andExpect(jsonPath("$.data.paymentPolicy.retryIntervalHours").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.data.paymentPolicy.cardSettlementWithinDays").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentPolicy.cardSettlementWithinDays").value(3))
                 .andExpect(jsonPath("$.data.paymentPolicy.network").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.shipping[0].domesticShippingFee").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.shipping[0].dutiesTaxRate").value(org.hamcrest.Matchers.nullValue()))

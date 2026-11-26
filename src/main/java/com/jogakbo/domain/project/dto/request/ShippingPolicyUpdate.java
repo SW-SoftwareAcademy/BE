@@ -14,8 +14,10 @@ public record ShippingPolicyUpdate(
     @Schema(name = "ShippingPolicyCountryUpdate")
     public record Country(
             @Schema(description = "배송비를 설정할 발송 대상 국가 코드", allowableValues = {"JP", "US", "PH"}, example = "JP") @NotBlank String countryCode,
-            @Schema(description = "주문 수량 구간별 배송비 목록") @NotEmpty List<@NotNull @Valid Tier> tiers
-    ) {}
+            @Schema(description = "주문 수량 구간별 배송비 목록") @NotEmpty List<@NotNull @Valid Tier> tiers,
+            @Schema(description="나라별 관세·세금 비율(0~1). 생략·null은 기존 값을 유지, 신규 공동제작부터 적용")
+            @DecimalMin("0") @DecimalMax("1") @Digits(integer=1, fraction=4) java.math.BigDecimal dutiesTaxRate
+    ) { public Country(String code,List<Tier> tiers) { this(code,tiers,null); } }
 
     public record Tier(
             @Schema(description = "이 구간을 적용할 최소 수량", example = "1") @NotNull @Positive Integer fromQuantity,
