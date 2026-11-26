@@ -8,7 +8,7 @@ import java.util.*;
 public final class PromptBuilder {
     private PromptBuilder() {}
 
-    public static final String PROMPT_VERSION = "jb-2026-11-26-h4-mixed1";
+    public static final String PROMPT_VERSION = "jb-2026-11-26-h5-rag";
     static final Map<String, String> COUNTRY_KO = linked("JP", "일본", "US", "미국", "PH", "필리핀");
     public static final Map<String, String> LANG_OF = linked("JP", "ja", "US", "en", "PH", "en");
     public static final Map<String, String> GENRE_KO = linked("ORIGINAL_CHARACTER", "오리지널 캐릭터", "KPOP", "K-pop",
@@ -27,7 +27,12 @@ public final class PromptBuilder {
 
     public record Selection(List<CountryHit> highlights, LinkedHashMap<String, List<Hit>> countries) {}
 
-    public record ReportParagraph(String country, String page, String text) {}
+    public record ReportParagraph(String country, String page, String text, String id, String sourceTitle,
+                                  String sourceUrl, Integer pdfPage, String corpusVersion, String sourceSha256) {
+        public ReportParagraph(String country, String page, String text) {
+            this(country,page,text,null,null,null,null,null,null);
+        }
+    }
 
     /** 조립 결과. passed는 GPT에 넘긴 근거 id → (나라, 항목). */
     public record Built(String system, String user, List<CountryHit> highlights, LinkedHashMap<String, List<Hit>> countries,
@@ -200,7 +205,7 @@ public final class PromptBuilder {
                 + String.join("\n", items.stream().map(h -> PyFormat.dumps(itemView(code, h))).toList()) + "\n</checks>"));
         if (reportContext != null && !reportContext.isEmpty()) {
             blocks.add("<report_context>\n" + String.join("\n", reportContext.stream()
-                    .map(r -> "[" + r.country() + " " + r.page() + "] " + r.text()).toList()) + "\n</report_context>");
+                    .map(r -> "[" + InputGuard.escape(r.country()) + " " + InputGuard.escape(r.page()) + "] " + InputGuard.escape(r.text())).toList()) + "\n</report_context>");
         }
         blocks.add("<output_languages>" + String.join(", ", langs) + "</output_languages>");
         Map<String, CountryHit> passed = new LinkedHashMap<>();

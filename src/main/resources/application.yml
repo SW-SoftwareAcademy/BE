@@ -117,6 +117,17 @@ app:
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
     temperature: ${OPENAI_TEMPERATURE:}
   goods-analysis:
+    reports:
+      enabled: ${GOODS_ANALYSIS_REPORTS_ENABLED:false}
+      qdrant-url: ${QDRANT_URL:http://127.0.0.1:6333}
+      qdrant-api-key: ${QDRANT_API_KEY:}
+      collection: ${GOODS_ANALYSIS_REPORT_COLLECTION:jogakbichaek_reports_v1}
+      corpus-version: ${GOODS_ANALYSIS_REPORT_CORPUS_VERSION:hallyu-2026-summary-v1}
+      embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
+      per-country: ${GOODS_ANALYSIS_REPORTS_PER_COUNTRY:2}
+      min-score: ${GOODS_ANALYSIS_REPORTS_MIN_SCORE:0.15}
+      timeout-seconds: ${GOODS_ANALYSIS_REPORTS_TIMEOUT_SECONDS:5}
     precheck-timeout-seconds: ${GOODS_ANALYSIS_PRECHECK_TIMEOUT_SECONDS:15}
     main-timeout-seconds: ${GOODS_ANALYSIS_MAIN_TIMEOUT_SECONDS:60}
     # 추론 모델은 내부 추론 토큰도 이 한도에 포함된다(gpt-6-luna 실측 본 생성 최대 3,632토큰)

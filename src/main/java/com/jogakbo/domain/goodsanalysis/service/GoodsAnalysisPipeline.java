@@ -135,6 +135,15 @@ class GoodsAnalysisPipeline {
         }
         var built = PromptBuilder.build(ref, plan, evaluation, context, null);
         trace.put("reportParagraphs", context.size());
+        List<Map<String, Object>> reportReferences = context.stream().filter(p -> p.id() != null).map(p -> {
+            Map<String, Object> citation = new LinkedHashMap<>();
+            citation.put("id", p.id()); citation.put("countryCode", p.country()); citation.put("page", p.page());
+            citation.put("pdfPage", p.pdfPage()); citation.put("title", p.sourceTitle()); citation.put("url", p.sourceUrl());
+            citation.put("corpusVersion", p.corpusVersion());
+            citation.put("sourceSha256", p.sourceSha256());
+            return citation;
+        }).toList();
+        trace.put("reportReferences", reportReferences);
         trace.put("passedItems", built.passed().values().stream().map(x -> PromptBuilder.itemView(x.country(), x.hit())).toList());
 
         // 5~6. 본 생성과 검증. 오류가 있으면 오류 목록을 붙여 한 번 다시 부른다.
@@ -172,6 +181,7 @@ class GoodsAnalysisPipeline {
 
         // 7. 결과 조립
         var result = assembler.assemble(input, plan, inferred, rightsNotice, evaluation, built, output);
+        result.put("reportReferences", reportReferences);
         return finish(analysisId, started, trace, model, result, null);
     }
 
