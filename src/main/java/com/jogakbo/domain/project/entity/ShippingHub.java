@@ -29,7 +29,7 @@ public class ShippingHub {
     @Column(nullable = false, length = 100)
     private String hubName;
 
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String address;
 
     @Column(nullable = false)
