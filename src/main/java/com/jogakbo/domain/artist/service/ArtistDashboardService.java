@@ -58,5 +58,6 @@ public class ArtistDashboardService {
         if (count > 0) todos.add(Map.of("type","PROPOSAL", "newCount",count, "goodsTypes",proposals.stream().map(r -> Map.of("goodsType",r[0], "count",r[1])).toList()));
         return new Dashboard(artist.getId(), now, todos.size(), todos, projects.size());
     }
+    @io.swagger.v3.oas.annotations.media.Schema(name = "ArtistDashboard")
     public record Dashboard(Long artistId, LocalDateTime asOf, int todoCount, List<Map<String,Object>> todos, int projectCount) {}
 }

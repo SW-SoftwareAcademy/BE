@@ -169,12 +169,14 @@ public class CardPaymentController {
         webhook.receive(id, timestamp, signature, body);
     }
 
+    @Schema(name = "PortOneWebhookEvent")
     private record PortOneWebhookEvent(
             @Schema(description = "포트원이 보낸 결제 이벤트 종류", example = "Transaction.Paid") String type,
             @Schema(description = "포트원이 보낸 이벤트 시각", example = "2026-11-22T05:30:00Z") String timestamp,
             @Schema(description = "포트원이 보낸 상점과 주문 식별 정보") PortOneWebhookData data
     ) {}
 
+    @Schema(name = "PortOneWebhookData")
     private record PortOneWebhookData(
             @Schema(description = "이벤트가 발생한 포트원 상점 ID") String storeId,
             @Schema(description = "결제 요청 응답 data.pgPayment.paymentId와 같은 포트원 주문 ID") String paymentId
