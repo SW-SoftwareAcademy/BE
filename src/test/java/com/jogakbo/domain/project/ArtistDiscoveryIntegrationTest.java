@@ -250,6 +250,9 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(post("/api/v1/surveys").header("Authorization",token).header("Idempotency-Key",key)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.surveyId").value(survey));
+        // Description/idempotency are the subject here; do not depend on the creation-time cutoff boundary.
+        // Match the published survey fixture helper below, including DB timestamp precision differences.
+        jdbc.update("UPDATE surveys SET created_at=? WHERE id=?",LocalDateTime.now().minusSeconds(2),survey);
         mvc.perform(get(BOATS,artist).param("status","SURVEY")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].description").value("단청을 키링으로 만들어요\n원하는 수량을 알려 주세요"));
         body.put("description","다른 문구");
