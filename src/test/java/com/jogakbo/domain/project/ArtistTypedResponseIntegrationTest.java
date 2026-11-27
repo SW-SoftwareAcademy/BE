@@ -61,7 +61,8 @@ class ArtistTypedResponseIntegrationTest extends AppFeedbackTestSupport {
         JsonNode dashboard = data(get("/api/v1/artists/me/dashboard"), owner(project));
         JsonNode todo = dashboard.get("todos").get(0);
         assertThat(keys(todo)).containsExactly("type", "projectId", "title", "version", "pendingCount", "pendingQuantity",
-                "paidCount", "totalCount", "paymentDeadline", "remainingSeconds", "canRemind", "nextReminderAvailableAt");
+                "paidCount", "totalCount", "paymentDeadline", "remainingSeconds", "canRemind", "nextReminderAvailableAt", "translation");
+        assertThat(todo.path("translation").path("status").asText()).isEqualTo("UNAVAILABLE");
         assertThat(todo.get("type").asText()).isEqualTo("PAYMENT_REMINDER");
         assertThat(todo.get("nextReminderAvailableAt").isNull()).isTrue();
     }

@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.global.common.PriceDisplay;
 
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
@@ -11,7 +13,8 @@ import java.util.Map;
 
 public record TicketList(Map<String, Long> counts, PendingPayment pendingPayment, List<Item> content, PageInfo pageInfo) {
     public record PendingPayment(long count, LocalDateTime nearestDeadline, Long participationId) {}
-    public record ProjectSummary(Long projectId, String title, String thumbnailUrl, String artistName,
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
+public record ProjectSummary(Long projectId, String title, String thumbnailUrl, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN은 결제·신규 탑승 불가이며 뱃표 원상태는 보존합니다.")
                                  com.jogakbo.domain.project.entity.ProjectStatus status,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,

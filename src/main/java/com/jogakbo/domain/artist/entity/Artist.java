@@ -27,6 +27,7 @@ import java.util.List;
 
 @Getter
 @Entity
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Table(name = "artists", uniqueConstraints = {
         @UniqueConstraint(name = "uk_artists_member", columnNames = "member_id"),
         @UniqueConstraint(name = "uk_artists_artist_name", columnNames = "artist_name")

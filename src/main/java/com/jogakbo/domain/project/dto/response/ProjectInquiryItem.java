@@ -1,9 +1,12 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.project.entity.ProjectInquiry;
 
 import java.time.LocalDateTime;
 
+@TranslationView(type="INQUIRY",id="inquiryId",fields={"content","answerContent=answer.content"})
 public record ProjectInquiryItem(
         Long inquiryId,
         ProjectInquiry.Status status,

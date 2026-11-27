@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.PaymentMethodType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,7 +20,8 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    boolean canPay,
                                    @Schema(description = "환불 진행. 내림·결제 미달 실패로 환불 대상이 된 결제만 값이 있습니다.", nullable = true)
                                    TicketRefund refund) {
-    public record ProjectSummary(Long projectId, String title, String artistName,
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
+public record ProjectSummary(Long projectId, String title, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
                                  com.jogakbo.domain.project.entity.ProjectStatus status) {}
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,

@@ -1,10 +1,13 @@
 package com.jogakbo.domain.artist.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.artist.entity.Artist;
 
 import java.util.List;
 import java.util.Objects;
 
+@TranslationView(type="ARTIST",id="artistId",fields={"introduction"})
 public record ArtistListItem(
         Long artistId,
         String name,

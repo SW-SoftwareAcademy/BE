@@ -38,6 +38,7 @@ import java.util.Objects;
 
 @Getter
 @Entity
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Table(name = "projects", uniqueConstraints = @UniqueConstraint(
         name = "uk_project_registration", columnNames = {"artist_id", "registration_key"}))
 @Check(name = "ck_projects_price_tiers_nonempty", constraints =

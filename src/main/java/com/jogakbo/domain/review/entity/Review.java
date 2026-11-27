@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Entity
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Table(name = "reviews", uniqueConstraints = @UniqueConstraint(name = "uk_reviews_participation", columnNames = "participation_id"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Review {

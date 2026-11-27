@@ -1,5 +1,7 @@
 package com.jogakbo.domain.post.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -7,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@TranslationView(type="POST",id="postId",fields={"content"})
 public record PostView(@Schema(example = "501") Long postId,
                        @JsonInclude(JsonInclude.Include.NON_NULL) ArtistSummary artist,
                        @Schema(example = "2026-11-20T11:00:00") LocalDateTime createdAt,
@@ -23,6 +26,7 @@ public record PostView(@Schema(example = "501") Long postId,
                                 String profileImageUrl) {}
 
     @Schema(name = "PostLink")
-    public record Link(@Schema(example = "PROJECT") LinkType type, @Schema(example = "21") Long id,
+    @TranslationView(type="PROJECT_SURVEY",id="id",fields={"title"})
+public record Link(@Schema(example = "PROJECT") LinkType type, @Schema(example = "21") Long id,
                        String title, String thumbnailUrl, @Schema(example = "2026-11-30") LocalDate deadline) {}
 }
