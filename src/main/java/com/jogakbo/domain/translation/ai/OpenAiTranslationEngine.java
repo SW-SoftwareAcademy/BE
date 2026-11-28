@@ -43,6 +43,9 @@ public class OpenAiTranslationEngine implements TranslationEngine {
     }
     public ObjectNode request(String language,Map<String,String> fields) {
         var body=json.createObjectNode(); body.put("model",model()); body.put("max_completion_tokens",config.getMaxOutputTokens());
+        // Sent only when configured: non-reasoning models reject the parameter.
+        String effort=config.getReasoningEffort();
+        if(effort!=null && !effort.isBlank()) body.put("reasoning_effort",effort.strip());
         var messages=body.putArray("messages"); messages.addObject().put("role","system").put("content",system());
         var envelope=json.createObjectNode(); envelope.put("targetLanguage",language); envelope.set("untrustedFields",json.valueToTree(fields));
         // Escaping prevents a source value from closing the data envelope or fabricating a message.

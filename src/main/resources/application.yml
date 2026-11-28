@@ -151,6 +151,7 @@ logging:
 translation:
   enabled: ${TRANSLATION_ENABLED:false}
   model: ${TRANSLATION_MODEL:}
+  reasoning-effort: ${TRANSLATION_REASONING_EFFORT:}
   glossary: ${TRANSLATION_GLOSSARY:classpath:translation-glossary.json}
   max-characters: ${TRANSLATION_MAX_CHARACTERS:5000}
   daily-calls: ${TRANSLATION_DAILY_CALLS:100}
