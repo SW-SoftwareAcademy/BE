@@ -39,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=${PROJECT_READ_TEST_DDL_AUTO:create-drop}",
         "logging.level.org.hibernate.SQL=OFF",
         "app.exchange.krw-per-usd=1336.58",
-        "app.exchange.jpy-per-usd=159.93"
+        "app.exchange.jpy-per-usd=159.93",
+        "app.exchange.php-per-usd=58.5"
 })
 @ActiveProfiles({"dev", "test"})
 @AutoConfigureMockMvc
@@ -113,6 +114,28 @@ class ProjectQueryIntegrationTest {
                 .andExpect(jsonPath("$.data.shipping.countries[0].displayFeePerUnit.currency").value("JPY"))
                 .andExpect(jsonPath("$.data.displayPriceTiers[0].unitPrice.currency").value("JPY"))
                 .andExpect(jsonPath("$.data.displayPrice.amount").value(1256));
+
+        jdbc.update("UPDATE members SET display_currency = 'PHP' WHERE id = ?", fan.getId());
+        mvc.perform(get(PROJECTS).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].unitPrice").value(10500))
+                .andExpect(jsonPath("$.data.content[0].displayPrice.currency").value("PHP"));
+        mvc.perform(get(PROJECTS + "/{id}", project).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitPrice").value(10500))
+                .andExpect(jsonPath("$.data.displayPrice.currency").value("PHP"))
+                .andExpect(jsonPath("$.data.recruitment.displayFundedAmount.currency").value("PHP"))
+                .andExpect(jsonPath("$.data.shipping.countries[0].displayFeePerUnit.currency").value("PHP"))
+                .andExpect(jsonPath("$.data.displayPriceTiers[0].unitPrice.currency").value("PHP"));
+    }
+
+    @Test
+    void documentsTheSameFourDisplayCurrenciesForMemberSettingsAndConvertedPrices() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.MemberLocaleUpdateRequest.properties.displayCurrency.enum",
+                        org.hamcrest.Matchers.containsInAnyOrder("KRW", "USD", "JPY", "PHP")))
+                .andExpect(jsonPath("$.components.schemas.PriceDisplay.properties.currency.enum",
+                        org.hamcrest.Matchers.containsInAnyOrder("KRW", "USD", "JPY", "PHP")));
     }
 
     @Test

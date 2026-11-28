@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.portone.store-id=store-test", "app.portone.channel-key=channel-key-test",
         "app.portone.api-secret=api-secret-test", "app.portone.webhook-secret=whsec_d2ViaG9vay1maXh0dXJl",
         "server.address=127.0.0.1", "app.portone.sandbox-channel-key=channel-key-test",
-        "app.exchange.krw-per-usd=1336.58"
+        "app.exchange.krw-per-usd=1336.58", "app.exchange.php-per-usd=58.5"
 })
 class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String START = "/api/v1/participations/{id}/payment";
@@ -601,6 +601,24 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
             assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
             assertThat(gateway.cancelled).isNull();
         }
+    }
+
+    @Test
+    void phpDisplayPreferenceDoesNotChangeTheUsdChargeOrRetryOrder() throws Exception {
+        var ticket = payableTicket();
+        jdbc.update("UPDATE members SET display_currency = 'PHP' WHERE id = (SELECT member_id FROM participations WHERE id = ?)", ticket.id());
+        var first = start(ticket);
+        assertThat(first.at("/pgPayment/currency").asText()).isEqualTo("USD");
+        assertThat(json.readTree(gateway.registered.body()).path("currency").asText()).isEqualTo("USD");
+        mvc.perform(get(START, ticket.id()).header("Authorization", ticket.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.currency").value("PHP"))
+                .andExpect(jsonPath("$.data.charge.currency").value("USD"))
+                .andExpect(jsonPath("$.data.charge.amountMinor").value(860));
+        jdbc.update("UPDATE members SET display_currency = 'USD' WHERE id = (SELECT member_id FROM participations WHERE id = ?)", ticket.id());
+        assertThat(start(ticket).path("pgPayment")).isEqualTo(first.path("pgPayment"));
+        assertThat(jdbc.queryForObject("SELECT currency FROM payments WHERE participation_id = ?", String.class, ticket.id()))
+                .isEqualTo("KRW");
     }
 
     private Ticket payableTicket() {
