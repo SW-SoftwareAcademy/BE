@@ -1,5 +1,7 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectDisplayState;
 import com.jogakbo.domain.project.entity.ProjectStatus;
@@ -10,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
 
+@TranslationView(type="PROJECT_SURVEY",id="projectId",fields={"title"})
 public record ProjectListItem(
         Long projectId,
         String title,

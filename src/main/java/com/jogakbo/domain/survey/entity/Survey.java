@@ -16,6 +16,7 @@ import java.util.Objects;
 
 @Getter
 @Entity
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Table(name = "surveys", indexes = @Index(name = "idx_survey_status_deadline", columnList = "status,deadline"),
         uniqueConstraints = @UniqueConstraint(name = "uk_survey_registration", columnNames = {"artist_id", "registration_key"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

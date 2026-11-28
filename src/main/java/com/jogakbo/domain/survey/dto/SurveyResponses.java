@@ -1,5 +1,7 @@
 package com.jogakbo.domain.survey.dto;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.global.common.PriceDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,6 +31,7 @@ public final class SurveyResponses {
                           PriceDisplay displayEstimatedUnitPrice) {}
 
     @Schema(name = "SurveyResponseHistory")
+    @TranslationView(type="SURVEY",id="surveyId",fields={"title"})
     public record History(@Schema(example = "11") Long surveyId,
                           @Schema(allowableValues = {"NORMAL", "ENCORE"}, example = "NORMAL") String surveyType,
                           @Schema(example = "단청 호랑이 키링") String title, @Schema(example = "하린") String artistName,

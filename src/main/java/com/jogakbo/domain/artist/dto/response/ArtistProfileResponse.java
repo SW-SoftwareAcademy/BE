@@ -1,5 +1,7 @@
 package com.jogakbo.domain.artist.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.artist.entity.Artist;
 import com.jogakbo.domain.artist.entity.ArtistFollow;
 
@@ -7,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+@TranslationView(type="ARTIST",id="artistId",fields={"introduction","worldview"})
 public record ArtistProfileResponse(
         Long artistId,
         String name,

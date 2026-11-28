@@ -1,5 +1,7 @@
 package com.jogakbo.domain.survey.service;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jogakbo.domain.auth.service.SecretTokens;
@@ -228,6 +230,7 @@ public class SurveyService {
     public record Created(Long surveyId, Survey.Status status, Long sourceProposalId, GoodsProposal.Status proposalStatus) {}
 
     @Schema(name = "SurveyDetail")
+    @TranslationView(type="SURVEY",id="surveyId",fields={"title","specDescription=spec.description","shipNote=spec.shipNote","artistMessage=result.artistMessage"})
     public record Detail(@Schema(example = "11") Long surveyId,
                          @Schema(allowableValues = {"NORMAL", "ENCORE"}, example = "NORMAL") String surveyType,
                          @Schema(example = "OPEN") Survey.Status status, @Schema(example = "false") boolean closed,

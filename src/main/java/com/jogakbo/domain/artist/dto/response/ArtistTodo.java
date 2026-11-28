@@ -1,5 +1,7 @@
 package com.jogakbo.domain.artist.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
@@ -11,6 +13,7 @@ import java.util.List;
 public sealed interface ArtistTodo {
 
     @Schema(name = "ArtistTodoPaymentReminder", description = "결제 진행 중인 공동제작의 결제 다시 알리기")
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     record PaymentReminder(@Schema(allowableValues = "PAYMENT_REMINDER") String type, Long projectId, String title, long version,
                            @Schema(description = "결제 대기 인원") long pendingCount,
                            @Schema(description = "결제 대기 수량") int pendingQuantity,
@@ -20,6 +23,7 @@ public sealed interface ArtistTodo {
                            LocalDateTime nextReminderAvailableAt) implements ArtistTodo {}
 
     @Schema(name = "ArtistTodoShipment", description = "제작 완료 뒤 아직 발송하지 않은 나라")
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     record Shipment(@Schema(allowableValues = "SHIPMENT") String type, Long projectId, String title,
                     @Schema(example = "JP") String countryCode) implements ArtistTodo {}
 

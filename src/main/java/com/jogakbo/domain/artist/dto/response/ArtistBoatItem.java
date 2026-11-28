@@ -1,5 +1,7 @@
 package com.jogakbo.domain.artist.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.survey.entity.Survey;
@@ -16,6 +18,7 @@ public sealed interface ArtistBoatItem {
     record DisplayPriceTier(int minQuantity, PriceDisplay unitPrice) {}
 
     @Schema(name = "ArtistSurveyBoat")
+    @TranslationView(type="SURVEY",id="surveyId",fields={"title","description"})
     record SurveyBoat(@Schema(allowableValues = "SURVEY") String type, Long surveyId, String title,
                       String description, String thumbnailUrl, LocalDate deadline, long respondentCount,
                       long requestedQuantity, int estimatedUnitPrice, List<Survey.PriceTier> priceTiers,
@@ -23,6 +26,7 @@ public sealed interface ArtistBoatItem {
                       List<DisplayPriceTier> displayPriceTiers) implements ArtistBoatItem {}
 
     @Schema(name = "ArtistProjectBoat")
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     record ProjectBoat(@Schema(allowableValues = "PROJECT") String type, Long projectId, String title,
                        String thumbnailUrl, ProjectStatus status, LocalDate deadline, int unitPrice,
                        int goalQuantity, int currentQuantity, List<String> shipCountryCodes,

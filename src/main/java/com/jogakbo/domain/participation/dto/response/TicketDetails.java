@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.global.common.PriceDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -18,7 +20,8 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             Delivery delivery, Closure closure, Share share, TicketDisplayState displayState,
                             DisplayAmounts displayAmounts,
                             @Schema(description = "이 공동제작에 연결된 작가의 최신 공개 게시물. 없으면 null") ProjectUpdate latestProjectUpdate) {
-    public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName,
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
+public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제 진입을 차단하고 프로젝트 상세의 실제 refundStatus를 확인합니다.")
                                  com.jogakbo.domain.project.entity.ProjectStatus status,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,
@@ -39,7 +42,8 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                            @Schema(description = "현지 개별 배송 공급 계약이 없어 null. 국제 송장을 재사용하지 않습니다", nullable = true) Shipment localDelivery,
                            @Schema(description = "물류센터 도착 이벤트를 수집하지 않으므로 null", nullable = true) LocalDateTime arrivedAtHub) {}
     public record Shipment(String carrier, String trackingNumber, String trackingUrl, LocalDateTime shippedAt) {}
-    public record ProjectUpdate(Long postId, String content, List<String> imageUrls, LocalDateTime createdAt) {}
+    @TranslationView(type="POST",id="postId",fields={"content"})
+public record ProjectUpdate(Long postId, String content, List<String> imageUrls, LocalDateTime createdAt) {}
     public record Closure(Participation.ClosureReason reason, LocalDateTime closedAt, Integer refundAmount,
                           PriceDisplay displayRefundAmount) {}
     public record Share(LocalDateTime departedAt, long participantCount) {}

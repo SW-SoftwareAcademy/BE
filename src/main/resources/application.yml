@@ -144,3 +144,35 @@ logging:
   level:
     root: INFO
     com.jogakbo: INFO
+
+
+# DEC-049: default off. Limit numbers are provisional, not an approved operating budget.
+translation:
+  enabled: ${TRANSLATION_ENABLED:false}
+  model: ${TRANSLATION_MODEL:}
+  glossary: ${TRANSLATION_GLOSSARY:classpath:translation-glossary.json}
+  max-characters: ${TRANSLATION_MAX_CHARACTERS:5000}
+  daily-calls: ${TRANSLATION_DAILY_CALLS:100}
+  batch-size: ${TRANSLATION_BATCH_SIZE:10}
+  max-attempts: ${TRANSLATION_MAX_ATTEMPTS:3}
+  retry-seconds: ${TRANSLATION_RETRY_SECONDS:60}
+  lease-seconds: ${TRANSLATION_LEASE_SECONDS:180}
+  timeout-seconds: ${TRANSLATION_TIMEOUT_SECONDS:60}
+  max-output-tokens: ${TRANSLATION_MAX_OUTPUT_TOKENS:6000}
+  min-length-ratio: ${TRANSLATION_MIN_LENGTH_RATIO:0.1}
+  max-length-ratio: ${TRANSLATION_MAX_LENGTH_RATIO:6}
+  field-limits:
+    '[project.title]': ${TRANSLATION_PROJECT_TITLE_MAX_CHARACTERS:100}
+    '[project.goodsSummary]': ${TRANSLATION_PROJECT_SUMMARY_MAX_CHARACTERS:100}
+    '[project.goodsSize]': ${TRANSLATION_PROJECT_SIZE_MAX_CHARACTERS:100}
+    '[project.goodsMaterial]': ${TRANSLATION_PROJECT_MATERIAL_MAX_CHARACTERS:100}
+    '[project.goodsComposition]': ${TRANSLATION_PROJECT_COMPOSITION_MAX_CHARACTERS:255}
+    '[survey.title]': ${TRANSLATION_SURVEY_TITLE_MAX_CHARACTERS:100}
+    '[survey.artistMessage]': ${TRANSLATION_SURVEY_MESSAGE_MAX_CHARACTERS:500}
+  targets:
+    project: ${TRANSLATION_PROJECT_ENABLED:true}
+    survey: ${TRANSLATION_SURVEY_ENABLED:true}
+    artist: ${TRANSLATION_ARTIST_ENABLED:true}
+    post: ${TRANSLATION_POST_ENABLED:true}
+    review: ${TRANSLATION_REVIEW_ENABLED:true}
+    inquiry: ${TRANSLATION_INQUIRY_ENABLED:true}

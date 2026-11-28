@@ -1,5 +1,7 @@
 package com.jogakbo.domain.post.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.global.common.PageInfo;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -15,14 +17,16 @@ public record PostFeed(@Schema(example = "6") long followingCount, OpenItems ope
     public sealed interface OpenItem permits SurveyItem, ProjectItem {}
 
     @Schema(name = "PostFeedOpenSurvey")
-    public record SurveyItem(@Schema(example = "SURVEY") PostView.LinkType type,
+    @TranslationView(type="SURVEY",id="surveyId",fields={"title"})
+public record SurveyItem(@Schema(example = "SURVEY") PostView.LinkType type,
                              @Schema(example = "11") Long surveyId, String title, String artistName,
                              String thumbnailUrl, LocalDate deadline, long respondentCount, long requestedQuantity,
                              @Schema(description = "응답했을 때 내 희망 수량", example = "2") Integer myResponseQuantity)
             implements OpenItem {}
 
     @Schema(name = "PostFeedOpenProject")
-    public record ProjectItem(@Schema(example = "PROJECT") PostView.LinkType type,
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
+public record ProjectItem(@Schema(example = "PROJECT") PostView.LinkType type,
                               @Schema(example = "21") Long projectId, String title, String artistName,
                               String thumbnailUrl, LocalDate deadline, int currentQuantity, int goalQuantity,
                               MyParticipation myParticipation) implements OpenItem {}

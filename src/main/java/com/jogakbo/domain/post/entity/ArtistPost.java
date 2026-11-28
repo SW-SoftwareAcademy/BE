@@ -11,6 +11,7 @@ import org.hibernate.type.SqlTypes;
 import java.util.List;
 
 @Entity
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Getter
 @Table(name = "posts", indexes = @Index(name = "idx_posts_artist_created", columnList = "artist_id,created_at,id"))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
