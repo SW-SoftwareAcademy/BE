@@ -23,6 +23,7 @@ public class TranslationProperties {
     private double maxLengthRatio = 6;
     private double minLengthRatio = 0.1;
     private String model = "";
+    private String reasoningEffort = "";
     private String glossary = "classpath:translation-glossary.json";
     public boolean allows(String type) { return enabled && targets.getOrDefault(type.toLowerCase(Locale.ROOT), true); }
     public int limit(String type, String field) {
