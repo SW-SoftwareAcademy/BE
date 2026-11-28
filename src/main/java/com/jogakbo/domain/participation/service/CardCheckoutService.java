@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.MissingNode;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.response.CardCharge;
 import com.jogakbo.domain.participation.dto.response.CardCheckout;
+import com.jogakbo.domain.participation.dto.response.CardCheckoutLocale;
 import com.jogakbo.domain.participation.dto.response.PaymentReceipt;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
@@ -77,7 +78,7 @@ public class CardCheckoutService {
         }
         portOne.requireConfigured();
         var request = new CardCheckout.PgPayment(portOne.storeId(), sandboxChannelKey, orderId,
-                "Jogakbo SDK Demo", 100, "USD");
+                "Jogakbo SDK Demo", 100, "USD", CardCheckoutLocale.EN_US);
         portOne.register(request.paymentId(), request.totalAmount(), request.currency());
         return request;
     }
@@ -154,7 +155,7 @@ public class CardCheckoutService {
     }
 
     private CardCheckout prepare(Long memberId, long participationId) {
-        members.findFan(memberId);
+        var member = members.findFan(memberId);
         long projectId = tickets.findOwnedProjectId(participationId, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
         Project project = lockProject(projectId);
@@ -177,7 +178,7 @@ public class CardCheckoutService {
         return new CardCheckout(payment.getId(), deadline(project, payment), new CardCheckout.PgPayment(
                 portOne.storeId(), portOne.channelKey(), payment.getPgPaymentId(),
                 payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
-                payment.checkoutAmountMinor(), payment.checkoutCurrency()));
+                payment.checkoutAmountMinor(), payment.checkoutCurrency(), CardCheckoutLocale.forCountry(member.getCountryCode())));
     }
 
     private CardCheckout.Result synchronize(CardCheckoutReference reference, boolean cancellationWebhook) {

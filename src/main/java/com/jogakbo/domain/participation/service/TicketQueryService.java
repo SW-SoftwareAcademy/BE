@@ -5,6 +5,7 @@ import com.jogakbo.domain.member.repository.MemberAddressRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.dto.request.TicketListRequest;
 import com.jogakbo.domain.participation.dto.response.CardCharge;
+import com.jogakbo.domain.participation.dto.response.CardCheckoutLocale;
 import com.jogakbo.domain.participation.dto.response.DisplayAmounts;
 import com.jogakbo.domain.participation.dto.response.TicketDetails;
 import com.jogakbo.domain.participation.dto.response.TicketDisplayState;
@@ -117,7 +118,8 @@ public class TicketQueryService {
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
-        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
+        var member = members.findFan(memberId);
+        var quote = exchangeRates.displayQuote(member.getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
         if (ticket.getStatus() == ParticipationStatus.CANCELLED || ticket.getStatus() == ParticipationStatus.BOARDING
                 || ticket.getStatus() == ParticipationStatus.WAITING) {
@@ -150,7 +152,7 @@ public class TicketQueryService {
                 && project.getStatus() != ProjectStatus.TAKEN_DOWN
                 ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(),
                         payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
-                        charge.amountMinor(), charge.currency()) : null;
+                        charge.amountMinor(), charge.currency(), CardCheckoutLocale.forCountry(member.getCountryCode())) : null;
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
                 ticket.getQuantity(), payment.getId(), payment.getStatus(), CardCheckoutPolicy.deadline(project, payment),
                 amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display,

@@ -16,7 +16,9 @@ public record CardCheckout(
             String paymentId,
             @Schema(example = "달토끼 아크릴 키링") String orderName,
             @Schema(description = "주문에 저장한 청구 금액. USD는 센트, 기존 KRW 주문은 원입니다.", example = "2428") int totalAmount,
-            @Schema(description = "실제 청구 통화", example = "USD", allowableValues = {"USD", "KRW"}) String currency
+            @Schema(description = "실제 청구 통화", example = "USD", allowableValues = {"USD", "KRW"}) String currency,
+            @Schema(description = "포트원 SDK에 그대로 전달할 엑심베이 결제창 언어. 회원의 현재 선택 국가 KR→KO_KR, JP→JA_JP, 그 외·미설정→EN_US. 배송 국가·통화와 별개입니다.",
+                    example = "JA_JP") CardCheckoutLocale locale
     ) {}
 
     public record Result(long paymentId, long participationId, State paymentStatus, LocalDateTime paidAt) {}
