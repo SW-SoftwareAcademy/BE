@@ -13,6 +13,8 @@ import org.junit.jupiter.api.*;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,6 +39,7 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
     @Autowired ArtistRepository artists;
     @Autowired ArtistPostRepository posts;
     @Autowired PlatformTransactionManager manager;
+    @Autowired @Qualifier("translationExecutor") ThreadPoolTaskExecutor translationExecutor;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean org.springframework.jdbc.core.JdbcTemplate countedJdbc;
     @TestConfiguration static class Fakes { @Bean @Primary Fake fake() { return new Fake(); } }
     static class Fake implements TranslationEngine {
@@ -53,13 +56,21 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
             } catch(Exception e) { throw new IllegalStateException(); }
         }
     }
-    @BeforeEach void reset() {
+    @BeforeEach void reset() throws Exception {
+        awaitTranslationQueue();
         config.setEnabled(true); config.setDailyCalls(100); config.setMaxCharacters(5000); config.getTargets().clear();
         config.setRetrySeconds(0); config.setMaxAttempts(3); engine.calls.set(0); engine.fail=false;
         engine.during=()->{}; engine.entered=null; engine.release=null;
         jdbc.update("DELETE FROM content_translations"); jdbc.update("DELETE FROM translation_daily_usage");
     }
-    @AfterEach void restore() { config.setEnabled(true); }
+    @AfterEach void restore() throws Exception {
+        awaitTranslationQueue();
+        config.setEnabled(true);
+    }
+    private void awaitTranslationQueue() throws Exception {
+        // The single-thread executor finishes earlier queue transactions before this barrier.
+        translationExecutor.submit(() -> {}).get(10,TimeUnit.SECONDS);
+    }
     long artistFor(long project) { return jdbc.queryForObject("select artist_id from projects where id=?",Long.class,project); }
     TranslationBlock block(String type,long id,String lang) { return query.read(List.of(sources.load(type,id)),lang).getFirst(); }
     @Test void allSixTargetsAndAllSeventeenFields() {
