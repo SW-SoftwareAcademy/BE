@@ -20,9 +20,11 @@ public class ExchangeRates {
 
     public ExchangeRates(@Value("${app.exchange.krw-per-usd}") String krwRate,
                          @Value("${app.exchange.jpy-per-usd}") String jpyRate,
+                         @Value("${app.exchange.php-per-usd}") String phpRate,
                          @Value("${app.exchange.open-exchange-rates-app-id}") String appId,
                          @Value("${app.exchange.max-age}") Duration maxAge) {
-        configured = new Snapshot(rate(krwRate, "FX_KRW_PER_USD"), rate(jpyRate, "FX_JPY_PER_USD"), Instant.EPOCH);
+        configured = new Snapshot(rate(krwRate, "FX_KRW_PER_USD"), rate(jpyRate, "FX_JPY_PER_USD"),
+                rate(phpRate, "FX_PHP_PER_USD"), Instant.EPOCH);
         live = !appId.isBlank();
         if (maxAge.isZero() || maxAge.isNegative()) {
             throw new IllegalArgumentException("FX_MAX_AGE must be positive");
@@ -58,6 +60,9 @@ public class ExchangeRates {
             if ("JPY".equals(currency) && snapshot.jpyPerUsd() != null) {
                 return new DisplayQuote("JPY", snapshot.jpyPerUsd(), snapshot.krwPerUsd(), 0);
             }
+            if ("PHP".equals(currency) && snapshot.phpPerUsd() != null) {
+                return new DisplayQuote("PHP", snapshot.phpPerUsd(), snapshot.krwPerUsd(), 2);
+            }
         }
         return new DisplayQuote("KRW", BigDecimal.ONE, BigDecimal.ONE, 0);
     }
@@ -72,14 +77,15 @@ public class ExchangeRates {
         }
     }
 
-    synchronized void update(BigDecimal krw, BigDecimal jpy, Instant publishedAt) {
+    synchronized void update(BigDecimal krw, BigDecimal jpy, BigDecimal php, Instant publishedAt) {
         Instant now = Instant.now();
         if (krw.signum() <= 0 || jpy.signum() <= 0
                 || publishedAt.isAfter(now) || expired(publishedAt, now)) {
             throw new IllegalArgumentException("Invalid exchange rate snapshot");
         }
         if (latest == null || publishedAt.isAfter(latest.publishedAt())) {
-            latest = new Snapshot(krw, jpy, publishedAt);
+            // Missing PHP must not disable the existing USD checkout or mix publication times.
+            latest = new Snapshot(krw, jpy, php != null && php.signum() > 0 ? php : null, publishedAt);
         }
     }
 
@@ -109,5 +115,5 @@ public class ExchangeRates {
         return parsed;
     }
 
-    private record Snapshot(BigDecimal krwPerUsd, BigDecimal jpyPerUsd, Instant publishedAt) {}
+    private record Snapshot(BigDecimal krwPerUsd, BigDecimal jpyPerUsd, BigDecimal phpPerUsd, Instant publishedAt) {}
 }
