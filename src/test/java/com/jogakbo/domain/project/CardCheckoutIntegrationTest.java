@@ -120,6 +120,8 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         JsonNode example = start.at("/responses/200/content/application~1json/examples/결제창 요청 값/value/data");
         assertThat(example.path("paymentId").asLong()).isEqualTo(501);
         assertThat(example.at("/pgPayment/paymentId").asText()).startsWith("jogakbocard");
+        assertThat(example.at("/pgPayment/locale").asText()).isEqualTo("JA_JP");
+        assertThat(start.path("description").asText()).contains("locale", "KO_KR", "JA_JP", "EN_US");
         assertThat(complete.at("/responses/200/content/application~1json/examples/PAID/value/data/paymentStatus").asText())
                 .isEqualTo("PAID");
 
@@ -619,6 +621,29 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(start(ticket).path("pgPayment")).isEqualTo(first.path("pgPayment"));
         assertThat(jdbc.queryForObject("SELECT currency FROM payments WHERE participation_id = ?", String.class, ticket.id()))
                 .isEqualTo("KRW");
+    }
+
+    @Test
+    void countrySelectsCheckoutLanguageWithoutChangingOrderOrCharge() throws Exception {
+        var ticket = payableTicket(); // boarding destination remains JP throughout
+        Long member = jdbc.queryForObject("SELECT member_id FROM participations WHERE id=?", Long.class, ticket.id());
+        String order = null;
+        for (var entry : java.util.Map.of("KR", "KO_KR", "JP", "JA_JP", "US", "EN_US", "PH", "EN_US").entrySet()) {
+            // Country controls this checkout UI; preferred app language and shipping country do not.
+            jdbc.update("UPDATE members SET country_code=?,preferred_language='ja' WHERE id=?", entry.getKey(), member);
+            var result = start(ticket);
+            assertThat(result.at("/pgPayment/locale").asText()).isEqualTo(entry.getValue());
+            if (order == null) order = gatewayId(result);
+            assertThat(gatewayId(result)).isEqualTo(order);
+            assertThat(result.at("/pgPayment/currency").asText()).isEqualTo("USD");
+            assertThat(json.readTree(gateway.registered.body()).size()).isEqualTo(3); // unchanged pre-registration contract
+            jdbc.update("UPDATE payments SET status='ACTION_REQUIRED' WHERE participation_id=?", ticket.id());
+            mvc.perform(get(START, ticket.id()).header("Authorization", ticket.token()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.countryCode").value("JP"))
+                    .andExpect(jsonPath("$.data.pgPayment.locale").value(entry.getValue()));
+        }
+        jdbc.update("UPDATE members SET country_code=null WHERE id=?", member);
+        assertThat(start(ticket).at("/pgPayment/locale").asText()).isEqualTo("EN_US");
     }
 
     private Ticket payableTicket() {

@@ -30,5 +30,7 @@ public record ProjectSummary(Long projectId, String title, String artistName,
     public record Method(PaymentMethodType type, Card card, String usdcBalance) {}
     public record Card(Long cardId, String brand, String last4) {}
     public record Failure(LocalDateTime failedAt, String failureCode, String failureMessage, LocalDateTime nextRetryAt) {}
-    public record PgPayment(String pgPaymentId, String orderName, int totalAmount, String currency) {}
+    public record PgPayment(String pgPaymentId, String orderName, int totalAmount, String currency,
+                            @Schema(description = "포트원 SDK 결제창 언어. 회원 선택 국가 KR→KO_KR, JP→JA_JP, 그 외·미설정→EN_US",
+                                    example = "JA_JP") CardCheckoutLocale locale) {}
 }

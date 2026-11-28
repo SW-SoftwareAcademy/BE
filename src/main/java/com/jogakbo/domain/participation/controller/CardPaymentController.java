@@ -43,7 +43,9 @@ public class CardPaymentController {
               여기서 `paymentId`는 포트원 주문 ID(`data.pgPayment.paymentId`)입니다.
               [포트원 V2 REST API 공식 문서](https://developers.portone.io/api/rest-v2/payment?v=v2)에서 ‘결제 정보 사전 등록’을 확인하세요.
             - **결제창**은 앱에서 엑심베이 V2 SDK로 엽니다. 응답 `data.pgPayment`의 `storeId`, `channelKey`, `paymentId`,
-              `orderName`, `totalAmount`, `currency`를 SDK에 전달하세요. 결제창을 열기 전에 실제 청구액을 표시하세요.
+              `orderName`, `totalAmount`, `currency`, `locale`을 SDK에 전달하세요. 결제창을 열기 전에 실제 청구액을 표시하세요.
+              `locale`은 회원이 선택한 국가 기준으로 KR은 KO_KR(한국어), JP는 JA_JP(일본어), 그 외·미설정은 EN_US(영어)입니다.
+              배송지·카드 발급 국가를 언어 지정 용도로 전달하지 않습니다. PG 사전 등록이 아닌 앱의 SDK 요청에 넣어야 적용됩니다.
               예를 들어 `USD`의 `2428`은 US$24.28입니다. 기존 `KRW` 주문의 단위는 원입니다.
               구매자 이름·이메일과 모바일 복귀 설정도 SDK에 전달합니다.
               카드 번호와 CVC는 결제창에서 입력합니다. Swagger로 이 API를 호출하면 결제창에 필요한 값까지 확인할 수 있습니다.
@@ -61,7 +63,7 @@ public class CardPaymentController {
                         "pgPayment": {
                           "storeId": "store-your-portone-store-id", "channelKey": "channel-key-your-eximbay-test-channel",
                           "paymentId": "jogakbocard73b209eb9ef34b1f9ed8fdb7191c67e1",
-                          "orderName": "달토끼 아크릴 키링", "totalAmount": 2428, "currency": "USD"
+                          "orderName": "달토끼 아크릴 키링", "totalAmount": 2428, "currency": "USD", "locale": "JA_JP"
                         }
                       }
                     }
