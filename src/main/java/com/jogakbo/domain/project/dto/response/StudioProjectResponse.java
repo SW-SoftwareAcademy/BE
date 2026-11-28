@@ -1,5 +1,7 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
@@ -40,6 +42,7 @@ public final class StudioProjectResponse {
 
     @Schema(name = "StudioProjectDetail")
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record Detail(@Schema(example = "21") Long projectId, @Schema(example = "PRODUCTION") ProjectStatus status,
                          @Schema(example = "3") long version, @Schema(example = "달토끼 아크릴 키링") String title,
                          @Schema(example = "12000") int unitPrice, @Schema(example = "360000") long goalAmount,

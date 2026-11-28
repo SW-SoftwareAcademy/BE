@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@TestPropertySource(properties = {"app.exchange.krw-per-usd=1000", "app.exchange.jpy-per-usd=100"})
+@TestPropertySource(properties = {"app.exchange.krw-per-usd=1000", "app.exchange.jpy-per-usd=100", "app.exchange.php-per-usd=58.5"})
 class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String QUOTE = PROJECTS + "/{id}/quote";
     private static final String BOARD = PROJECTS + "/{id}/participations";
@@ -113,6 +113,35 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         jdbc.update("UPDATE project_countries SET country_code = 'US' WHERE project_id = ?", project);
         mvc.perform(get(QUOTE, project).param("quantity", "1").header("Authorization", token))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PARTICIPATION409_02"));
+    }
+
+    @Test
+    void phpPreferenceAppliesToQuoteBoardingAndTicketsWhileStoredAmountsStayInWon() throws Exception {
+        long project = recruitingProject(2);
+        Member member = saveMember(MemberType.FAN);
+        jdbc.update("UPDATE members SET display_currency = 'PHP' WHERE id = ?", member.getId());
+        String token = bearer(member);
+        mvc.perform(get(QUOTE, project).param("quantity", "2").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalAmount").value(28600))
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.currency").value("PHP"))
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.amount").value(1673.1))
+                .andExpect(jsonPath("$.data.shipping.displayFeePerUnit.amount").value(87.75));
+        long id = ticketId(mvc.perform(boardRequest(project, token, 2, card(member)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.displayEstimatedAmount.currency").value("PHP")));
+        closeRecruitment(project);
+        mvc.perform(get(TICKET, id).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayAmounts.dutiesAndTaxes.amount").value(122.85));
+        mvc.perform(get(PAYMENT, id).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.amount").value(1673.1));
+        mvc.perform(get(TICKETS + "/me").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].displayPaymentAmount.currency").value("PHP"));
+        assertThat(jdbc.queryForObject("SELECT currency FROM payments WHERE participation_id = ?", String.class, id))
+                .isEqualTo("KRW");
     }
 
     @Test

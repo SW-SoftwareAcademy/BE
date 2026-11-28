@@ -1,5 +1,7 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectDisplayState;
 import com.jogakbo.global.common.PriceDisplay;
@@ -9,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@TranslationView(type="PROJECT",id="projectId",fields={"title","goodsSummary=goodsInfo.summary","goodsSize=goodsInfo.size","goodsMaterial=goodsInfo.material","goodsComposition=goodsInfo.composition","kStory"})
 public record ProjectDetailResponse(
         Long projectId,
         String title,

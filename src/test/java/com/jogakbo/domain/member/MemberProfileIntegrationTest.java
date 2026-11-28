@@ -7,6 +7,8 @@ import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -175,7 +178,40 @@ class MemberProfileIntegrationTest {
         return members.saveAndFlush(member);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"KRW", "USD", "JPY", "PHP"})
+    void savesEachDisplayCurrencyWithoutChangingCountryLanguageOrAnotherMember(String currency) throws Exception {
+        Member fan = saveMember("currency-" + currency + "@example.com", "cur" + currency, MemberType.FAN, MemberRole.USER);
+        Member other = saveMember("currency-other-" + currency + "@example.com", "other" + currency, MemberType.FAN, MemberRole.USER);
+        String authorization = bearer(fan);
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"displayCurrency\":\"" + currency + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayCurrency").value(currency))
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.preferredLanguage").value("ko"));
+        mvc.perform(get(MY_PROFILE).header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayCurrency").value(currency));
+        assertThat(members.findById(other.getId()).orElseThrow().getDisplayCurrency()).isEqualTo("KRW");
+    }
+
     private String bearer(Member member) {
         return "Bearer " + sessions.create(member).accessToken();
+    }
+
+    @Test
+    void rejectsUnsupportedCurrencyWithoutSavingAnyCountryChangeAndRequiresAuthentication() throws Exception {
+        Member fan = saveMember("currency-guard@example.com", "fxguard", MemberType.FAN, MemberRole.USER);
+        mvc.perform(patch(MY_PROFILE + "/locale").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayCurrency\":\"PHP\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(patch(MY_PROFILE + "/locale").header("Authorization", bearer(fan))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"countryCode\":\"US\",\"displayCurrency\":\"EUR\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(MY_PROFILE).header("Authorization", bearer(fan)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countryCode").value("JP"))
+                .andExpect(jsonPath("$.data.displayCurrency").value("KRW"));
     }
 }

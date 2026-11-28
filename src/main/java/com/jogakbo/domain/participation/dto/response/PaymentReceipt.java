@@ -1,5 +1,7 @@
 package com.jogakbo.domain.participation.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.PaymentMethodType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,7 +24,8 @@ public record PaymentReceipt(
         String approvalNumber
 ) {
     @Schema(name = "PaymentReceiptProject")
-    public record Project(
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
+public record Project(
             @Schema(description = "공동제작 ID", example = "15") long projectId,
             @Schema(description = "공동제작 제목", example = "조각보 키링 공동제작") String title
     ) {}

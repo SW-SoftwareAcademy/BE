@@ -1,5 +1,7 @@
 package com.jogakbo.domain.ranking.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
+
 import com.jogakbo.domain.artist.entity.Artist;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.ranking.entity.RankingMode;
@@ -21,6 +23,7 @@ public final class RankingResponses {
     public record ArtistRank(int rank, Change changeType, Integer changeValue, ArtistCard artist,
                              long metricValue, boolean following) {}
 
+    @TranslationView(type="ARTIST",id="artistId",fields={"introduction"})
     public record ArtistCard(Long artistId, String name, String romanizedName, boolean verified,
                              String introduction, String profileImageUrl) {
         public static ArtistCard from(Artist artist) {
@@ -35,6 +38,7 @@ public final class RankingResponses {
 
     public record ProjectRank(int rank, Change changeType, Integer changeValue, ProjectCard project) {}
 
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record ProjectCard(Long projectId, String title, String thumbnailUrl, String artistName,
                               int currentQuantity, int goalQuantity, LocalDate deadline,
                               @Schema(description = "목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,

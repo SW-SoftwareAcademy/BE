@@ -65,14 +65,18 @@ class OpenExchangeRatesRefresh implements SchedulingConfigurer {
 
     void refresh() {
         try {
-            var result = client.get().uri(uri -> uri.path("/api/latest.json").queryParam("symbols", "KRW,JPY").build())
+            var result = client.get().uri(uri -> uri.path("/api/latest.json").queryParam("symbols", "KRW,JPY,PHP").build())
                     .header("Authorization", "Token " + appId).retrieve().body(Latest.class);
             if (result == null || !"USD".equals(result.base()) || result.timestamp() == null || result.rates() == null
                     || result.rates().get("KRW") == null || result.rates().get("JPY") == null) {
                 throw new IllegalArgumentException("Incomplete USD exchange rate snapshot");
             }
             Instant publishedAt = Instant.ofEpochSecond(result.timestamp());
-            rates.update(result.rates().get("KRW"), result.rates().get("JPY"), publishedAt);
+            var php = result.rates().get("PHP");
+            rates.update(result.rates().get("KRW"), result.rates().get("JPY"), php, publishedAt);
+            if (php == null || php.signum() <= 0) {
+                log.warn("PHP exchange rate unavailable; PHP display falls back to KRW");
+            }
             consecutiveFailures = 0;
             log.info("Exchange rates refreshed (published at {})", publishedAt);
         } catch (RestClientException | IllegalArgumentException | DateTimeException exception) {
