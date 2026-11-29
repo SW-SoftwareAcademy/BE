@@ -181,6 +181,11 @@ class NotificationPushIntegrationTest {
         set(access, "{\"productionUpdateAlert\":false}");
         publisher.publish(fan.getId(), update, language -> new Text("제작", null));
         verifyNoInteractions(sender);
+        Long departure = publisher.publish(fan.getId(), new Notice(Type.PROJECT_DEPARTED,
+                com.jogakbo.domain.notification.entity.Notification.TargetType.PARTICIPATION, 10L,
+                PushPreference.PARTICIPANT_UPDATE, null), language -> new Text("출항", null));
+        assertThat(notifications.existsById(departure)).isTrue();
+        verifyNoInteractions(sender);
 
         set(access, "{\"productionUpdateAlert\":true}");
         var id = publisher.publish(fan.getId(), update, language -> new Text("제작", null));

@@ -50,6 +50,7 @@ public class NotificationPublisher {
             PushPreference required = switch (type) {
                 case PAYMENT_REQUEST -> PushPreference.PAYMENT;
                 case NEW_PROJECT -> PushPreference.NEW_PROJECT;
+                case PROJECT_DEPARTED -> PushPreference.PARTICIPANT_UPDATE;
                 case ARTIST_UPDATE -> preference == PushPreference.PARTICIPANT_UPDATE
                         ? preference : PushPreference.PRODUCTION_UPDATE;
                 default -> preference;
