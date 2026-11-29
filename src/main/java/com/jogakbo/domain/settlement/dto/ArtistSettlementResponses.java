@@ -40,7 +40,7 @@ public final class ArtistSettlementResponses {
     @Schema(name = "ArtistSettlementDetail")
     public record Detail(Long settlementId, Long projectId, String projectTitle, Settlement.Status status, long version,
                          @Schema(description = "카드+USDC 결제 총액(원)") long grossAmount,
-                         @Schema(example = "0.1000") BigDecimal feeRate,
+                         @Schema(description = "카드 정산 수수료율. 체인 USDC 지급에는 적용하지 않음", example = "0.1000") BigDecimal feeRate,
                          @Schema(description = "카드+USDC 수수료(원)") long feeAmount,
                          @Schema(description = "카드 순액(원). 계좌로 보내는 금액") long netAmount,
                          Card card, Usdc usdc,
@@ -54,7 +54,7 @@ public final class ArtistSettlementResponses {
     @Schema(name = "ArtistSettlementCard")
     public record Card(long grossAmount, long feeAmount, long netAmount, LocalDateTime paidAt, int paymentCount, long quantity) {}
 
-    @Schema(name = "ArtistSettlementUsdc", description = "USDC 정산. 지급 연동 전이라 payoutStatus는 INTEGRATION_PENDING")
+    @Schema(name = "ArtistSettlementUsdc", description = "USDC 정산. 미등록 주문은 INTEGRATION_PENDING, 체인 집계 중 IN_PROGRESS, 대상 주문의 Released가 모두 확인되면 COMPLETED, 전부 환불되면 REFUNDED. payoutAmountUsdc는 확인된 체인 지급액이며 USDC 수수료는0이고 카드 정산과 별개입니다.")
     public record Usdc(long grossAmount, long feeAmount, long netAmount, BigDecimal payoutAmountUsdc, String payoutStatus,
                        @Schema(description = "payoutStatus와 같은 값") String status, LocalDateTime paidAt, String txHash,
                        int paymentCount, long quantity) {}

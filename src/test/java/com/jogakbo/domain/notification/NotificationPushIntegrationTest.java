@@ -51,8 +51,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=${NOTIFICATION_TEST_DB_URL:jdbc:h2:mem:notification_push;MODE=MySQL;DB_CLOSE_DELAY=-1}",
@@ -169,11 +171,20 @@ class NotificationPushIntegrationTest {
         var newProject = new Notice(Type.NEW_PROJECT, PROJECT, 10L, PushPreference.NEW_PROJECT, artistId);
         var update = new Notice(Type.ARTIST_UPDATE, PROJECT, 10L, PushPreference.PRODUCTION_UPDATE, artistId);
 
-        publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
+        Long mutedPayment = publisher.publish(fan.getId(), PAYMENT, language -> new Text("결제", null));
         publisher.publish(fan.getId(), newProject, language -> new Text("새 배", null));
         verifyNoInteractions(sender);
+        mvc.perform(get("/api/v1/notifications").header("Authorization", access))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.notificationId == " + mutedPayment + ")].type")
+                        .value(org.hamcrest.Matchers.contains("PAYMENT_REQUEST")));
         set(access, "{\"productionUpdateAlert\":false}");
         publisher.publish(fan.getId(), update, language -> new Text("제작", null));
+        verifyNoInteractions(sender);
+        Long departure = publisher.publish(fan.getId(), new Notice(Type.PROJECT_DEPARTED,
+                com.jogakbo.domain.notification.entity.Notification.TargetType.PARTICIPATION, 10L,
+                PushPreference.PARTICIPANT_UPDATE, null), language -> new Text("출항", null));
+        assertThat(notifications.existsById(departure)).isTrue();
         verifyNoInteractions(sender);
 
         set(access, "{\"productionUpdateAlert\":true}");

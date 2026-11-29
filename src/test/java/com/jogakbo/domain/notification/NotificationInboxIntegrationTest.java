@@ -28,7 +28,7 @@ class NotificationInboxIntegrationTest extends NotificationApiTestSupport {
         long latestId = addNotification(fan, "second");
         addNotification(saveFan(), "someone else's notification");
         jdbc.update("UPDATE notifications SET created_at = ? WHERE id IN (?, ?)",
-                LocalDateTime.of(2026, 11, 13, 15, 0), earlierId, latestId);
+                LocalDateTime.now().minusDays(1), earlierId, latestId);
 
         mvc.perform(get(INBOX).header("Authorization", access).param("size", "1"))
                 .andExpect(status().isOk())

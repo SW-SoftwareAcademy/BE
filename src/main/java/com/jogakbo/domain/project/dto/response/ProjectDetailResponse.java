@@ -33,10 +33,16 @@ public record ProjectDetailResponse(
         @Schema(description = "결제 진행 중 대기 인원입니다.")
         Long waitingCount,
         Participation myParticipation,
+        @Schema(description = "모집 실패 확정이면 status=CLOSED와 함께 제공됩니다. 일반 CLOSED에서는 null이며 CLOSED만으로 실패를 판단하지 않습니다.", nullable = true)
         Failure failure,
         PriceDisplay displayPrice,
         List<DisplayPriceTier> displayPriceTiers,
-        @Schema(description = "내려간 배의 실제 환불 작업 상태. POLICY_PENDING은 대상 범위 확인 대기이며 완료가 아닙니다. 작업이 없으면 null", nullable = true)
+        @Schema(description = "내려간 배의 실제 환불 작업 상태. NO_REFUND=환불 대상 없음, IN_PROGRESS=진행 중, "
+                + "ACTION_REQUIRED=추가 조치 필요, INTEGRATION_PENDING=연동 대기, COMPLETED=실제 환불 완료. "
+                + "POLICY_PENDING은 정책 확정 전의 기존 작업이며 완료가 아닙니다. 일반 공동제작 또는 작업이 없으면 null. "
+                + "COMPLETED일 때만 환불 완료 문구를 표시합니다.",
+                allowableValues = {"NO_REFUND", "IN_PROGRESS", "ACTION_REQUIRED", "INTEGRATION_PENDING", "COMPLETED", "POLICY_PENDING"},
+                nullable = true)
         String refundStatus
 ) {
     public static ProjectDetailResponse takenDown(Project project, String refundStatus) {

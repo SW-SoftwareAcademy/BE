@@ -25,6 +25,7 @@ public class ProjectStudioLifecycle {
     private final ProjectStudioAccess access;
     private final FundingLifecycleService funding;
     private final ParticipationRepository tickets;
+    private final ProjectDepartureNotifications departureNotifications;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void change(Long memberId, Long projectId, ProjectStatusUpdate request) {
@@ -67,6 +68,7 @@ public class ProjectStudioLifecycle {
                     throw conflict();
                 }
                 project.completeProduction(now);
+                departureNotifications.publish(project);
             }
         }
     }

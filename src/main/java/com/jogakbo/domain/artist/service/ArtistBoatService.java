@@ -87,7 +87,7 @@ public class ArtistBoatService {
             return new ProjectBoat("PROJECT", p.getId(), p.getTitle(), thumbnail(p.getImageUrls()), p.getStatus(),
                     p.getFundingEndAt().toLocalDate(), p.getUnitPrice(), p.getGoalQuantity(), p.getCurrentQuantity(),
                     destinations.getOrDefault(p.getId(), List.of()).stream().sorted().toList(), mine,
-                    quote.price(p.getUnitPrice()), p.getGoalAmount(), p.getFundedAmount(),
+                    quote.price(p.getUnitPrice()), p.getGoalAmount(), p.getFundedAmount(), p.getAchievementRate(),
                     quote.price(p.getGoalAmount()), quote.price(p.getFundedAmount()), p.getDepartedAt(),
                     lastShippedAt.get(p.getId()));
         }));

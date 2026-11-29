@@ -12,6 +12,7 @@ import java.util.*;
 @Service @RequiredArgsConstructor
 public class SettlementCreator {
     private final EntityManager em;
+    private final com.jogakbo.domain.web3.service.EscrowSettlementSync escrow;
     @Transactional(propagation=Propagation.MANDATORY)
     public void createIfAbsent(Project project){
         // All callers serialize on the same project row. The database unique key is the last guard.
@@ -34,6 +35,7 @@ public class SettlementCreator {
         if(countries.size()!=eligible.size()||countries.stream().anyMatch(c->c.getShippedAt()==null))return;
         LocalDateTime shipped=countries.stream().map(ProjectCountry::getShippedAt).max(Comparator.naturalOrder()).orElseThrow();
         em.persist(new Settlement(project,new Settlement.Totals(cardCount,cardQuantity,cardGross),new Settlement.Totals(usdcCount,usdcQuantity,usdcGross),units.size()==1?units.iterator().next():null,shipped));
+        escrow.refresh(project.getId());
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public void repair(Long projectId){

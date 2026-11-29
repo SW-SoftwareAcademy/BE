@@ -45,7 +45,7 @@ public class SettlementQueryService {
         var artist=access.artist(memberId,false);var s=find(id);
         if(!artist.getId().equals(s.getArtistId()))throw new CustomException(SettlementErrorCode.NOT_FOUND);
         var p=em.find(Project.class,s.getProjectId());var account=accounts.find(s.getArtistId());
-        var bank=s.getStatus()==Settlement.Status.COMPLETED
+        var bank=s.getCardPaidAt()!=null
                 ?new ArtistSettlementResponses.BankAccount(s.getPayoutBankName(),s.getPayoutAccountMasked(),s.getPayoutHolderName(),s.getPayoutAccountVersion(),null,null)
                 :account==null?null:new ArtistSettlementResponses.BankAccount(account.getBankName(),account.masked(),account.getHolderName(),account.getVersion(),false,account.getCreatedAt());
         return new ArtistSettlementResponses.Detail(s.getId(),p.getId(),p.getTitle(),s.getStatus(),s.getVersion(),
@@ -76,7 +76,7 @@ public class SettlementQueryService {
     }
     private Map<String,Object> detail(Settlement s,boolean admin){
         var p=em.find(Project.class,s.getProjectId());var account=accounts.find(s.getArtistId());
-        Object bank=s.getStatus()==Settlement.Status.COMPLETED?map("bankName",s.getPayoutBankName(),"accountNumberMasked",s.getPayoutAccountMasked(),"holderName",s.getPayoutHolderName(),"version",s.getPayoutAccountVersion()):PayoutAccountService.summary(account);
+        Object bank=s.getCardPaidAt()!=null?map("bankName",s.getPayoutBankName(),"accountNumberMasked",s.getPayoutAccountMasked(),"holderName",s.getPayoutHolderName(),"version",s.getPayoutAccountVersion()):PayoutAccountService.summary(account);
         var result=map("settlementId",s.getId(),"projectId",p.getId(),"projectTitle",p.getTitle(),"status",s.getStatus(),"version",s.getVersion(),
                 "grossAmount",Math.addExact(s.getCardGross(),s.getUsdcGross()),"feeRate",s.getFeeRate(),"feeAmount",Math.addExact(s.getCardFee(),s.getUsdcFee()),"netAmount",s.getCardNet(),
                 "card",map("grossAmount",s.getCardGross(),"feeAmount",s.getCardFee(),"netAmount",s.getCardNet(),"paidAt",s.getCardPaidAt(),"paymentCount",s.getCardPaymentCount(),"quantity",s.getCardQuantity()),

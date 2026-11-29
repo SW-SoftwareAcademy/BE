@@ -18,6 +18,8 @@ import java.util.Set;
 import java.time.LocalDateTime;
 
 public interface ParticipationRepository extends Repository<Participation, Long> {
+    @Query("select p.memberId from Participation p where p.id=:id")
+    Optional<Long> findMemberIdById(Long id);
     String PAID_SHIPMENT_ELIGIBILITY = """
             pay.status = PAID and p.status in (DEPARTURE_PENDING, PRODUCTION, SHIPPED, RECEIVED)
             """;

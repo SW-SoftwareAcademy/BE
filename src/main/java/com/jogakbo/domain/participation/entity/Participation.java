@@ -24,7 +24,7 @@ import java.time.LocalDateTime;
 public class Participation extends BaseTimeEntity {
     public static final int PERSONAL_PAYMENT_WINDOW_HOURS = 24;
     public enum Type { BOARDING, WAITING }
-    public enum ClosureReason { USER_CANCELLED, PAYMENT_EXPIRED, RECRUIT_FAILED, WAITING_ENDED }
+    public enum ClosureReason { USER_CANCELLED, PAYMENT_EXPIRED, RECRUIT_FAILED, WAITING_ENDED, ESCROW_REFUND }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

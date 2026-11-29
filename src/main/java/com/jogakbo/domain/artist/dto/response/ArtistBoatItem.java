@@ -31,7 +31,10 @@ public sealed interface ArtistBoatItem {
                        String thumbnailUrl, ProjectStatus status, LocalDate deadline, int unitPrice,
                        int goalQuantity, int currentQuantity, List<String> shipCountryCodes,
                        MyParticipation myParticipation, PriceDisplay displayUnitPrice,
-                       long goalAmount, long fundedAmount, PriceDisplay displayGoalAmount,
+                       @Schema(description = "공동제작 목표 금액(KRW)", example = "300000") long goalAmount,
+                       @Schema(description = "현재 모집 금액(KRW)", example = "360000") long fundedAmount,
+                       @Schema(description = "목표 금액 대비 모집 금액 비율(%). 정수 반올림하며 100을 초과할 수 있습니다.", example = "120")
+                       long achievementRate, PriceDisplay displayGoalAmount,
                        PriceDisplay displayFundedAmount,
                        @Schema(description = "출항(제작 완료) 시각. 제작 완료 전이면 null", example = "2026-11-10T15:00:00", nullable = true)
                        LocalDateTime departedAt,
