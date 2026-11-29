@@ -22,7 +22,7 @@ class MailConfigurationTest {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(SmtpPasswordResetSender.class);
                     assertThat(context.getEnvironment().getProperty("app.auth.password-reset-link-base-url"))
-                            .isEqualTo("https://localhost:3000/reset-password");
+                            .isEqualTo("https://api.timeto.asia/auth/password/reset");
                 });
     }
 
