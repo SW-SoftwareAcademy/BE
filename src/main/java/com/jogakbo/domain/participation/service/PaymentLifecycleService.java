@@ -35,12 +35,15 @@ class PaymentLifecycleService {
         List<ProjectCountry> destinations = captureCapacities(project);
         Map<String, ProjectCountry> byCountry = destinations.stream()
                 .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
-        var pending = tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING);
+        boolean overallExpired = !now.isBefore(project.getPaymentDeadline());
+        // 전체 기한 전에는 개별 기한만 보므로, 결제 완료 확인·만료 대상만 읽는다. 전체 기한 이후는 기존처럼 전부 본다.
+        var pending = overallExpired
+                ? tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)
+                : tickets.findPendingDueForAdvance(project.getId(), now);
         Map<Long, ParticipationPayment> records = pending.isEmpty() ? Map.of()
                 : payments.findByParticipationIdIn(pending.stream().map(Participation::getId).toList()).stream()
                 .collect(Collectors.toMap(ParticipationPayment::getParticipationId, Function.identity()));
         var paid = payments.findPaidTotal(project.getId());
-        boolean overallExpired = !now.isBefore(project.getPaymentDeadline());
         boolean canExtend = overallExpired && paid.getPaidAmount() < project.getGoalAmount();
         for (Participation ticket : pending) {
             ParticipationPayment payment = records.get(ticket.getId());

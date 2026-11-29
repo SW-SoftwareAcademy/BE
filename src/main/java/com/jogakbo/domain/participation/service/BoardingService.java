@@ -67,6 +67,17 @@ public class BoardingService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardingResponse board(Long memberId, long projectId, BoardingRequest request) {
         Member member = members.lockFan(memberId);
+        // 회원에만 의존하는 조회는 공동제작 잠금 전에 한다. 오류 순서는 바꾸지 않도록 예외는 원래 위치에서 던진다.
+        Long cardId = null;
+        RuntimeException paymentMethodError = null;
+        try {
+            cardId = validatePaymentMethod(member, request);
+        } catch (CustomException | InvalidInputException e) {
+            paymentMethodError = e;
+        }
+        Long addressId = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
+                .filter(address -> member.getCountryCode().equals(address.getCountryCode()))
+                .map(MemberAddress::getId).orElse(null);
         Project project = projects.findLockedByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
@@ -82,10 +93,9 @@ public class BoardingService {
         if (!waiting && (long) project.getCurrentQuantity() + quantity > Integer.MAX_VALUE) {
             throw new CustomException(ParticipationErrorCode.QUANTITY_LIMIT);
         }
-        Long cardId = validatePaymentMethod(member, request);
-        Long addressId = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
-                .filter(address -> country.getCountryCode().equals(address.getCountryCode()))
-                .map(MemberAddress::getId).orElse(null);
+        if (paymentMethodError != null) {
+            throw paymentMethodError;
+        }
         BoardingPricing pricing = BoardingPricing.calculate(project, country, quantity);
         Integer nextTier = pricing.quantityToNextTier(country, quantity);
         Integer boardingNumber = waiting ? null : tickets.lastBoardingNumber(projectId) + 1;

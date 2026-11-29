@@ -93,6 +93,17 @@ public interface ParticipationRepository extends Repository<Participation, Long>
 
     List<Participation> findByProjectIdAndStatus(Long projectId, ParticipationStatus status);
 
+    // 결제 대기 중 이번 시각에 처리할 대상(결제 완료 확인 또는 개별 기한 만료)만 조회한다.
+    @Query("""
+            select p from Participation p join ParticipationPayment pay on pay.participationId = p.id
+            where p.project.id = :projectId and p.status = PAYMENT_PENDING
+                and (pay.status = com.jogakbo.domain.participation.entity.ParticipationPayment.Status.PAID
+                    or (pay.paidAt is null
+                        and pay.status not in (com.jogakbo.domain.participation.entity.ParticipationPayment.Status.REFUNDED)
+                        and pay.paymentDeadline <= :now))
+            """)
+    List<Participation> findPendingDueForAdvance(Long projectId, java.time.LocalDateTime now);
+
     List<Participation> findByProjectIdAndStatusIn(Long projectId, Collection<ParticipationStatus> statuses);
 
     @Query("""
