@@ -12,9 +12,9 @@ import java.time.LocalDateTime;
 public record TicketRefund(
         Long refundId,
         PaymentRefund.Status status,
-        @Schema(description = "TAKEDOWN 공동제작 내림, PAYMENT_INCOMPLETE 결제 미달 실패") PaymentRefund.Reason reason,
+        @Schema(description = "TAKEDOWN 공동제작 내림, PAYMENT_INCOMPLETE 결제 미달 실패, ESCROW_REFUND 체인 환불") PaymentRefund.Reason reason,
         @Schema(description = "환불 금액(원). 결제 합계 전액") int amount,
-        @Schema(description = "CARD_CANCEL 카드 취소, BANK_TRANSFER 계좌이체. 완료 전 null", nullable = true) PaymentRefund.CompletionMethod completionMethod,
+        @Schema(description = "CARD_CANCEL 카드 취소, BANK_TRANSFER 계좌이체, USDC_ESCROW 체인 환불. 완료 전 null", nullable = true) PaymentRefund.CompletionMethod completionMethod,
         @Schema(description = "팬이 지금 환불 계좌를 입력·수정할 수 있는지") boolean accountInputAvailable,
         LocalDateTime accountRequestedAt,
         @Schema(description = "제출한 계좌(끝 4자리만). 미제출이면 null", nullable = true) Account account,

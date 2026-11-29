@@ -24,8 +24,8 @@ public class PaymentRefund {
      * ACCOUNT_REQUESTED 팬에게 계좌 입력 요청, ACCOUNT_SUBMITTED 팬 계좌 제출(관리자 이체 대기),
      * COMPLETED 환불 완료, INTEGRATION_PENDING USDC 대체 환불 연동 대기. */
     public enum Status { PENDING, ACTION_REQUIRED, ACCOUNT_REQUESTED, ACCOUNT_SUBMITTED, COMPLETED, INTEGRATION_PENDING }
-    public enum Reason { TAKEDOWN, PAYMENT_INCOMPLETE }
-    public enum CompletionMethod { CARD_CANCEL, BANK_TRANSFER }
+    public enum Reason { TAKEDOWN, PAYMENT_INCOMPLETE, ESCROW_REFUND }
+    public enum CompletionMethod { CARD_CANCEL, BANK_TRANSFER, USDC_ESCROW }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -121,6 +121,12 @@ public class PaymentRefund {
         lastErrorCode = null;
         lastErrorMessage = null;
         updatedAt = now;
+    }
+
+    public void completeByEscrow(LocalDateTime at, LocalDateTime now) {
+        if (!"USDC".equals(paymentMethodType)) throw new IllegalStateException("Not a USDC refund");
+        status=Status.COMPLETED.name();completionMethod=CompletionMethod.USDC_ESCROW.name();
+        completedAt=at;nextAttemptAt=null;lastErrorCode=null;lastErrorMessage=null;updatedAt=now;
     }
 
     /** 실패를 기록한다. 3회째이거나 다시 시도해도 소용없는 실패면 관리자 처리로 넘긴다. */

@@ -13,6 +13,15 @@ import java.util.Optional;
 import java.util.Set;
 
 public interface ParticipationPaymentRepository extends Repository<ParticipationPayment, Long> {
+    @Query("""
+            select count(pay) from ParticipationPayment pay, Participation t
+            where pay.participationId=t.id and t.id=:id and pay.paymentMethodType=USDC
+              and pay.status in (WAITING,ACTION_REQUIRED,FAILED) and t.status=PAYMENT_PENDING
+              and t.project.status=PAYMENT and t.project.paymentCompletedAt is null
+              and t.project.failureDecisionPendingAt is null and pay.paymentDeadline>:now
+              and t.project.paymentDeadline>:now
+            """)
+    long countPayableUsdc(Long id, LocalDateTime now);
     ParticipationPayment save(ParticipationPayment payment);
 
     Optional<ParticipationPayment> findByParticipationId(Long participationId);

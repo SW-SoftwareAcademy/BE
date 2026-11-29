@@ -121,7 +121,8 @@ public class TicketQueryService {
         var member = members.findFan(memberId);
         var quote = exchangeRates.displayQuote(member.getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
-        if (ticket.getStatus() == ParticipationStatus.CANCELLED || ticket.getStatus() == ParticipationStatus.BOARDING
+        if ((ticket.getStatus() == ParticipationStatus.CANCELLED && ticket.getClosureReason() != Participation.ClosureReason.ESCROW_REFUND)
+                || ticket.getStatus() == ParticipationStatus.BOARDING
                 || ticket.getStatus() == ParticipationStatus.WAITING) {
             throw new CustomException(ParticipationErrorCode.PAYMENT_NOT_FOUND);
         }
@@ -132,7 +133,7 @@ public class TicketQueryService {
                 project.getId(), project.getTitle(), project.getArtist().getArtistName(), project.getStatus());
         var amounts = new TicketPaymentDetails.Amounts(payment.getUnitPrice(), payment.getItemAmount(),
                 payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
-                payment.getDutiesAndTaxes(), payment.getTotalAmount(), null, decimal(payment.getTotalAmountUsdc()),
+                payment.getDutiesAndTaxes(), payment.getTotalAmount(), payment.getTotalAmountUsdc(), decimal(payment.getTotalAmountUsdc()),
                 ticket.getEstimatedAmount());
         var display = new DisplayAmounts(quote.price(amounts.unitPrice()), quote.price(amounts.itemAmount()),
                 quote.price(amounts.bundleShippingFee()), quote.price(amounts.domesticShippingFee()),

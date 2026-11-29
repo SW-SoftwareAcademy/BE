@@ -110,6 +110,31 @@ public class ParticipationPayment {
         }
     }
 
+    public void snapshotUsdc(BigDecimal amount) {
+        if (totalAmountUsdc != null) return;
+        BigDecimal fixed = amount.setScale(6, java.math.RoundingMode.UNNECESSARY);
+        if (fixed.signum() <= 0 || fixed.precision() > 18) throw new IllegalArgumentException("Invalid USDC quote");
+        totalAmountUsdc = fixed;
+    }
+
+    public void recordEscrowDeposit(String hash, LocalDateTime at, LocalDateTime now) {
+        if (paymentMethodType != PaymentMethodType.USDC) throw new IllegalStateException("Not a USDC payment");
+        recordCardApproval(at, now);
+        txHash = hash;
+    }
+
+    public void recordEscrowRefund(LocalDateTime at, LocalDateTime now) {
+        if (paymentMethodType != PaymentMethodType.USDC) throw new IllegalStateException("Not a USDC payment");
+        status = Status.REFUNDED;refundedAt = at;updatedAt = now;
+    }
+
+    public void recordEscrowDepositForReview(String hash, LocalDateTime at, LocalDateTime now) {
+        if (paymentMethodType != PaymentMethodType.USDC) throw new IllegalStateException("Not a USDC payment");
+        status = Status.ACTION_REQUIRED;txHash=hash;paidAt=at;updatedAt=now;
+        lastFailureCode="WEB3_DEPOSIT_REVIEW";
+        lastFailureMessage="체인 예치 내역을 확인하고 있어요.";
+    }
+
     public void expire(LocalDateTime now) {
         if (!hasBeenPaid()) {
             status = Status.EXPIRED;
