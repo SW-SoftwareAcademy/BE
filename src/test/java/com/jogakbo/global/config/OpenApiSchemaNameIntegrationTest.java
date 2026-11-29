@@ -100,6 +100,11 @@ class OpenApiSchemaNameIntegrationTest {
                     // PortOne intentionally returns HTTP 200 without a body.
                     if (path.getKey().equals("/api/v1/payments/webhook/portone")) return;
                     var content = response.getValue().path("content");
+                    // HTTP 204 must not declare a response body.
+                    if (response.getKey().equals("204")) {
+                        if (!content.isEmpty()) failures.add(path.getKey() + " " + operation.getKey() + ": 204에 content 있음");
+                        return;
+                    }
                     if (content.isEmpty()) failures.add(path.getKey() + " " + operation.getKey() + ": content 없음");
                     content.properties().forEach(media -> {
                         var schema = media.getValue().path("schema");
