@@ -25,7 +25,7 @@ public record ProjectSummary(Long projectId, String title, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
                                  com.jogakbo.domain.project.entity.ProjectStatus status) {}
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,
-                          int domesticShippingFee, int dutiesAndTaxes, int totalAmount, Integer totalAmountUsd,
+                          int domesticShippingFee, int dutiesAndTaxes, int totalAmount, java.math.BigDecimal totalAmountUsd,
                           String totalAmountUsdc, Long quotedTotalAmount) {}
     public record Method(PaymentMethodType type, Card card, String usdcBalance) {}
     public record Card(Long cardId, String brand, String last4) {}

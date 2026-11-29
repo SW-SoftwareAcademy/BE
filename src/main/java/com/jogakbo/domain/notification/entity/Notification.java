@@ -22,7 +22,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "notifications", indexes = {
         @Index(name = "idx_notifications_member_created", columnList = "member_id,created_at,id"),
-        @Index(name = "idx_notifications_member_unread", columnList = "member_id,is_read,id")
+        @Index(name = "idx_notifications_member_unread", columnList = "member_id,is_read,id"),
+        @Index(name = "idx_notifications_visible", columnList = "member_id,deleted_at,created_at,id")
 })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification {
@@ -55,6 +56,7 @@ public class Notification {
     private boolean read;
 
     private LocalDateTime readAt;
+    private LocalDateTime deletedAt;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -72,7 +74,7 @@ public class Notification {
     public enum Type {
         PAYMENT_REQUEST, RECRUIT_RESULT, ARTIST_UPDATE, PROPOSAL_RESULT, NEW_PROJECT, ARTIST_APPLICATION_RESULT,
         SURVEY, SURVEY_CLOSING, PROJECT_OPENED, SURVEY_RESULT, REPORT_RESULT, ARTIST_CHANGE_RESULT, ACCOUNT_NOTICE, OPERATION_NOTICE,
-        SETTLEMENT_NOTICE, SUPPORT_ANSWER, REFUND_NOTICE
+        SETTLEMENT_NOTICE, SUPPORT_ANSWER, REFUND_NOTICE, PROJECT_DEPARTED
     }
 
     public enum TargetType {

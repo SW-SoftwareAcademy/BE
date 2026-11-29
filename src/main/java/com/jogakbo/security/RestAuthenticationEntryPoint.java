@@ -26,7 +26,8 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
             HttpServletResponse response,
             AuthenticationException authenticationException
     ) throws IOException {
-        GlobalErrorCode errorCode = GlobalErrorCode.AUTHENTICATION_REQUIRED;
+        com.jogakbo.global.exception.BaseErrorCode errorCode = request.getRequestURI().startsWith("/api/v1/web3/")
+                ? com.jogakbo.domain.web3.exception.Web3ErrorCode.UNAUTHORIZED : GlobalErrorCode.AUTHENTICATION_REQUIRED;
         response.setStatus(errorCode.getHttpStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

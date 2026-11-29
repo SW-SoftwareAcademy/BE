@@ -106,6 +106,23 @@ public class PaymentRefundService {
                 lang -> RefundMessages.text(lang, event));
     }
 
+    /** 검증한 체인 환불을 프로젝트 잠금 트랜잭션에서 반영한다. */
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void completeEscrow(ParticipationPayment payment, com.jogakbo.domain.participation.entity.Participation ticket,
+                               LocalDateTime at, LocalDateTime now) {
+        var refund = refunds.findByPaymentId(payment.getId()).orElseGet(() -> refunds.save(
+                PaymentRefund.open(payment, ticket, PaymentRefund.Reason.ESCROW_REFUND, now)));
+        if (refund.status() == PaymentRefund.Status.COMPLETED) throw new IllegalStateException("Refund already completed by another operation");
+        refund.completeByEscrow(at, now);
+        payment.recordEscrowRefund(at, now);
+        if (!com.jogakbo.domain.participation.entity.ParticipationStatus.PAST.contains(ticket.getStatus())) {
+            ticket.close(com.jogakbo.domain.participation.entity.ParticipationStatus.CANCELLED,
+                    com.jogakbo.domain.participation.entity.Participation.ClosureReason.ESCROW_REFUND, at);
+        }
+        refreshProject(ticket.getProject().getId());
+        notifyFan(refund, "COMPLETED");
+    }
+
     public record Summary(String status, int payments, int card, int usdc) {
         public Map<String, Object> asMap() {
             return Map.of("status", status, "payments", payments, "card", card, "usdc", usdc);

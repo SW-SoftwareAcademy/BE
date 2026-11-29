@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 class TicketPaymentOpening {
     private final ParticipationPaymentRepository payments;
     private final NotificationPublisher notifications;
+    private final com.jogakbo.domain.web3.service.EscrowOrderRegistry escrowOrders;
 
     // Invoked under the caller's project lock.
     void open(Participation ticket, ProjectCountry country, LocalDateTime deadline) {
@@ -26,7 +27,8 @@ class TicketPaymentOpening {
         if (estimate.dutiesAndTaxes() == null) {
             throw new IllegalStateException("결제에 필요한 관부가세율이 없습니다. participationId=" + ticket.getId());
         }
-        payments.save(ParticipationPayment.waiting(ticket, estimate, deadline));
+        var payment = payments.save(ParticipationPayment.waiting(ticket, estimate, deadline));
+        escrowOrders.open(ticket, payment);
         notifications.publish(ticket.getMemberId(), new NotificationPublisher.Notice(
                 Notification.Type.PAYMENT_REQUEST, Notification.TargetType.PARTICIPATION, ticket.getId(),
                 NotificationPublisher.PushPreference.PAYMENT, null), language -> switch (language) {

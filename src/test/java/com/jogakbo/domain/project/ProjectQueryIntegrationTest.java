@@ -303,6 +303,7 @@ class ProjectQueryIntegrationTest {
 
         mvc.perform(get(PROJECTS + "/{id}", failed))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
                 .andExpect(jsonPath("$.data.failure.reason").value("GOAL_NOT_REACHED"))
                 .andExpect(jsonPath("$.data.failure.currentQuantity").value(15));
 
@@ -319,9 +320,9 @@ class ProjectQueryIntegrationTest {
         mvc.perform(get(PROJECTS + "/{id}", Long.MAX_VALUE)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT404_01"));
         if (!usesH2()) {
-            long draft = saveProject(artist, "draft", "DRAFT", 0, END);
-            mvc.perform(get(PROJECTS + "/{id}", draft)).andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("PROJECT404_01"));
+            // DRAFT는 현재 ProjectStatus에 없으며 실제 MySQL CHECK도 저장을 허용하지 않는다.
+            assertThatExceptionOfType(DataAccessException.class)
+                    .isThrownBy(() -> saveProject(artist, "draft", "DRAFT", 0, END));
         }
     }
 

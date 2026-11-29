@@ -1,0 +1,13 @@
+package com.jogakbo.domain.web3.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public record EscrowResponse(String orderId,
+        @Schema(allowableValues={"NONE","CREATED","FUNDED","SHIPPED","DISPUTED","RELEASED","REFUNDED"}) String state,
+        @Schema(description="USDC 최소 단위 정수 문자열(소수6자리)",nullable=true) String amount,
+        OffsetDateTime shipDeadline, Pending pending, List<Transaction> transactions,List<String> nextActions) {
+    public record Pending(String kind,String challengeId,String txHash){}
+    public record Transaction(String kind,String txHash,long blockNumber,OffsetDateTime confirmedAt){}
+}

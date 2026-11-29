@@ -1,16 +1,24 @@
 package com.jogakbo.domain.artist.dto.response;
 
 import com.jogakbo.domain.translation.dto.TranslationView;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 /** 작가 홈 할 일. type으로 종류를 구분하며 종류마다 필드가 다르다. */
 @Schema(name = "ArtistTodo", oneOf = {ArtistTodo.PaymentReminder.class, ArtistTodo.Shipment.class, ArtistTodo.Proposal.class},
-        discriminatorProperty = "type")
+        discriminatorProperty = "type", discriminatorMapping = {
+        @DiscriminatorMapping(value = "PAYMENT_REMINDER", schema = ArtistTodo.PaymentReminder.class),
+        @DiscriminatorMapping(value = "SHIPMENT", schema = ArtistTodo.Shipment.class),
+        @DiscriminatorMapping(value = "PROPOSAL", schema = ArtistTodo.Proposal.class)})
 public sealed interface ArtistTodo {
+    @JsonProperty("type")
+    @Schema(description = "할 일 종류", allowableValues = {"PAYMENT_REMINDER", "SHIPMENT", "PROPOSAL"})
+    String type();
 
     @Schema(name = "ArtistTodoPaymentReminder", description = "결제 진행 중인 공동제작의 결제 다시 알리기")
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})

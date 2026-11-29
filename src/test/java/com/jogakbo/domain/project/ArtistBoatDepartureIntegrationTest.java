@@ -12,6 +12,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** GET /api/v1/artists/{id}/boats: 출항일과 마지막 발송일 */
 class ArtistBoatDepartureIntegrationTest extends AppFeedbackTestSupport {
     @Test
+    void 작가_나룻배는_수량과_별개인_금액_목표와_100을_넘는_달성률을_준다() throws Exception {
+        long project = saveProject("RECRUITING", 0);
+        jdbc.update("UPDATE projects SET goal_amount = 95000, goal_quantity = 30, current_quantity = 12 WHERE id = ?", project);
+        open(project, LocalDateTime.now().plusDays(2));
+        mvc.perform(get("/api/v1/artists/{id}/boats", artistOf(project)).param("status", "UPCOMING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.projectId == " + project + ")].goalAmount").value(contains(95000)))
+                .andExpect(jsonPath("$.data.content[?(@.projectId == " + project + ")].fundedAmount").value(contains(126000)))
+                .andExpect(jsonPath("$.data.content[?(@.projectId == " + project + ")].achievementRate").value(contains(133)));
+    }
+
+    @Test
     void 작가_나룻배는_출항일과_마지막_발송일을_준다() throws Exception {
         long project = saveProject("PRODUCTION", 0);
         long artist = artistOf(project);
