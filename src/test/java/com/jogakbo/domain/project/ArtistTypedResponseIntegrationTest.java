@@ -80,6 +80,33 @@ class ArtistTypedResponseIntegrationTest extends AppFeedbackTestSupport {
                         .value("#/components/schemas/BaseResponseArtistSettlementPage"));
     }
 
+    @Test
+    void Swagger_할_일의_type에_세_종류와_매핑이_노출된다() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        var schemas = json.readTree(body).path("components").path("schemas");
+        assertThat(schemas.path("ArtistTodo").path("properties").path("type").path("enum"))
+                .isEqualTo(json.readTree("[\"PAYMENT_REMINDER\",\"SHIPMENT\",\"PROPOSAL\"]"));
+        assertThat(schemas.path("ArtistTodo").path("discriminator").path("mapping").path("PAYMENT_REMINDER").asText())
+                .isEqualTo("#/components/schemas/ArtistTodoPaymentReminder");
+        assertThat(schemas.path("ArtistTodoPaymentReminder").path("properties").path("type").path("enum"))
+                .isEqualTo(json.readTree("[\"PAYMENT_REMINDER\"]"));
+        assertThat(schemas.path("ArtistTodoShipment").path("properties").path("type").path("enum"))
+                .isEqualTo(json.readTree("[\"SHIPMENT\"]"));
+        assertThat(schemas.path("ArtistTodoProposal").path("properties").path("type").path("enum"))
+                .isEqualTo(json.readTree("[\"PROPOSAL\"]"));
+    }
+
+    @Test
+    void Swagger_작가_나룻배_금액과_내림_환불상태를_문서화한다() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.ArtistProjectBoat.properties.goalAmount.type").value("integer"))
+                .andExpect(jsonPath("$.components.schemas.ArtistProjectBoat.properties.fundedAmount.type").value("integer"))
+                .andExpect(jsonPath("$.components.schemas.ArtistProjectBoat.properties.achievementRate.type").value("integer"))
+                .andExpect(jsonPath("$.components.schemas.ProjectDetailResponse.properties.refundStatus.enum")
+                        .value(org.hamcrest.Matchers.contains("NO_REFUND", "IN_PROGRESS", "ACTION_REQUIRED", "INTEGRATION_PENDING", "COMPLETED", "POLICY_PENDING")));
+    }
+
     private JsonNode data(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String token) throws Exception {
         String body = mvc.perform(request.header("Authorization", token)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);

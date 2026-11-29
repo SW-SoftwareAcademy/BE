@@ -27,7 +27,13 @@ public class NotificationController {
     private final NotificationInboxService inbox;
 
     @Operation(summary = "알림 목록 조회",
-            description = "내 알림을 최신순으로 조회합니다. unreadCount는 조회 페이지와 관계없이 내 전체 미읽음 수입니다.")
+            description = """
+                    내 알림을 최신순으로 조회합니다. unreadCount는 조회 페이지와 관계없이 내 전체 미읽음 수입니다.
+                    수신 설정은 푸시 전달 여부에만 적용되며 저장된 알림은 설정을 꺼도 목록에 남습니다.
+                    현재 기간 만료 필터·자동 삭제는 구현되어 있지 않으며 보관 기간 정책은 미확정입니다.
+                    나라별 발송 완료 알림은 ARTIST_UPDATE(target.type=PARTICIPATION)입니다.
+                    출항 자체(제작 시작/제작 완료)의 별도 알림 발행은 현재 구현되어 있지 않습니다.
+                    """)
     @GetMapping
     public BaseResponse<NotificationListResponse> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
