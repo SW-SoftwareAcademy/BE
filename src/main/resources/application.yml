@@ -94,11 +94,11 @@ app:
     # iOS 유니버설 링크 앱 ID(TEAMID.번들ID, 쉼표 구분). 비우면 apple-app-site-association은 404
     ios-app-ids: ${APP_LINKS_IOS_APP_IDS:}
     android-package: ${APP_LINKS_ANDROID_PACKAGE:com.jogakbo.app}
-    # 앱 팀이 제공한 디버그 서명. 릴리스/Play 서명 추가 시 기존 지문을 포함해 쉼표로 설정한다.
+    # 앱 팀이 제공한 디버그·업로드 키 서명. 운영 환경변수에도 두 지문을 함께 설정한다.
     # APP_LINKS_ANDROID_SHA256을 명시적으로 비우면 assetlinks.json은 404
-    android-sha256-fingerprints: ${APP_LINKS_ANDROID_SHA256:FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C}
+    android-sha256-fingerprints: ${APP_LINKS_ANDROID_SHA256:FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C,3F:99:3C:EA:44:5F:70:4C:8E:60:19:27:D2:5B:34:AE:2B:5F:36:B2:7C:64:14:59:84:48:9D:A9:42:EF:24:92}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,https://jogakbo-admin.vercel.app}
   google:
     client-id: ${GOOGLE_CLIENT_ID:}
   fcm:

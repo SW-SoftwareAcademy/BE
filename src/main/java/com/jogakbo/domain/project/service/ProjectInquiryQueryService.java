@@ -24,7 +24,8 @@ public class ProjectInquiryQueryService {
         Project project = projects.findByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         String artistName = project.getArtist().getArtistName();
+        Long artistMemberId = project.getArtist().getMember().getId();
         return PageResponse.from(inquiries.findByProjectIdOrderByCreatedAtDescIdDesc(projectId, pageable)
-                .map(inquiry -> ProjectInquiryItem.from(inquiry, memberId, artistName)));
+                .map(inquiry -> ProjectInquiryItem.from(inquiry, memberId, artistMemberId, artistName)));
     }
 }
