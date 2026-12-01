@@ -49,7 +49,7 @@ public class ProjectInquiryService {
                     .setParameter("writer", memberId).setParameter("key", hash).getResultStream().findFirst();
             if (previous.isPresent()) {
                 if (!fingerprint.equals(previous.get().getFingerprint())) throw conflict();
-                return created(previous.get());
+                return created(previous.get(), em.find(Project.class, previous.get().getProjectId()).getTitle());
             }
         }
         Project project = visibleProject(projectId);
@@ -64,7 +64,7 @@ public class ProjectInquiryService {
                 language -> new NotificationPublisher.Text(
                         label(language, "새 작가 문의가 도착했어요", "New project inquiry", "新しいお問い合わせ", "May bagong tanong"),
                         preview(request.content())));
-        return created(inquiry);
+        return created(inquiry, project.getTitle());
     }
 
     @Transactional(readOnly = true)
@@ -81,7 +81,8 @@ public class ProjectInquiryService {
         var rows = query.setFirstResult(Math.toIntExact((long) page * size)).setMaxResults(size).getResultStream()
                 .map(i -> {
                     Project p = em.find(Project.class, i.getProjectId());
-                    return new ProjectInquiryResponses.Item(i.getId(), p.getTitle(), i.getStatus(), i.getCreatedAt(),
+                    return new ProjectInquiryResponses.Item(i.getId(), p.getTitle(), ProjectInquiryResponses.CATEGORY,
+                            i.getStatus(), i.getCreatedAt(),
                             i.getAnsweredAt(), new ProjectInquiryResponses.Project(p.getId(), p.getTitle()));
                 }).toList();
         return new ProjectInquiryResponses.Page(rows, pageInfo(page, size, total), counts(memberId, null));
@@ -93,7 +94,8 @@ public class ProjectInquiryService {
         ProjectInquiry i = find(id);
         if (!i.getWriter().getId().equals(memberId)) throw missing();
         Project p = em.find(Project.class, i.getProjectId());
-        return new ProjectInquiryResponses.Detail(i.getId(), p.getTitle(), i.getContent(), i.isSecret(),
+        return new ProjectInquiryResponses.Detail(i.getId(), ProjectInquiryResponses.CATEGORY, p.getTitle(),
+                i.getContent(), i.isSecret(),
                 i.getStatus(), i.getCreatedAt(), answer(i, p),
                 new ProjectInquiryResponses.ProjectDetail(p.getId(), p.getTitle(), p.getStatus()));
     }
@@ -117,8 +119,9 @@ public class ProjectInquiryService {
         var rows = query.setFirstResult(Math.toIntExact((long) page * size)).setMaxResults(size).getResultStream()
                 .map(i -> {
                     Project p = em.find(Project.class, i.getProjectId());
-                    return new ProjectInquiryResponses.ArtistItem(i.getId(), p.getTitle(), i.getStatus(),
-                            i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), i.getWriter().getId(),
+                    return new ProjectInquiryResponses.ArtistItem(i.getId(), p.getTitle(),
+                            ProjectInquiryResponses.CATEGORY, i.getStatus(),
+                            i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), "FAN", i.getWriter().getId(),
                             p.getTitle(), p.getId(), i.isSecret());
                 }).toList();
         return new ProjectInquiryResponses.ArtistPage(rows, pageInfo(page, size, total),
@@ -197,9 +200,10 @@ public class ProjectInquiryService {
     }
 
     private static ProjectInquiryResponses.ArtistDetail artistDetail(ProjectInquiry i, Project p) {
-        return new ProjectInquiryResponses.ArtistDetail(i.getId(), p.getTitle(), i.getContent(), i.isSecret(),
+        return new ProjectInquiryResponses.ArtistDetail(i.getId(), ProjectInquiryResponses.CATEGORY, p.getTitle(),
+                i.getContent(), i.isSecret(),
                 i.getStatus(), i.getCreatedAt(), answer(i, p), i.getVersion(),
-                new ProjectInquiryResponses.Member(i.getWriter().getId(), i.getWriter().getNickname()),
+                new ProjectInquiryResponses.Member(i.getWriter().getId(), i.getWriter().getNickname(), "FAN"),
                 p.getId(), p.getTitle());
     }
 
@@ -208,8 +212,9 @@ public class ProjectInquiryService {
                 new ProjectInquiryResponses.Answer(i.getAnswerContent(), p.getArtist().getArtistName(), i.getAnsweredAt());
     }
 
-    private static ProjectInquiryResponses.Created created(ProjectInquiry i) {
-        return new ProjectInquiryResponses.Created(i.getId(), i.getProjectId(), i.getStatus(), i.getCreatedAt());
+    private static ProjectInquiryResponses.Created created(ProjectInquiry i, String projectTitle) {
+        return new ProjectInquiryResponses.Created(i.getId(), ProjectInquiryResponses.CATEGORY, projectTitle,
+                i.getProjectId(), i.getStatus(), i.getCreatedAt());
     }
 
     private static PageInfo pageInfo(int page, int size, long total) {

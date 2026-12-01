@@ -22,6 +22,8 @@ class ProjectInquiryWriteIntegrationTest extends ProjectLifecycleTestSupport {
                 .header("Idempotency-Key", "one").contentType(MediaType.APPLICATION_JSON).content(create);
         long inquiry = json.readTree(mvc.perform(request).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString()).at("/data/inquiryId").asLong();
+        mvc.perform(get(PROJECTS + "/inquiries/me").header("Authorization", fan))
+                .andExpect(jsonPath("$.data.content[0].category").value("PROJECT"));
         mvc.perform(post(PROJECTS + "/" + project + "/inquiries").header("Authorization", fan)
                 .header("Idempotency-Key", "one").contentType(MediaType.APPLICATION_JSON).content(create))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.inquiryId").value(inquiry));

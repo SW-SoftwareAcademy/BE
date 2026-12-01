@@ -10,24 +10,27 @@ import java.util.Map;
 
 public final class ProjectInquiryResponses {
     private ProjectInquiryResponses() {}
+    public static final String CATEGORY = "PROJECT";
 
-    public record Created(Long inquiryId, Long projectId, ProjectInquiry.Status status, LocalDateTime createdAt) {}
+    public record Created(Long inquiryId, String category, String title, Long projectId,
+                          ProjectInquiry.Status status, LocalDateTime createdAt) {}
     public record Page(List<Item> content, PageInfo pageInfo, Map<String, Long> counts) {}
     public record ArtistPage(List<ArtistItem> content, PageInfo pageInfo, Map<String, Long> counts) {}
-    public record Item(Long inquiryId, String title, ProjectInquiry.Status status, LocalDateTime createdAt,
+    public record Item(Long inquiryId, String title, String category, ProjectInquiry.Status status, LocalDateTime createdAt,
                        LocalDateTime answeredAt, Project project) {}
-    public record ArtistItem(Long inquiryId, String title, ProjectInquiry.Status status, LocalDateTime createdAt,
-                             LocalDateTime answeredAt, String memberNickname, Long memberId,
+    public record ArtistItem(Long inquiryId, String title, String category, ProjectInquiry.Status status,
+                             LocalDateTime createdAt, LocalDateTime answeredAt, String memberNickname,
+                             String memberType, Long memberId,
                              String projectTitle, Long projectId, boolean secret) {}
     public record Project(Long projectId, String title) {}
     public record ProjectDetail(Long projectId, String title, ProjectStatus status) {}
     public record Answer(String content, String answeredBy, LocalDateTime answeredAt) {}
-    public record Detail(Long inquiryId, String title, String content, boolean secret, ProjectInquiry.Status status,
+    public record Detail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                          LocalDateTime createdAt, Answer answer, ProjectDetail project) {}
-    public record ArtistDetail(Long inquiryId, String title, String content, boolean secret, ProjectInquiry.Status status,
+    public record ArtistDetail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                                LocalDateTime createdAt, Answer answer, long version, Member member, Long projectId,
                                String projectTitle) {}
-    public record Member(Long memberId, String nickname) {}
+    public record Member(Long memberId, String nickname, String memberType) {}
     public record Delivery(String inApp) {}
     public record Answered(Long inquiryId, ProjectInquiry.Status status, LocalDateTime answeredAt,
                            Delivery delivery, long version) {}
