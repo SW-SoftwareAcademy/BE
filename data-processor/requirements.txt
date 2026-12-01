@@ -1,2 +1,3 @@
-# PDF 본문 가공에만 필요. 임베딩/Qdrant 실행기는 표준 라이브러리를 사용합니다.
+# PDF extraction and MySQL report ingestion.
 pypdf==7.1.1
+mysql-connector-python==9.5.0

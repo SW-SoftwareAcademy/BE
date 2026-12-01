@@ -68,4 +68,4 @@ python -I run_tests.py ../../src/main/resources/jogakbichaek/segments.json test_
 
 ## 아직 없는 것
 
-- `embed_report.py`: 보고서 줄글 추출(OCR)·문단 나누기 → OpenAI 임베딩 → Qdrant 적재. Qdrant 컨테이너와 API 키가 준비되면 추가합니다. 추가할 때 `requirements.txt`에 의존성을 적습니다.
+- `embed_report.py`: 승인된 보고서 문단을 OpenAI로 임베딩하고 MySQL에 적재합니다. 기본은 dry-run이며 `--apply --budget-usd`가 필요합니다. 접속값은 환경변수로 전달합니다.

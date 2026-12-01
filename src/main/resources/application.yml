@@ -121,9 +121,6 @@ app:
   goods-analysis:
     reports:
       enabled: ${GOODS_ANALYSIS_REPORTS_ENABLED:false}
-      qdrant-url: ${QDRANT_URL:http://127.0.0.1:6333}
-      qdrant-api-key: ${QDRANT_API_KEY:}
-      collection: ${GOODS_ANALYSIS_REPORT_COLLECTION:jogakbichaek_reports_v1}
       corpus-version: ${GOODS_ANALYSIS_REPORT_CORPUS_VERSION:hallyu-2026-summary-v1}
       embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
       dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
