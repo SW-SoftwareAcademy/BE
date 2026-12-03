@@ -111,6 +111,8 @@ app:
     channel-key: ${PORTONE_CHANNEL_KEY:}
     api-secret: ${PORTONE_API_SECRET:}
     webhook-secret: ${PORTONE_WEBHOOK_SECRET:}
+    identity-channel-key: ${PORTONE_IDENTITY_CHANNEL_KEY:}
+    identity-allow-test: ${PORTONE_IDENTITY_ALLOW_TEST:false}
   jwt:
     access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:1800}
   mail:

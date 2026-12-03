@@ -23,6 +23,7 @@ public class PayoutAccountCipher {
         this.keyId=keyId;
         if(key==null || keyId.isBlank() || keyId.length()>20) log.warn("정산 계좌 암호화 설정이 없어 계좌 저장을 사용할 수 없습니다.");
     }
+    public boolean available() {return key!=null && !keyId.isBlank() && keyId.length()<=20;}
     public Encrypted encrypt(Long artistId,String account) {
         requireKey();
         byte[] iv=new byte[12];random.nextBytes(iv);
