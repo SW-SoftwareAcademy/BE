@@ -39,6 +39,7 @@ public class EscrowQueryService {
     private final EscrowOrderGate gate;
     private final ParticipationPaymentRepository payments;
     private final EscrowRpc rpc;
+    private final BoardingPassService passes;
 
     public EscrowResponse get(Long memberId, long participationId) {
         members.findUser(memberId);
@@ -85,7 +86,7 @@ public class EscrowQueryService {
                 none ? null : EscrowOrderRegistry.at(order.getShipDeadline()),
                 delivered == null ? null : EscrowOrderRegistry.at(delivered),
                 autoConfirm == null ? null : EscrowOrderRegistry.at(autoConfirm), pending(order, state), transactions,
-                nextActions(participationId, order, state, autoConfirm));
+                nextActions(participationId, order, state, autoConfirm), passes.issued(order, state));
     }
 
     /** 결제 조건이 아직 등록되지 않은 USDC 뱃표: 체인에 주문이 없음을 확인하고 NONE 으로 알린다. */
@@ -100,7 +101,7 @@ public class EscrowQueryService {
             throw new Web3Exception(Web3ErrorCode.CONFLICT, "체인에 이 뱃표 번호로 조각보에 등록되지 않은 주문이 있어요.",
                     Map.of("state", chain.state()));
         }
-        return new EscrowResponse(orderId, "NONE", null, null, null, null, null, List.of(), payable(participationId));
+        return new EscrowResponse(orderId, "NONE", null, null, null, null, null, List.of(), payable(participationId), null);
     }
 
     private List<String> nextActions(long participationId, EscrowOrder order, String state, Long autoConfirmAt) {

@@ -71,8 +71,13 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
     @Autowired com.jogakbo.domain.web3.service.EscrowOperatorService operations;
     @Autowired com.jogakbo.domain.member.repository.MemberRepository accounts;
 
+    private static final String PASS = "0x1039d81e29bd06592962194ee6ba5e29e44be854";
+    private static final String PASS_BASE = "https://api.timeto.asia/api/v1/web3/passes/";
+
     @BeforeEach void reset() {
         chain.reset();
+        chain.passContract = PASS;
+        chain.passBaseUri = PASS_BASE;
     }
 
     /** USDC 결제 대기 뱃표와 지갑 로그인까지 마친 구매자. 등록된 에스크로 주문은 없다. */
@@ -445,6 +450,66 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
         operations.releaseDue(0);
         assertThat(chain.sent).hasSize(4);
         assertThat(orders.findById(order).orElseThrow().getState()).isEqualTo("RELEASED");
+    }
+
+    @Test void boardingPassAppearsAfterDepositAndItsMetadataIsPublicWithoutOrderSecrets() throws Exception {
+        var c = prepare();
+        String admin = admin();
+        String tokenId = new BigInteger(EscrowAbi.orderId(c.ticket).substring(2), 16).toString();
+        code(get("/api/v1/web3/passes/{token}", tokenId), 404, "WEB3_404_01");
+        data(pay(c, UUID.randomUUID().toString()), 200);
+        var created = data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200);
+        assertThat(created.get("boardingPass").isNull()).isTrue();
+        code(get("/api/v1/web3/passes/{token}", tokenId), 404, "WEB3_404_01");
+
+        deposit(c);
+        var pass = data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200).get("boardingPass");
+        assertThat(pass.get("contractAddress").asText()).isEqualTo(PASS);
+        assertThat(pass.get("tokenId").asText()).isEqualTo(tokenId);
+        assertThat(pass.get("tokenUri").asText()).isEqualTo(PASS_BASE + tokenId);
+        chain.passBaseUri = "";
+        assertThat(data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200)
+                .get("boardingPass").get("tokenUri").isNull()).isTrue();
+
+        var response = mvc.perform(get("/api/v1/web3/passes/{token}", tokenId)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "public, max-age=60"))
+                .andExpect(jsonPath("$.success").doesNotExist()).andExpect(jsonPath("$.data").doesNotExist())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        var metadata = json.readTree(response);
+        assertThat(metadata.get("name").asText()).isEqualTo("조각보 탑승권 #" + c.ticket);
+        assertThat(metadata.get("description").asText()).contains("다른 지갑으로 옮길 수 없어요");
+        assertThat(metadata.get("attributes").findValuesAsText("trait_type")).containsExactly("상태", "공동제작", "탑승 번호");
+        assertThat(metadata.get("attributes").get(0).get("value").asText()).isEqualTo("결제 보관 중");
+        assertThat(metadata.get("attributes").get(1).get("value").asText()).isEqualTo("테스트 키링");
+        assertThat(metadata.get("attributes").get(2).get("value").asLong()).isEqualTo(c.ticket);
+        assertThat(metadata.get("image").asText()).startsWith("data:image/svg+xml;base64,");
+        String svg = new String(java.util.Base64.getDecoder().decode(metadata.get("image").asText().substring(26)),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(svg).contains("테스트 키링", "결제 보관 중", "탑승 인원");
+        var document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new java.io.ByteArrayInputStream(svg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(document.getDocumentElement().getTagName()).isEqualTo("svg");
+        assertThat(response + svg).doesNotContain(c.buyer, c.artist, "11500000");
+
+        jdbc.update("update projects set image_urls=" + jsonParameter() + " where id=?", "[\"/api/v1/files/pass-cover\"]", c.project);
+        data(shipment(admin, c.ticket, UUID.randomUUID().toString()), 200);
+        sync.sync(orders.findByParticipationId(c.ticket).orElseThrow().getId());
+        var shipped = json.readTree(mvc.perform(get("/api/v1/web3/passes/{token}", tokenId)).andReturn()
+                .getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(shipped.get("image").asText()).isEqualTo("http://localhost/api/v1/files/pass-cover");
+        assertThat(shipped.get("attributes").get(0).get("value").asText()).isEqualTo("배송 중");
+        data(delivery(admin, c.ticket, UUID.randomUUID().toString()), 200);
+        sync.sync(orders.findByParticipationId(c.ticket).orElseThrow().getId());
+        mvc.perform(get("/api/v1/web3/passes/{token}", tokenId)).andExpect(jsonPath("$.attributes[0].value").value("배송 도착"));
+        jdbc.update("update projects set status='TAKEN_DOWN' where id=?", c.project);
+        var hidden = json.readTree(mvc.perform(get("/api/v1/web3/passes/{token}", tokenId)).andReturn()
+                .getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(hidden.get("attributes").findValuesAsText("trait_type")).containsExactly("상태", "탑승 번호");
+        assertThat(hidden.get("image").asText()).startsWith("data:image/svg+xml;base64,");
+
+        for (String invalid : new String[]{"abc", "-1", "0x10", BigInteger.ONE.shiftLeft(256).toString(), "1".repeat(79), "12345"}) {
+            code(get("/api/v1/web3/passes/{token}", invalid), 404, "WEB3_404_01");
+        }
     }
 
     @Test void paymentScreenDoesNotShowTheStoredZeroAsTheBalanceOfALinkedWallet() throws Exception {

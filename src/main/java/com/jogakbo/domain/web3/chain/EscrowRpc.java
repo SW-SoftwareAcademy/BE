@@ -22,6 +22,7 @@ public class EscrowRpc {
     private final Web3Settings settings;
     private final RestClient client;
     private final AtomicLong ids = new AtomicLong();
+    private volatile String passContract;
     public EscrowRpc(Web3Settings settings, RestClient.Builder builder) {
         this.settings = settings;
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
@@ -108,6 +109,27 @@ public class EscrowRpc {
             return EscrowCalls.decodeOrder(call("eth_call", List.of(Map.of("to", settings.escrow(),
                     "data", data(EscrowCalls.getOrder(orderId))), tag)).asText());
         } catch (RuntimeException failure) { throw unavailable(); }
+    }
+
+    /** 탑승권 계약 주소. 설정이 없으면 에스크로의 boardingPass() 를 읽는다. 탑승권이 없는 계약이거나 읽지 못하면 빈 값. */
+    public Optional<String> boardingPass() {
+        if (!settings.boardingPass().isEmpty()) return Optional.of(settings.boardingPass());
+        if (passContract == null) {
+            try {
+                passContract = EscrowCalls.decodeAddressResult(call("eth_call", List.of(Map.of("to", settings.escrow(),
+                        "data", data(EscrowCalls.boardingPass())), "latest")).asText());
+            } catch (RuntimeException failure) { return Optional.empty(); }
+        }
+        return Optional.of(passContract);
+    }
+
+    /** 탑승권의 tokenURI. 계약에 baseURI 가 없거나 읽지 못하면 빈 값. */
+    public Optional<String> tokenUri(String contract, String orderId) {
+        try {
+            String uri = EscrowCalls.decodeString(call("eth_call", List.of(Map.of("to", contract,
+                    "data", data(EscrowCalls.tokenUri(orderId))), "latest")).asText());
+            return uri.isEmpty() ? Optional.empty() : Optional.of(uri);
+        } catch (RuntimeException failure) { return Optional.empty(); }
     }
 
     public long latestBlockNumber() {

@@ -38,6 +38,29 @@ public final class EscrowCalls {
                 word(BigInteger.valueOf(text.length)), padded);
     }
 
+    public static byte[] boardingPass() {
+        return selector("boardingPass()");
+    }
+
+    public static byte[] tokenUri(String orderId) {
+        return join(selector("tokenURI(uint256)"), word(orderId));
+    }
+
+    public static String decodeAddressResult(String result) {
+        if (result == null || !result.matches("0x[0-9a-fA-F]{64}")) throw new IllegalArgumentException("Invalid address result");
+        return decodeAddress(result, 0);
+    }
+
+    /** 문자열 하나를 돌려주는 호출의 응답: 위치(32) · 길이 · 32바이트 단위로 채운 UTF-8. */
+    public static String decodeString(String result) {
+        if (result == null || !result.matches("0x(?:[0-9a-fA-F]{64}){2,}") || !number(result, 0).equals(BigInteger.valueOf(32))) {
+            throw new IllegalArgumentException("Invalid string result");
+        }
+        int length = number(result, 1).intValueExact();
+        if (length < 0 || length > (result.length() - 130) / 2) throw new IllegalArgumentException("Invalid string length");
+        return new String(HexFormat.of().parseHex(result.substring(130, 130 + length * 2)), StandardCharsets.UTF_8);
+    }
+
     public static byte[] getOrder(String orderId) {
         return join(selector("getOrder(bytes32)"), word(orderId));
     }

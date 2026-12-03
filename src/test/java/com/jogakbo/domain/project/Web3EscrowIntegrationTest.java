@@ -75,7 +75,10 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
         var c=prepare();events(c,"CREATED","DEPOSITED");
         mvc.perform(get("/api/v1/web3/orders/{id}/escrow",c.ticket).header("Authorization",c.fan))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("FUNDED"))
-                .andExpect(jsonPath("$.data.amount").value("11500000"));
+                .andExpect(jsonPath("$.data.amount").value("11500000"))
+                // 탑승권이 없는 예전 계약을 읽는 동안에도 상태 조회는 그대로 된다
+                .andExpect(jsonPath("$.data.boardingPass").isEmpty())
+                .andExpect(jsonPath("$.data.deliveredAt").isEmpty());
         assertThat(paymentStatus(c)).isEqualTo("PAID");
         assertThat(jdbc.queryForObject("select status from participations where id=?",String.class,c.ticket)).isEqualTo("DEPARTURE_PENDING");
         sync.sync(c.order);assertThat(count(c)).isEqualTo(2);
@@ -307,8 +310,15 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
         /** 운영 지갑이 보낸 거래(테스트가 서명과 내용을 확인한다). */
         final List<SentTransaction> sent=new java.util.concurrent.CopyOnWriteArrayList<>();
         final Map<String,Long> receipts=new ConcurrentHashMap<>();
-        void reset(){logs.clear();calls.set(0);sent.clear();receipts.clear();chainId="0x14a34";wrongToken=false;reorg=false;rejectCalls=false;holdTransactions=false;beforeSigning=null;tip=102;jumpBlock=Long.MAX_VALUE;jumpSeconds=0;}
+        void reset(){logs.clear();calls.set(0);sent.clear();receipts.clear();chainId="0x14a34";wrongToken=false;reorg=false;rejectCalls=false;holdTransactions=false;beforeSigning=null;tip=102;jumpBlock=Long.MAX_VALUE;jumpSeconds=0;passContract=null;passBaseUri="";}
         record SentTransaction(String hash,SimulatedTransaction decoded){}
+        /** 탑승권 계약 주소. null 이면 boardingPass() 가 없는 예전 계약처럼 답한다. */
+        volatile String passContract,passBaseUri="";
+        static String stringResult(String value){
+            byte[] bytes=value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String hex=java.util.HexFormat.of().formatHex(bytes);
+            return "0x"+"%064x".formatted(32)+"%064x".formatted(bytes.length)+hex+"0".repeat((64-hex.length()%64)%64);
+        }
         static String hash(long block){return "0x"+"%064x".formatted(block);}
         ObjectNode event(long ticket,long deadline,String kind,long block){
             String signature=switch(kind){
@@ -404,6 +414,11 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
                 case "eth_chainId"->chainId;
                 case "eth_blockNumber"->"0x"+Long.toHexString(tip);
                 case "eth_call"->{String data=params.get(0).path("data").asText();
+                    if(data.equals("0x"+selector("boardingPass()"))){
+                        if(passContract==null)throw new IllegalStateException("no boarding pass");
+                        yield addressTopic(passContract);}
+                    if(data.startsWith("0x"+selector("tokenURI(uint256)")))
+                        yield stringResult(passBaseUri.isEmpty()?"":passBaseUri+new BigInteger(data.substring(10),16));
                     if(data.startsWith("0x"+selector("getOrder(bytes32)"))){String tag=params.get(1).asText();
                         yield order("0x"+data.substring(10),tag.equals("latest")?tip:Long.parseLong(tag.substring(2),16));}
                     yield "0x"+"0".repeat(24)+(wrongToken?BUYER.substring(2):"036cbd53842c5426634e7929541ec2318f3dcf7e");}
