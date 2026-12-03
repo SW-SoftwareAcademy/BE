@@ -6,4 +6,5 @@ public interface EscrowEventRepository extends JpaRepository<EscrowEventLog, Lon
     boolean existsByTxHashAndLogIndex(String txHash, long logIndex);
     java.util.Optional<EscrowEventLog> findByTxHashAndLogIndex(String txHash,long logIndex);
     List<EscrowEventLog> findByOrderIdOrderByBlockNumberAscLogIndexAsc(String orderId);
+    List<EscrowEventLog> findByTxHashIn(java.util.Collection<String> txHashes);
 }

@@ -46,7 +46,7 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
     @Autowired com.jogakbo.domain.participation.repository.ParticipationRepository ticketRows;
     @Autowired com.jogakbo.domain.participation.repository.ParticipationPaymentRepository paymentRows;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
-    @BeforeEach void reset(){chain.logs.clear();chain.calls.set(0);chain.chainId="0x14a34";chain.wrongToken=false;chain.reorg=false;chain.tip=102;}
+    @BeforeEach void reset(){chain.reset();}
 
     record Case(long project,long ticket,long order,String fan,long deadline){}
     Case prepare(){
@@ -264,8 +264,15 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
         final AtomicInteger calls=new AtomicInteger();
         final Instant base=Instant.now().minusSeconds(120);
         volatile String chainId="0x14a34";
-        volatile boolean wrongToken,reorg;
+        volatile boolean wrongToken,reorg,rejectCalls,holdTransactions;
+        /** 운영 지갑이 서명하기 직전(가스 추정)에 끼어드는 변경을 흉내 낸다. */
+        volatile Runnable beforeSigning;
         volatile long tip=102;
+        /** 운영 지갑이 보낸 거래(테스트가 서명과 내용을 확인한다). */
+        final List<SentTransaction> sent=new java.util.concurrent.CopyOnWriteArrayList<>();
+        final Map<String,Long> receipts=new ConcurrentHashMap<>();
+        void reset(){logs.clear();calls.set(0);sent.clear();receipts.clear();chainId="0x14a34";wrongToken=false;reorg=false;rejectCalls=false;holdTransactions=false;beforeSigning=null;tip=102;}
+        record SentTransaction(String hash,SimulatedTransaction decoded){}
         static String hash(long block){return "0x"+"%064x".formatted(block);}
         ObjectNode event(long ticket,long deadline,String kind,long block){
             String signature=switch(kind){
@@ -285,18 +292,78 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
             log.put("blockNumber","0x"+Long.toHexString(block));log.put("blockHash",hash(block));
             log.put("transactionHash",hash(block+10000+ticket*100));log.put("logIndex","0x0");return log;
         }
+        /** 해당 블록까지의 이벤트로 계약 getOrder 응답(5워드)을 만든다. */
+        String order(String orderId,long block){
+            String[] words={"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64)};int state=0;
+            for(var log:logs.getOrDefault(orderId,List.of())){
+                if(Long.parseLong(log.path("blockNumber").asText().substring(2),16)>block)continue;
+                String topic=log.path("topics").get(0).asText();
+                if(topic.equals(EscrowAbi.hash("OrderCreated(bytes32,address,address,uint256,uint64)"))){
+                    words=new String[]{log.path("topics").get(2).asText().substring(2),log.path("topics").get(3).asText().substring(2),
+                            log.path("data").asText().substring(2,66),log.path("data").asText().substring(66)};state=1;
+                } else if(topic.equals(EscrowAbi.hash("Deposited(bytes32,address,uint256)")))state=2;
+                else if(topic.equals(EscrowAbi.hash("ShipmentConfirmed(bytes32)")))state=3;
+                else if(topic.equals(EscrowAbi.hash("DisputeOpened(bytes32,address)")))state=4;
+                else if(topic.equals(EscrowAbi.hash("Released(bytes32,address,uint256)")))state=5;
+                else state=6;
+            }
+            return "0x"+String.join("",words)+"%064x".formatted(state);
+        }
+        static String addressTopic(String address){return "0x"+"0".repeat(24)+address.substring(2);}
+        void append(String orderId,String signature,long block,String hash,int index,String data,String... topics){
+            var log=mapper.createObjectNode();var list=log.putArray("topics").add(EscrowAbi.hash(signature)).add(orderId);
+            for(String topic:topics)list.add(topic);
+            log.put("data","0x"+data);log.put("removed",false);log.put("address",CONTRACT);
+            log.put("blockNumber","0x"+Long.toHexString(block));log.put("blockHash",hash(block));
+            log.put("transactionHash",hash);log.put("logIndex","0x"+Integer.toHexString(index));
+            logs.computeIfAbsent(orderId,key->new java.util.concurrent.CopyOnWriteArrayList<>()).add(log);
+        }
+        private synchronized String execute(String raw){
+            var transaction=SimulatedTransaction.decode(raw);
+            if(holdTransactions){sent.add(new SentTransaction(transaction.hash(),transaction));return transaction.hash();}
+            String hash=transaction.hash(),input=transaction.input(),orderId="0x"+input.substring(8,72);
+            long block=tip+1;String current=order(orderId,tip);int state=Integer.parseInt(current.substring(current.length()-1));
+            if(input.startsWith(selector("createOrder(bytes32,address,address,uint256,uint64)"))){
+                if(state!=0)throw new IllegalStateException("exists");
+                append(orderId,"OrderCreated(bytes32,address,address,uint256,uint64)",block,hash,0,input.substring(200,328),
+                        "0x"+input.substring(72,136),"0x"+input.substring(136,200));
+            } else if(input.startsWith(selector("confirmShipment(bytes32)"))){
+                if(state!=2)throw new IllegalStateException("state");
+                append(orderId,"ShipmentConfirmed(bytes32)",block,hash,0,"");
+            } else if(input.startsWith(selector("resolveDispute(bytes32,bool,string)"))){
+                if(state!=4)throw new IllegalStateException("state");
+                boolean refund=input.charAt(135)=='1';
+                append(orderId,refund?"Refunded(bytes32,address,uint256)":"Released(bytes32,address,uint256)",block,hash,1,
+                        current.substring(130,194),"0x"+current.substring(refund?2:66,refund?66:130));
+            } else throw new IllegalStateException("unknown call");
+            tip=block+2;receipts.put(hash,block);sent.add(new SentTransaction(hash,transaction));return hash;
+        }
+        static String selector(String signature){return EscrowAbi.hash(signature).substring(2,10);}
         byte[] reply(byte[] body) throws java.io.IOException {
             calls.incrementAndGet();JsonNode request=mapper.readTree(body);JsonNode params=request.path("params");
+            if(rejectCalls&&request.path("method").asText().equals("eth_estimateGas"))
+                return mapper.writeValueAsBytes(Map.of("jsonrpc","2.0","id",request.path("id").asLong(),"error",Map.of("code",3,"message","execution reverted")));
+            if(beforeSigning!=null&&request.path("method").asText().equals("eth_estimateGas")){var action=beforeSigning;beforeSigning=null;action.run();}
             Object result=switch(request.path("method").asText()){
                 case "eth_chainId"->chainId;
                 case "eth_blockNumber"->"0x"+Long.toHexString(tip);
-                case "eth_call"->"0x"+"0".repeat(24)+(wrongToken?BUYER.substring(2):"036cbd53842c5426634e7929541ec2318f3dcf7e");
+                case "eth_call"->{String data=params.get(0).path("data").asText();
+                    if(data.startsWith("0x"+selector("getOrder(bytes32)"))){String tag=params.get(1).asText();
+                        yield order("0x"+data.substring(10),tag.equals("latest")?tip:Long.parseLong(tag.substring(2),16));}
+                    yield "0x"+"0".repeat(24)+(wrongToken?BUYER.substring(2):"036cbd53842c5426634e7929541ec2318f3dcf7e");}
+                case "eth_getTransactionCount"->"0x"+Integer.toHexString(sent.size());
+                case "eth_gasPrice"->"0x3b9aca00";
+                case "eth_estimateGas"->"0x30d40";
+                case "eth_sendRawTransaction"->execute(params.get(0).asText());
+                case "eth_getTransactionReceipt"->{Long block=receipts.get(params.get(0).asText());
+                    yield block==null?null:Map.of("status","0x1","blockNumber","0x"+Long.toHexString(block));}
                 case "eth_getBlockByNumber"->{long n=Long.parseLong(params.get(0).asText().substring(2),16);yield Map.of("number",params.get(0).asText(),"hash",reorg?hash(n+100):hash(n),"timestamp","0x"+Long.toHexString(base.plusSeconds(n).getEpochSecond()));}
                 case "eth_getLogs"->{var filter=params.get(0);long from=Long.parseLong(filter.path("fromBlock").asText().substring(2),16),to=Long.parseLong(filter.path("toBlock").asText().substring(2),16);
                     yield logs.getOrDefault(filter.path("topics").get(1).asText(),List.of()).stream().filter(log->{long n=Long.parseLong(log.path("blockNumber").asText().substring(2),16);return n>=from&&n<=to;}).toList();}
                 default->throw new IllegalArgumentException("Unexpected RPC method");
             };
-            return mapper.writeValueAsBytes(Map.of("jsonrpc","2.0","id",request.path("id").asLong(),"result",result));
+            var answer=new LinkedHashMap<String,Object>();answer.put("jsonrpc","2.0");answer.put("id",request.path("id").asLong());answer.put("result",result);
+            return mapper.writeValueAsBytes(answer);
         }
     }
 }

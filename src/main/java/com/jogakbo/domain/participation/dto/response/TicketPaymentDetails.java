@@ -19,7 +19,11 @@ public record TicketPaymentDetails(Long participationId, Integer boardingNumber,
                                    @Schema(description = "CARD 결제 요청을 다시 시작할 수 있는지. 서버 설정·PG 가용성은 POST에서 확인")
                                    boolean canPay,
                                    @Schema(description = "환불 진행. 내림·결제 미달 실패로 환불 대상이 된 결제만 값이 있습니다.", nullable = true)
-                                   TicketRefund refund) {
+                                   TicketRefund refund,
+                                   @Schema(description = "USDC 안전결제의 작가 지갑 주소. 등록된 주문 값, 없으면 작가의 현재 Base Sepolia 지갑. 지갑이 없거나 CARD면 null", nullable = true)
+                                   String artistWalletAddress,
+                                   @Schema(description = "USDC 안전결제의 발송 기한(예상 발송일 23:59:59 KST 또는 등록된 주문 값). 정할 수 없거나 CARD면 null", nullable = true)
+                                   java.time.OffsetDateTime shipDeadline) {
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
 public record ProjectSummary(Long projectId, String title, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제창을 열 수 없습니다. 과거 결제 내역 조회는 유지합니다.")
@@ -27,7 +31,9 @@ public record ProjectSummary(Long projectId, String title, String artistName,
     public record Amounts(int unitPrice, int itemAmount, int bundleShippingFee, Integer shippingTierQuantity,
                           int domesticShippingFee, int dutiesAndTaxes, int totalAmount, java.math.BigDecimal totalAmountUsd,
                           String totalAmountUsdc, Long quotedTotalAmount) {}
-    public record Method(PaymentMethodType type, Card card, String usdcBalance) {}
+    public record Method(PaymentMethodType type, Card card,
+                         @Schema(description = "서버에 저장된 USDC 잔액. 연결한 Circle 지갑(BASE-SEPOLIA)은 null이며 GET /api/v1/web3/wallets/me/balance로 조회합니다.", nullable = true)
+                         String usdcBalance) {}
     public record Card(Long cardId, String brand, String last4) {}
     public record Failure(LocalDateTime failedAt, String failureCode, String failureMessage, LocalDateTime nextRetryAt) {}
     public record PgPayment(String pgPaymentId, String orderName, int totalAmount, String currency,

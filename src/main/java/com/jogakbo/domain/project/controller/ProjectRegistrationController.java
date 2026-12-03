@@ -29,6 +29,7 @@ public class ProjectRegistrationController {
             본인이 올린 PROJECT_IMAGE 파일 ID와 배송비 정책이 설정된 국가를 입력합니다.
             목표 금액은 모든 국가의 상품대금 합계이며 배송비와 세금은 제외합니다.
             모집 마감은 날짜의 23:59:59입니다. paymentDeadline을 생략하면 모집 마감 후 48시간까지 결제할 수 있습니다.
+            expectedShippingDate는 예상 발송 시작일이며 결제 마감 날짜보다 뒤여야 합니다. USDC 안전결제를 받으려면 보내야 합니다.
             본인의 마감된 수요조사나 새 굿즈 제안을 연결할 수 있습니다.
             제안에서 열린 수요조사를 전환하면 원본 제안에 공동제작 결과도 연결합니다.
             같은 Idempotency-Key와 본문을 다시 보내면 처음 등록한 결과를 반환합니다.
@@ -49,6 +50,7 @@ public class ProjectRegistrationController {
                                               "maxQuantityPerPerson": 5,
                                               "fundingEndDate": "2026-12-31",
                                               "paymentDeadline": "2027-01-02T20:00:00",
+                                              "expectedShippingDate": "2027-02-15",
                                               "shipCountryCodes": ["JP"],
                                               "goodsInfo": {"size": "5 × 7cm", "material": "아크릴", "composition": "키링 1개"},
                                               "kStory": "달토끼 설화에서 온 키링이에요."

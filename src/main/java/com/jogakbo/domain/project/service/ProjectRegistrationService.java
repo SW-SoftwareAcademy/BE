@@ -88,6 +88,11 @@ public class ProjectRegistrationService {
         if (paymentDeadline == null && fundingEnd.plusHours(Project.DEFAULT_PAYMENT_WINDOW_HOURS).getYear() > 9999) {
             throw new InvalidInputException("fundingEndDate: 기본 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");
         }
+        var shippingDate = input.expectedShippingDate();
+        if (shippingDate != null && (!Project.shipsAfter(shippingDate, Project.paymentEnd(fundingEnd, paymentDeadline))
+                || shippingDate.getYear() > 9999)) {
+            throw new InvalidInputException("expectedShippingDate: 예상 발송일은 결제 마감 날짜보다 뒤여야 합니다.");
+        }
         if (Math.ceilDiv(input.goalAmount(), input.unitPrice()) > Integer.MAX_VALUE
                 || input.goalAmount() > Long.MAX_VALUE / 100) {
             throw new InvalidInputException("goalAmount: 계산 가능한 목표 금액을 초과합니다.");
@@ -112,7 +117,7 @@ public class ProjectRegistrationService {
         var goods = input.goodsInfo();
         var project = projects.save(Project.recruit(artist,
                 new Project.Offer(input.unitPrice(), input.goalAmount(), input.maxQuantityPerPerson()),
-                new Project.Schedule(now, fundingEnd, paymentDeadline),
+                new Project.Schedule(now, fundingEnd, paymentDeadline, shippingDate),
                 new Project.Goods(input.title().strip(), input.goodsType().name(), imageUrls, goods.size().strip(),
                         goods.material().strip(), goods.composition().strip(), input.kStory().strip(), introductions(input)),
                 policy.version(), key, hash));
