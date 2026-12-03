@@ -34,16 +34,21 @@ public final class EscrowCalls {
         return join(selector("getOrder(bytes32)"), word(orderId));
     }
 
-    /** getOrder 는 정적 필드만 있는 구조체라 5개 워드가 그대로 온다. */
+    /**
+     * getOrder 는 정적 필드만 있는 구조체라 워드가 그대로 온다. 배송 도착 시각이 없는 예전 계약은 5개,
+     * 2026-12-04 에 배포한 계약은 발송 기한 뒤에 deliveredAt 이 더해진 6개다. 설정을 바꾸기 전후 모두 읽는다.
+     */
     public static ChainOrder decodeOrder(String result) {
-        if (result == null || !result.matches("0x[0-9a-fA-F]{320}")) {
+        if (result == null || !result.matches("0x(?:[0-9a-fA-F]{320}|[0-9a-fA-F]{384})")) {
             throw new IllegalArgumentException("Invalid getOrder result");
         }
-        BigInteger state = number(result, 4);
+        boolean delivery = result.length() == 2 + 6 * 64;
+        BigInteger state = number(result, delivery ? 5 : 4);
         if (state.bitLength() > 8 || state.intValue() >= STATES.length) throw new IllegalArgumentException("Unknown state");
-        if (state.signum() == 0) return new ChainOrder(null, null, BigInteger.ZERO, 0, STATES[0]);
+        if (state.signum() == 0) return new ChainOrder(null, null, BigInteger.ZERO, 0, 0, STATES[0]);
         return new ChainOrder(decodeAddress(result, 0), decodeAddress(result, 1), number(result, 2),
-                number(result, 3).longValueExact(), STATES[state.intValue()]);
+                number(result, 3).longValueExact(), delivery ? number(result, 4).longValueExact() : 0,
+                STATES[state.intValue()]);
     }
 
     private static BigInteger number(String result, int index) {
@@ -82,7 +87,9 @@ public final class EscrowCalls {
         return out.toByteArray();
     }
 
-    public record ChainOrder(String buyer, String artist, BigInteger amount, long shipDeadline, String state) {
+    /** deliveredAt 은 배송 도착을 기록한 블록 시각(초). 기록 전이거나 예전 계약이면 0. */
+    public record ChainOrder(String buyer, String artist, BigInteger amount, long shipDeadline, long deliveredAt,
+                             String state) {
         public boolean absent() {
             return "NONE".equals(state);
         }

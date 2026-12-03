@@ -59,6 +59,8 @@ public class EscrowQueryService {
                     case CREATED -> "CREATE";
                     case DEPOSITED -> "DEPOSIT";
                     case SHIPPED -> "SHIP";
+                    case DELIVERED -> "DELIVER";
+                    case AUTO_CONFIRMED -> "AUTO_CONFIRM";
                     case RELEASED -> "RELEASE";
                     case REFUNDED -> "REFUND";
                     case DISPUTED -> "DISPUTE";

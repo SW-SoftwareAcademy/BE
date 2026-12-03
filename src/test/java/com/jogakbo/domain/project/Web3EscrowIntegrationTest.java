@@ -122,6 +122,42 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
         chain.wrongToken=false;chain.reorg=true;assertThatThrownBy(()->sync.sync(c.order)).isInstanceOf(RuntimeException.class);
         assertThat(paymentStatus(c)).isEqualTo("WAITING");assertThat(count(c)).isZero();
     }
+    @Test void deliveryAndAutoConfirmationAreAppliedBeforeTheReleaseSettlesTheOrder() throws Exception {
+        var c=prepare();events(c,"CREATED","DEPOSITED","SHIPPED","DELIVERED");
+        var logs=chain.logs.get(EscrowAbi.orderId(c.ticket));
+        // 실제 계약처럼 AutoConfirmed 와 Released 는 한 거래의 연속된 로그다.
+        var auto=chain.event(c.ticket,c.deadline,"AUTO_CONFIRMED",96);
+        var released=chain.event(c.ticket,c.deadline,"RELEASED",96);released.put("logIndex","0x1");
+        logs.add(auto);logs.add(released);
+        sync.sync(c.order);sync.sync(c.order);
+        assertThat(count(c)).isEqualTo(6);
+        var order=orders.findById(c.order).orElseThrow();
+        assertThat(order.getState()).isEqualTo("RELEASED");
+        assertThat(order.getReleaseTxHash()).isEqualTo(released.get("transactionHash").asText());
+        jdbc.update("update projects set status='SHIPPED' where id=?",c.project);
+        jdbc.update("update project_countries set shipped_at=? where project_id=?",db(LocalDateTime.now()),c.project);
+        settlements.repair(c.project);
+        assertThat(jdbc.queryForObject("select usdc_payout_status from settlements where project_id=?",String.class,c.project)).isEqualTo("COMPLETED");
+        var body=mvc.perform(get("/api/v1/web3/orders/{id}/escrow",c.ticket).header("Authorization",c.fan))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("RELEASED"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(com.jayway.jsonpath.JsonPath.<List<String>>read(body,"$.data.transactions[*].kind"))
+                .containsExactly("CREATE","DEPOSIT","SHIP","DELIVER","AUTO_CONFIRM","RELEASE");
+    }
+
+    @Test void deliveryBeforePickupOrWithAnotherConfirmWindowIsNotApplied(){
+        var c=prepare();events(c,"CREATED","DEPOSITED","DELIVERED");
+        assertThatThrownBy(()->sync.sync(c.order)).isInstanceOf(RuntimeException.class);
+        assertThat(count(c)).isZero();
+        events(c,"CREATED","DEPOSITED","SHIPPED","DELIVERED");
+        chain.logs.get(EscrowAbi.orderId(c.ticket)).get(3)
+                .put("data","0x"+"%064x".formatted(chain.blockTime(94)+EscrowAbi.CONFIRM_WINDOW_SECONDS+1));
+        assertThatThrownBy(()->sync.sync(c.order)).isInstanceOf(RuntimeException.class);
+        assertThat(count(c)).isZero();assertThat(paymentStatus(c)).isEqualTo("WAITING");
+        events(c,"CREATED","DEPOSITED","SHIPPED","DELIVERED");sync.sync(c.order);
+        assertThat(count(c)).isEqualTo(4);assertThat(orders.findById(c.order).orElseThrow().getState()).isEqualTo("SHIPPED");
+    }
+
     @Test void authorizationAndMissingOrdersFailBeforeRpc() throws Exception {
         var c=prepare();
         mvc.perform(get("/api/v1/web3/orders/{id}/escrow",c.ticket)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("WEB3_401_01"));
@@ -279,31 +315,39 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
                 case "CREATED"->"OrderCreated(bytes32,address,address,uint256,uint64)";
                 case "DEPOSITED"->"Deposited(bytes32,address,uint256)";
                 case "SHIPPED"->"ShipmentConfirmed(bytes32)";
+                case "DELIVERED"->"DeliveryConfirmed(bytes32,uint64)";
+                case "AUTO_CONFIRMED"->"AutoConfirmed(bytes32)";
                 case "DISPUTED"->"DisputeOpened(bytes32,address)";
                 case "REFUNDED"->"Refunded(bytes32,address,uint256)";
                 default->"Released(bytes32,address,uint256)";
             };
             var log=mapper.createObjectNode();var topics=log.putArray("topics").add(EscrowAbi.hash(signature)).add(EscrowAbi.orderId(ticket));
-            if(!kind.equals("SHIPPED"))topics.add("0x"+"0".repeat(24)+(kind.equals("RELEASED")?ARTIST:BUYER).substring(2));
+            if(!List.of("SHIPPED","DELIVERED","AUTO_CONFIRMED").contains(kind))
+                topics.add("0x"+"0".repeat(24)+(kind.equals("RELEASED")?ARTIST:BUYER).substring(2));
             if(kind.equals("CREATED"))topics.add("0x"+"0".repeat(24)+ARTIST.substring(2));
-            String data=List.of("SHIPPED","DISPUTED").contains(kind)?"":"%064x".formatted(AMOUNT);
+            String data=List.of("SHIPPED","DISPUTED","AUTO_CONFIRMED").contains(kind)?""
+                    :kind.equals("DELIVERED")?"%064x".formatted(blockTime(block)+EscrowAbi.CONFIRM_WINDOW_SECONDS):"%064x".formatted(AMOUNT);
             if(kind.equals("CREATED"))data+="%064x".formatted(deadline);
             log.put("data","0x"+data);log.put("removed",false);log.put("address",CONTRACT);
             log.put("blockNumber","0x"+Long.toHexString(block));log.put("blockHash",hash(block));
             log.put("transactionHash",hash(block+10000+ticket*100));log.put("logIndex","0x0");return log;
         }
-        /** 해당 블록까지의 이벤트로 계약 getOrder 응답(5워드)을 만든다. */
+        long blockTime(long block){return base.plusSeconds(block).getEpochSecond();}
+        /** 해당 블록까지의 이벤트로 새 계약의 getOrder 응답(6워드: 구매자 · 작가 · 금액 · 발송 기한 · 도착 시각 · 상태)을 만든다. */
         String order(String orderId,long block){
-            String[] words={"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64)};int state=0;
+            String[] words={"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64)};int state=0;
             for(var log:logs.getOrDefault(orderId,List.of())){
                 if(Long.parseLong(log.path("blockNumber").asText().substring(2),16)>block)continue;
                 String topic=log.path("topics").get(0).asText();
                 if(topic.equals(EscrowAbi.hash("OrderCreated(bytes32,address,address,uint256,uint64)"))){
                     words=new String[]{log.path("topics").get(2).asText().substring(2),log.path("topics").get(3).asText().substring(2),
-                            log.path("data").asText().substring(2,66),log.path("data").asText().substring(66)};state=1;
+                            log.path("data").asText().substring(2,66),log.path("data").asText().substring(66),"0".repeat(64)};state=1;
                 } else if(topic.equals(EscrowAbi.hash("Deposited(bytes32,address,uint256)")))state=2;
                 else if(topic.equals(EscrowAbi.hash("ShipmentConfirmed(bytes32)")))state=3;
                 else if(topic.equals(EscrowAbi.hash("DisputeOpened(bytes32,address)")))state=4;
+                else if(topic.equals(EscrowAbi.hash("DeliveryConfirmed(bytes32,uint64)")))
+                    words[4]="%064x".formatted(blockTime(Long.parseLong(log.path("blockNumber").asText().substring(2),16)));
+                else if(topic.equals(EscrowAbi.hash("AutoConfirmed(bytes32)")))continue;
                 else if(topic.equals(EscrowAbi.hash("Released(bytes32,address,uint256)")))state=5;
                 else state=6;
             }
@@ -357,7 +401,7 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
                 case "eth_sendRawTransaction"->execute(params.get(0).asText());
                 case "eth_getTransactionReceipt"->{Long block=receipts.get(params.get(0).asText());
                     yield block==null?null:Map.of("status","0x1","blockNumber","0x"+Long.toHexString(block));}
-                case "eth_getBlockByNumber"->{long n=Long.parseLong(params.get(0).asText().substring(2),16);yield Map.of("number",params.get(0).asText(),"hash",reorg?hash(n+100):hash(n),"timestamp","0x"+Long.toHexString(base.plusSeconds(n).getEpochSecond()));}
+                case "eth_getBlockByNumber"->{long n=Long.parseLong(params.get(0).asText().substring(2),16);yield Map.of("number",params.get(0).asText(),"hash",reorg?hash(n+100):hash(n),"timestamp","0x"+Long.toHexString(blockTime(n)));}
                 case "eth_getLogs"->{var filter=params.get(0);long from=Long.parseLong(filter.path("fromBlock").asText().substring(2),16),to=Long.parseLong(filter.path("toBlock").asText().substring(2),16);
                     yield logs.getOrDefault(filter.path("topics").get(1).asText(),List.of()).stream().filter(log->{long n=Long.parseLong(log.path("blockNumber").asText().substring(2),16);return n>=from&&n<=to;}).toList();}
                 default->throw new IllegalArgumentException("Unexpected RPC method");
