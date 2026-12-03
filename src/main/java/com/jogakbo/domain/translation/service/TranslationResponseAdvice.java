@@ -2,7 +2,9 @@ package com.jogakbo.domain.translation.service;
 
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jogakbo.domain.common.service.QueryLanguage;
+import com.jogakbo.domain.translation.dto.LocalizedView;
 import com.jogakbo.domain.translation.dto.TranslationView;
 import com.jogakbo.global.common.BaseResponse;
 import lombok.RequiredArgsConstructor;
@@ -28,26 +30,32 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
         return BaseResponse.class.isAssignableFrom(method.getParameterType());
     }
     record View(ObjectNode node,TranslationSource source) {}
+    record Template(ObjectNode node,LocalizedView value) {}
     public Object beforeBodyWrite(Object body,MethodParameter method,MediaType media,
             Class<? extends HttpMessageConverter<?>> converter,ServerHttpRequest request,ServerHttpResponse response) {
         if(!(body instanceof BaseResponse<?> base) || !base.success() || request.getMethod()!=HttpMethod.GET) return body;
         String path=request.getURI().getPath();
         if(!path.startsWith("/api/v1/") || path.startsWith("/api/v1/admin/")) return body;
-        JsonNode tree=json.valueToTree(body); List<View> views=new ArrayList<>(); collect(body,tree,views);
-        if(views.isEmpty()) return body;
+        JsonNode tree=json.valueToTree(body); List<View> views=new ArrayList<>(); List<Template> templates=new ArrayList<>();
+        collect(body,tree,views,templates);
+        if(views.isEmpty() && templates.isEmpty()) return body;
         var auth=SecurityContextHolder.getContext().getAuthentication();
         Long memberId=auth!=null && auth.getPrincipal() instanceof Long id?id:null;
         String lang=request instanceof ServletServerHttpRequest servlet?servlet.getServletRequest().getParameter("lang"):null;
-        var blocks=translations.read(views.stream().map(View::source).toList(),languages.resolve(lang,memberId));
+        String language=languages.resolve(lang,memberId);
+        templates.forEach(t->t.value().localize(t.node(),language));
+        if(views.isEmpty()) return tree;
+        var blocks=translations.read(views.stream().map(View::source).toList(),language);
         for(int i=0;i<views.size();i++) { if(blocks.get(i)!=null) views.get(i).node().set("translation",json.valueToTree(blocks.get(i))); }
         return tree;
     }
-    private void collect(Object value,JsonNode node,List<View> views) {
+    private void collect(Object value,JsonNode node,List<View> views,List<Template> templates) {
         if(value==null || node==null || node.isNull()) return;
         if(value instanceof Iterable<?> iterable) {
-            int i=0; for(Object child:iterable) collect(child,node.path(i++),views); return;
+            int i=0; for(Object child:iterable) collect(child,node.path(i++),views,templates); return;
         }
         if(!value.getClass().isRecord()) return;
+        if(value instanceof LocalizedView localized && node instanceof ObjectNode object) templates.add(new Template(object,localized));
         var annotation=value.getClass().getAnnotation(TranslationView.class);
         if(annotation!=null && node.isObject() && !"TAKEN_DOWN".equals(node.path("status").asText())) {
             String type=annotation.type(), idField=annotation.id();
@@ -57,15 +65,26 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
             }
             long id=node.path(idField).asLong(); Map<String,String> fields=new TreeMap<>();
             for(String mapping:annotation.fields()) {
-                String[] parts=mapping.split("=",2); JsonNode text=node;
-                for(String segment:parts[parts.length-1].split("\\.")) text=text.path(segment);
-                if(text.isTextual() && !text.asText().isBlank()) fields.put(parts[0],text.asText());
+                String[] parts=mapping.split("=",2); String path=parts[parts.length-1];
+                int each=path.indexOf(".*.");
+                if(each<0) { put(fields,parts[0],at(node,path)); continue; }
+                String list=path.substring(0,each), item=path.substring(each+3); JsonNode array=at(node,list);
+                for(int i=0;i<array.size();i++) put(fields,list+"."+i+"."+item,at(array.path(i),item));
             }
             if(id>0 && !fields.isEmpty()) views.add(new View((ObjectNode)node,new TranslationSource(type,id,fields)));
         }
         for(RecordComponent component:value.getClass().getRecordComponents()) {
-            try { collect(component.getAccessor().invoke(value),node.path(component.getName()),views); }
+            // @JsonUnwrapped puts the component's properties directly on this node.
+            JsonNode child=component.getAccessor().isAnnotationPresent(JsonUnwrapped.class)?node:node.path(component.getName());
+            try { collect(component.getAccessor().invoke(value),child,views,templates); }
             catch(ReflectiveOperationException e) { throw new IllegalStateException("Translation response traversal failed",e); }
         }
+    }
+    private static JsonNode at(JsonNode node,String path) {
+        for(String segment:path.split("\\.")) node=node.path(segment);
+        return node;
+    }
+    private static void put(Map<String,String> fields,String name,JsonNode text) {
+        if(text.isTextual() && !text.asText().isBlank()) fields.put(name,text.asText());
     }
 }

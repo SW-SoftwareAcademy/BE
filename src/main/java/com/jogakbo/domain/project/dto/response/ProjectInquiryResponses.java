@@ -1,5 +1,6 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
 import com.jogakbo.domain.project.entity.ProjectInquiry;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.global.common.PageInfo;
@@ -18,15 +19,20 @@ public final class ProjectInquiryResponses {
     public record ArtistPage(List<ArtistItem> content, PageInfo pageInfo, Map<String, Long> counts) {}
     public record Item(Long inquiryId, String title, String category, ProjectInquiry.Status status, LocalDateTime createdAt,
                        LocalDateTime answeredAt, Project project) {}
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record ArtistItem(Long inquiryId, String title, String category, ProjectInquiry.Status status,
                              LocalDateTime createdAt, LocalDateTime answeredAt, String memberNickname,
                              String memberType, Long memberId,
                              String projectTitle, Long projectId, boolean secret) {}
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record Project(Long projectId, String title) {}
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record ProjectDetail(Long projectId, String title, ProjectStatus status) {}
     public record Answer(String content, String answeredBy, LocalDateTime answeredAt) {}
+    @TranslationView(type="INQUIRY",id="inquiryId",fields={"content","answerContent=answer.content"})
     public record Detail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                          LocalDateTime createdAt, Answer answer, ProjectDetail project) {}
+    @TranslationView(type="INQUIRY",id="inquiryId",fields={"content","answerContent=answer.content"})
     public record ArtistDetail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                                LocalDateTime createdAt, Answer answer, long version, Member member, Long projectId,
                                String projectTitle) {}

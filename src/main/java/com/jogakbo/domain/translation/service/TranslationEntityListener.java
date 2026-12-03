@@ -5,6 +5,7 @@ import com.jogakbo.domain.project.entity.*;
 import com.jogakbo.domain.survey.entity.Survey;
 import com.jogakbo.domain.post.entity.ArtistPost;
 import com.jogakbo.domain.review.entity.Review;
+import com.jogakbo.domain.proposal.entity.GoodsProposal;
 import jakarta.persistence.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -24,6 +25,7 @@ public class TranslationEntityListener {
             case ArtistPost p -> new TranslationQueue.Changed("POST",p.getId());
             case Review r -> new TranslationQueue.Changed("REVIEW",r.getId());
             case ProjectInquiry i -> new TranslationQueue.Changed("INQUIRY",i.getId());
+            case GoodsProposal g -> new TranslationQueue.Changed("PROPOSAL",g.getId());
             default -> null;
         };
         if(event!=null && config.allows(event.type())) events.publishEvent(event);

@@ -1,5 +1,6 @@
 package com.jogakbo.domain.proposal.dto;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
 import com.jogakbo.domain.project.dto.request.ProjectRegistration.GoodsType;
 import com.jogakbo.domain.proposal.entity.GoodsProposal;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,6 +27,7 @@ public final class ProposalResponses {
                           @Schema(example = "SENT") GoodsProposal.Status status,
                           @Schema(example = "2026-11-20T11:30:00") LocalDateTime createdAt) {}
 
+    @TranslationView(type="PROPOSAL",id="proposalId",fields={"message"})
     public record MyProposal(Long proposalId, ArtistSummary artist, GoodsType goodsType, String message,
                              LocalDateTime createdAt, GoodsProposal.Status status, Long surveyId, Long projectId,
                              @Schema(description = "공개 작가 답변. 내부 반려 사유는 반환하지 않습니다.") String artistReply) {}
