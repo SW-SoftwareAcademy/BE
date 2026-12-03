@@ -1,5 +1,6 @@
 package com.jogakbo.domain.terms.service;
 
+import com.jogakbo.domain.common.service.QueryLanguage;
 import com.jogakbo.domain.terms.dto.request.AgreementRequest;
 import com.jogakbo.domain.terms.dto.response.TermsResponse;
 import com.jogakbo.domain.terms.dto.response.TermsResponse.TermsItem;
@@ -26,20 +27,27 @@ public class TermsService {
     private static final List<String> SIGNUP_IDS = List.of("SERVICE_TERMS", "PRIVACY", "AGE_OVER14", MARKETING);
     private final PublishedTermsRepository termsRepository;
     private final MemberAgreementRepository agreementRepository;
+    private final QueryLanguage languages;
 
     @Value("${app.auth.artist-terms-ids:}")
     private String artistTermsIds;
 
     @Transactional(readOnly = true)
-    public TermsResponse getTerms(String group) {
+    public TermsResponse getTerms(String group, String lang, Long memberId) {
+        String language = languages.resolve(lang, memberId);
         List<PublishedTerms> published = switch (group) {
             case "SIGNUP" -> publishedSignupTerms(termsRepository.findAllById(SIGNUP_IDS));
             case "ARTIST" -> getArtistTerms();
             default -> throw new InvalidInputException("group: SIGNUP 또는 ARTIST를 입력해야 합니다.");
         };
-        return new TermsResponse(published.stream()
-                .map(t -> new TermsItem(t.getTermsId(), t.getTitle(),
-                        t.isRequired(), t.isCanView(), t.isCanView() ? t.getContent() : null)).toList());
+        return new TermsResponse(published.stream().map(t -> item(t, language)).toList());
+    }
+
+    private static TermsItem item(PublishedTerms terms, String language) {
+        var text = "ko".equals(language) ? null : terms.textFor(language);
+        return new TermsItem(terms.getTermsId(), text == null ? terms.getTitle() : text.getTitle(),
+                terms.isRequired(), terms.isCanView(),
+                !terms.isCanView() ? null : text == null ? terms.getContent() : text.getContent());
     }
 
     @Transactional
