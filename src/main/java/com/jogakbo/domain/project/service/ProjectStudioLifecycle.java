@@ -66,8 +66,11 @@ public class ProjectStudioLifecycle {
                 funding.confirmFailureLocked(project, now);
             }
             case COMPLETE_PAYMENT -> {
-                if (!project.canCompletePayment(now)) throw conflict();
-                funding.completePaymentLocked(project, now);
+                // 목표를 채운 배는 위의 advanceLocked 가 이 요청에서 이미 결제를 마감한다.
+                if (project.getPaymentCompletedAt() == null) {
+                    if (!project.canCompletePayment(now)) throw conflict();
+                    funding.completePaymentLocked(project, now);
+                }
             }
             case START_PRODUCTION -> {
                 if (!project.isReadyForProduction()) throw conflict();

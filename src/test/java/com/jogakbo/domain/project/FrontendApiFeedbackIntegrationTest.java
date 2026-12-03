@@ -202,4 +202,33 @@ class FrontendApiFeedbackIntegrationTest extends AppFeedbackTestSupport {
         mvc.perform(updateStatus(token, p, "START_PRODUCTION", version(p))).andExpect(status().isOk());
         assertThat(sqlString("select status from participations where id=?", paidId)).isEqualTo("PRODUCTION");
     }
+
+    /** 마감 직후 자동 전환보다 작가의 완료 처리가 먼저 오면, 같은 요청의 자동 처리가 목표를 채운 배를 완료한다. */
+    @Test
+    void artistCompletionSucceedsWhenTheGoalIsAlreadyMetAtTheDeadline() throws Exception {
+        long p = saveProject("PAYMENT", 0);
+        destination(p, "JP", 2);
+        long paidId = paidTicket(p, saveMember(MemberType.FAN), "JP", 1, "DEPARTURE_PENDING");
+        long unpaidId = ticketWithPayment(p, saveMember(MemberType.FAN), "JP", 2, "PAYMENT_PENDING", "ACTION_REQUIRED");
+        var now = LocalDateTime.now();
+        jdbc.update("insert into participations(project_id,member_id,participation_type,status,country_code,quantity,waiting_number,payment_method_type,boarded_at,created_at,updated_at) "
+                + "values(?,?,'WAITING','WAITING','JP',1,1,'CARD',?,?,?)", p, saveMember(MemberType.FAN).getId(), now, now, now);
+        jdbc.update("update projects set goal_quantity=1,payment_opened_at=?,payment_deadline=?,payment_capacity_quantity=2 where id=?",
+                now.minusDays(2), now.minusHours(1), p);
+        String token = owner(p);
+        mvc.perform(get("/api/v1/artists/me/projects/{id}", p).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.allowedActions").value(org.hamcrest.Matchers.hasItem("COMPLETE_PAYMENT")));
+        long before = version(p);
+        mvc.perform(updateStatus(token, p, "COMPLETE_PAYMENT", before)).andExpect(status().isOk());
+        assertThat(sqlString("select status from projects where id=?", p)).isEqualTo("PAYMENT");
+        assertThat(jdbc.queryForObject("select payment_completed_at from projects where id=?", LocalDateTime.class, p)).isNotNull();
+        assertThat(sqlString("select status from participations where id=?", paidId)).isEqualTo("DEPARTURE_PENDING");
+        assertThat(sqlString("select status from participations where id=?", unpaidId)).isEqualTo("EXPIRED");
+        assertThat(sqlString("select status from payments where participation_id=?", unpaidId)).isEqualTo("EXPIRED");
+        assertThat(sqlString("select status from participations where project_id=? and waiting_number=1", p)).isEqualTo("WAITING_ENDED");
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where project_id=?", Long.class, p)).isZero();
+        mvc.perform(updateStatus(token, p, "COMPLETE_PAYMENT", version(p))).andExpect(status().isConflict());
+        mvc.perform(updateStatus(token, p, "START_PRODUCTION", version(p))).andExpect(status().isOk());
+        assertThat(sqlString("select status from participations where id=?", paidId)).isEqualTo("PRODUCTION");
+    }
 }
