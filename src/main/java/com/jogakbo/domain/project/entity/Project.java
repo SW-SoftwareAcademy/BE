@@ -31,6 +31,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +49,7 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Project extends BaseTimeEntity {
     public static final int DEFAULT_PAYMENT_WINDOW_HOURS = 48;
+    private static final ZoneId SHIPPING_ZONE = ZoneId.of("Asia/Seoul");
     static final String PRICE_TIERS_OPTIONAL =
             "status NOT IN ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')";
 
@@ -143,6 +145,7 @@ public class Project extends BaseTimeEntity {
         project.fundingStartAt = schedule.start();
         project.fundingEndAt = schedule.end();
         project.paymentDeadline = schedule.paymentDeadline();
+        project.expectedShippingDate = schedule.expectedShippingDate();
         project.goodsSize = goods.size();
         project.goodsMaterial = goods.material();
         project.goodsComposition = goods.composition();
@@ -240,6 +243,31 @@ public class Project extends BaseTimeEntity {
         reopen(ProjectStatus.PAYMENT);
     }
 
+    /** 전체 결제 마감. 아직 정하지 않았으면 모집 마감에 기본 결제 기간을 더한다. */
+    public static LocalDateTime paymentEnd(LocalDateTime fundingEnd, LocalDateTime paymentDeadline) {
+        return paymentDeadline != null ? paymentDeadline : fundingEnd.plusHours(DEFAULT_PAYMENT_WINDOW_HOURS);
+    }
+
+    /** 예상 발송일은 전체 결제 마감 날짜보다 뒤여야 한다. */
+    public static boolean shipsAfter(LocalDate shippingDate, LocalDateTime paymentEnd) {
+        return shippingDate.isAfter(shippingCalendarDate(paymentEnd));
+    }
+
+    /** 안전결제 발송 기한이 한국 시간이라 발송일과 비교하는 날짜도 서버 시간대와 상관없이 한국 시간으로 정한다. */
+    public static LocalDate shippingCalendarDate(LocalDateTime serverTime) {
+        return serverTime.atZone(ZoneId.systemDefault()).withZoneSameInstant(SHIPPING_ZONE).toLocalDate();
+    }
+
+    /** 제작을 시작하기 전(모집 · 결제 · 연장 결정 대기)에만 예상 발송일을 바꾼다. */
+    public boolean canChangeShippingDate() {
+        return status == ProjectStatus.RECRUITING || status == ProjectStatus.PAYMENT
+                || (status == ProjectStatus.FAILED && failureDecisionPendingAt != null);
+    }
+
+    public void changeExpectedShippingDate(LocalDate date) {
+        expectedShippingDate = date;
+    }
+
     private void reopen(ProjectStatus reopenedStatus) {
         status = reopenedStatus;
         failureReason = null;
@@ -312,7 +340,8 @@ public class Project extends BaseTimeEntity {
 
     public record PriceTier(int fromQuantity, int unitPrice) {}
     public record Offer(int unitPrice, long goalAmount, Integer maxQuantityPerPerson) {}
-    public record Schedule(LocalDateTime start, LocalDateTime end, LocalDateTime paymentDeadline) {}
+    public record Schedule(LocalDateTime start, LocalDateTime end, LocalDateTime paymentDeadline,
+                           LocalDate expectedShippingDate) {}
     public record Goods(String title, String type, List<String> images, String size, String material,
                         String composition, String story, Map<String, String> introductions) {}
 }

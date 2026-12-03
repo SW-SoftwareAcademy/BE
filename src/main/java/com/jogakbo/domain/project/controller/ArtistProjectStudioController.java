@@ -1,7 +1,9 @@
 package com.jogakbo.domain.project.controller;
 
 import com.jogakbo.domain.project.dto.request.ProjectRegistration;
+import com.jogakbo.domain.project.dto.request.ProjectShippingDateUpdate;
 import com.jogakbo.domain.project.dto.request.ProjectStatusUpdate;
+import com.jogakbo.domain.project.service.ProjectShippingDateService;
 import com.jogakbo.domain.project.service.ProjectStudioLifecycle;
 import com.jogakbo.domain.project.dto.response.StudioProjectResponse;
 import com.jogakbo.domain.project.service.ProjectStudioQuery;
@@ -27,6 +29,7 @@ import java.util.List;
 public class ArtistProjectStudioController {
     private final ProjectStudioQuery studio;
     private final ProjectStudioLifecycle lifecycle;
+    private final ProjectShippingDateService shippingDates;
 
     @Operation(summary = "내 공방 목록 조회", description = """
             승인된 작가의 공동제작을 최근 등록순으로 조회합니다. 제목, 화면 상태, 굿즈 종류로 필터링할 수 있습니다.
@@ -91,6 +94,27 @@ public class ArtistProjectStudioController {
             @Parameter(description = "공동제작 ID", example = "21") @PathVariable Long projectId,
             @RequestBody @Valid ProjectStatusUpdate request) {
         lifecycle.change(memberId, projectId, request);
+        return BaseResponse.success(studio.ownDetail(memberId, projectId));
+    }
+
+    @Operation(summary = "내 공동제작 예상 발송일 변경", description = """
+            제작을 시작하기 전(모집 · 결제 · 연장 결정 대기)에 예상 발송일을 바꿉니다. 새 날짜는 오늘과 전체 결제 마감 날짜보다 뒤여야 합니다.
+            아직 체인에 등록하지 않은 안전결제에는 새 날짜가 발송 기한이 됩니다.
+            체인에 이미 등록한 주문(예치 전 포함)의 발송 기한은 바꿀 수 없습니다. 처음 기한이 지나면 예치 전 뱃표는 안전결제를 할 수 없고, 예치한 구매자는 환불받을 수 있습니다.
+            화면에서 받은 version을 expectedVersion으로 보냅니다.
+            """)
+    @ApiResponse(responseCode = "200", description = "변경 완료")
+    @ApiResponse(responseCode = "400", description = "날짜 형식 또는 조건 오류")
+    @ApiResponse(responseCode = "401", description = "인증 필요")
+    @ApiResponse(responseCode = "403", description = "승인된 작가 권한 필요")
+    @ApiResponse(responseCode = "404", description = "본인의 공동제작을 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "버전이 달라졌거나 제작 시작 이후 · 종료된 공동제작")
+    @PatchMapping("/projects/{projectId}/shipping-date")
+    public BaseResponse<StudioProjectResponse.Detail> changeShippingDate(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "공동제작 ID", example = "21") @PathVariable Long projectId,
+            @RequestBody @Valid ProjectShippingDateUpdate request) {
+        shippingDates.change(memberId, projectId, request);
         return BaseResponse.success(studio.ownDetail(memberId, projectId));
     }
 

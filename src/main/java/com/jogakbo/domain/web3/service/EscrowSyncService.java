@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 
 @Service @RequiredArgsConstructor
 public class EscrowSyncService {
@@ -28,6 +29,11 @@ public class EscrowSyncService {
             throw new CustomException(Web3ErrorCode.UNAVAILABLE);
         long from=snapshot.getNextBlock();
         if(head<from) return true;
+        // 체인에 아직 만들어지지 않은 주문은 이벤트가 있을 수 없으므로 긴 과거 구간을 한 번에 건너뛴다.
+        if(head-from>=2000 && "NONE".equals(snapshot.getState()) && rpc.orderAt(snapshot.getOrderId(),head).absent()) {
+            applier.apply(snapshot.getId(),snapshot.getProjectId(),from,head,rpc.block(head).hash(),List.of());
+            return true;
+        }
         long to=Math.min(head,Math.addExact(from,1999));
         var blockCache=new HashMap<Long,EscrowRpc.Block>();
         var batch=rpc.events(snapshot.getOrderId(),from,to).stream().map(event->{

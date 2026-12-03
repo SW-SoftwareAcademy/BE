@@ -1,0 +1,39 @@
+package com.jogakbo.domain.web3.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public final class OrderResponses {
+    private OrderResponses() {}
+
+    @Schema(name = "Web3PaymentRequest")
+    public record PaymentRequest(String orderId,
+                                 @Schema(description = "USDC 최소 단위 정수 문자열", example = "11500000") String amount,
+                                 OffsetDateTime shipDeadline, String escrowAddress,
+                                 @Schema(description = "순서대로 실행: USDC approve → 에스크로 deposit") List<String> challengeIds) {}
+
+    /** Web3 서버가 createOrder 와 approve · deposit 챌린지에 그대로 쓰는 주문 조건. */
+    @Schema(name = "Web3OrderTerms")
+    public record Terms(String orderId, String buyer, String artist, String amount, OffsetDateTime shipDeadline,
+                        long shipDeadlineEpochSecond, String escrowAddress, String usdcAddress,
+                        @Schema(allowableValues = {"NONE", "CREATED"}) String chainState) {}
+
+    @Schema(name = "Web3Challenge")
+    public record Challenge(String challengeId) {}
+
+    @Schema(name = "Web3Dispute")
+    public record Dispute(String challengeId, String evidenceId) {}
+
+    @Schema(name = "Web3DisputeEvidence")
+    public record Evidence(String evidenceId, Long memberId,
+                           @Schema(description = "구매자에게 만든 분쟁 챌린지 ID") String challengeId,
+                           String description,
+                           @Schema(description = "사진 수. 사진은 …/disputes/{evidenceId}/photos/{0부터} 로 받습니다.") int photoCount,
+                           OffsetDateTime createdAt) {}
+
+    @Schema(name = "Web3OperatorResult")
+    public record Operation(String orderId, @Schema(allowableValues = {"SHIPPED", "REFUNDED", "RELEASED"}) String state,
+                            String txHash) {}
+}

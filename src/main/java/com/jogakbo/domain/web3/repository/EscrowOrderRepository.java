@@ -9,6 +9,7 @@ import java.util.Optional;
 public interface EscrowOrderRepository extends JpaRepository<EscrowOrder, Long> {
     Optional<EscrowOrder> findByParticipationId(Long participationId);
     List<EscrowOrder> findByProjectId(Long projectId);
+    List<EscrowOrder> findByOrderIdIn(java.util.Collection<String> orderIds);
     @Query("select o.id from EscrowOrder o where o.state not in ('RELEASED','REFUNDED') and o.id > :after order by o.id")
     List<Long> findPendingIds(long after, Pageable page);
 }
