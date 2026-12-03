@@ -33,7 +33,7 @@ public class CountryQueryService {
                 .map(entry -> new RegistrationPolicyResponse.ShippingCountry(entry.getKey(), entry.getValue(), null)).toList();
         return new CountriesResponse(COUNTRIES.stream().map(country -> new CountriesResponse.Country(
                 country.code(), country.names().get(language), country.usdcAvailable(), snapshot.shipping().containsKey(country.code()))).toList(),
-                new RegistrationPolicyResponse(snapshot.version(), shipping, exchangeRates.registrationRate().orElse(null)));
+                new RegistrationPolicyResponse(snapshot.version(), shipping, exchangeRates.registrationRate().orElse(null), exchangeRates.registrationRates()));
     }
 
     private record CountryNames(String code, boolean usdcAvailable, Map<String, String> names) {}
