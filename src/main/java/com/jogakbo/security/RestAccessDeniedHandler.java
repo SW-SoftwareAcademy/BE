@@ -26,7 +26,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
             HttpServletResponse response,
             AccessDeniedException accessDeniedException
     ) throws IOException {
-        GlobalErrorCode errorCode = GlobalErrorCode.ACCESS_DENIED;
+        com.jogakbo.global.exception.BaseErrorCode errorCode = request.getRequestURI().startsWith("/api/v1/web3/")
+                ? com.jogakbo.domain.web3.exception.Web3ErrorCode.FORBIDDEN : GlobalErrorCode.ACCESS_DENIED;
         response.setStatus(errorCode.getHttpStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

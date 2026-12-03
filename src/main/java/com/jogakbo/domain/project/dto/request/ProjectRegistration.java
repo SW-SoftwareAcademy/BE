@@ -28,6 +28,10 @@ public record ProjectRegistration(
         @Schema(description = "전체 결제 마감 시각. 모집 마감 이후로 설정합니다. 생략하면 모집 마감 후 48시간입니다.",
                 example = "2027-01-02T20:00:00")
         LocalDateTime paymentDeadline,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "예상 발송 시작일. 결제 마감 날짜보다 뒤여야 합니다. USDC 안전결제는 이 날짜의 23:59:59(KST)를 발송 기한으로 쓰며, 생략한 공동제작은 안전결제를 열 수 없습니다.",
+                example = "2027-02-15")
+        LocalDate expectedShippingDate,
         @ArraySchema(arraySchema = @Schema(description = "운영 배송비 정책이 설정된 발송 국가 목록"),
                 schema = @Schema(type = "string", allowableValues = {"JP", "US", "PH"}))
         @NotEmpty List<@NotBlank String> shipCountryCodes,

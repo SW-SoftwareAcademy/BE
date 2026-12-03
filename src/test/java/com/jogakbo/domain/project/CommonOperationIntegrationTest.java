@@ -4,6 +4,7 @@ import com.jogakbo.domain.member.entity.ArtistStatus;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberType;
+import com.jogakbo.domain.project.dto.request.ProjectRegistration;
 import com.jogakbo.domain.project.repository.ProjectCountryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +22,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -216,6 +221,52 @@ class CommonOperationIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void expectedShippingDateIsOptionalFollowsThePaymentDeadlineAndSetsTheSafePaymentDeadline() throws Exception {
+        shipping(admin(), 0, 3000);
+        String artist = artist();
+        var body = registrationBody(upload(artist));
+        var fundingEnd = LocalDate.now().plusDays(30);
+        // 생략한 요청의 비교용 JSON 에는 새 필드가 없어야 이전에 저장한 Idempotency-Key 재전송이 계속 통한다.
+        assertThat(json.writeValueAsString(json.convertValue(body, ProjectRegistration.class))).doesNotContain("expectedShippingDate");
+        long without = registered(register(artist, body));
+        assertThat(jdbc.queryForObject("SELECT expected_shipping_date FROM projects WHERE id = ?", LocalDate.class, without)).isNull();
+        assertThat(registered(register(artist, body))).isEqualTo(without);
+        body.put("expectedShippingDate", fundingEnd.plusDays(40).toString());
+        mvc.perform(register(artist, body)).andExpect(status().isConflict());
+
+        // 기본 결제 마감은 모집 마감일 23:59:59 + 48시간. 한국 날짜로 그날까지의 발송일은 받지 않는다.
+        var paymentEnd = fundingEnd.atTime(23, 59, 59).plusHours(48).atZone(ZoneId.systemDefault())
+                .withZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate();
+        for (String invalid : List.of(fundingEnd.toString(), paymentEnd.toString(), "+10000-01-01", "2027/01/01")) {
+            body.put("expectedShippingDate", invalid);
+            mvc.perform(register(artist, body, UUID.randomUUID().toString())).andExpect(status().isBadRequest());
+        }
+        var shippingDate = paymentEnd.plusDays(1);
+        body.put("expectedShippingDate", shippingDate.toString());
+        long project = registered(register(artist, body, "with-shipping-date"));
+        assertThat(jdbc.queryForObject("SELECT expected_shipping_date FROM projects WHERE id = ?", LocalDate.class, project))
+                .isEqualTo(shippingDate);
+        assertThat(registered(register(artist, body, "with-shipping-date"))).isEqualTo(project);
+
+        // 직접 정한 결제 마감이 있으면 그 날짜가 기준이다.
+        body.put("paymentDeadline", fundingEnd.plusDays(10).atTime(12, 0).toString());
+        body.put("expectedShippingDate", fundingEnd.plusDays(10).toString());
+        mvc.perform(register(artist, body, UUID.randomUUID().toString())).andExpect(status().isBadRequest());
+        body.put("expectedShippingDate", fundingEnd.plusDays(11).toString());
+        registered(register(artist, body, UUID.randomUUID().toString()));
+
+        Member fan = saveMember(MemberType.FAN);
+        long ticket = ticketWithPayment(project, fan, "JP", 1, "PAYMENT_PENDING", "WAITING");
+        jdbc.update("UPDATE participations SET payment_method_type = 'USDC' WHERE id = ?", ticket);
+        jdbc.update("UPDATE payments SET payment_method_type = 'USDC' WHERE participation_id = ?", ticket);
+        var screen = json.readTree(mvc.perform(get("/api/v1/participations/{id}/payment", ticket).header("Authorization", bearer(fan)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+        assertThat(OffsetDateTime.parse(screen.path("shipDeadline").asText()))
+                .isEqualTo(shippingDate.atTime(23, 59, 59).atOffset(ZoneOffset.ofHours(9)));
+        assertThat(screen.path("artistWalletAddress").isNull()).isTrue();
+    }
+
+    @Test
     void revokedAdminCannotChangeASettingAndFailedRequestsLeaveNoHistory() throws Exception {
         Member actor = saveMember(MemberType.FAN);
         ReflectionTestUtils.setField(actor, "role", MemberRole.ADMIN);
@@ -298,7 +349,14 @@ class CommonOperationIntegrationTest extends ProjectLifecycleTestSupport {
                 "kStory", "격리 이야기"));
     }
     org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder register(String artist, Map<String, Object> body) throws Exception {
-        return post(PROJECTS).header("Authorization", artist).header("Idempotency-Key", "common-registration")
+        return register(artist, body, "common-registration");
+    }
+    org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder register(String artist, Map<String, Object> body, String key) throws Exception {
+        return post(PROJECTS).header("Authorization", artist).header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+    long registered(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+        return json.readTree(mvc.perform(request).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .at("/data/projectId").asLong();
     }
 }

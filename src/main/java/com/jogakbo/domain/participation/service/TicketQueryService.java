@@ -64,6 +64,7 @@ public class TicketQueryService {
     private final ExchangeRates exchangeRates;
     private final ArtistPostRepository posts;
     private final com.jogakbo.domain.participation.repository.PaymentRefundRepository refunds;
+    private final com.jogakbo.domain.web3.service.EscrowOrderRegistry escrowOrders;
 
     public TicketList list(Long memberId, TicketListRequest request) {
         var quote = exchangeRates.displayQuote(members.findUser(memberId).getDisplayCurrency());
@@ -142,7 +143,9 @@ public class TicketQueryService {
         var card = !cardPayment || payment.getCardId() == null ? null :
                 cards.findByIdAndMemberId(payment.getCardId(), memberId)
                         .map(row -> new TicketPaymentDetails.Card(row.getId(), row.getBrand(), row.getLast4())).orElse(null);
+        // 실제 Circle 지갑의 잔액은 DB 에서 갱신하지 않는다. 저장값(0)을 잔액처럼 보이지 않게 비운다.
         var balance = cardPayment ? null : wallets.findByMemberId(memberId)
+                .filter(wallet -> !com.jogakbo.domain.web3.circle.CircleClient.BLOCKCHAIN.equals(wallet.getNetwork()))
                 .map(wallet -> decimal(wallet.getBalanceUsdc())).orElse(null);
         var method = new TicketPaymentDetails.Method(payment.getPaymentMethodType(), card, balance);
         var failure = payment.getLastFailureCode() == null ? null : new TicketPaymentDetails.Failure(
@@ -154,12 +157,14 @@ public class TicketQueryService {
                 ? new TicketPaymentDetails.PgPayment(payment.getPgPaymentId(),
                         payment.getCheckoutOrderName() == null ? project.getTitle() : payment.getCheckoutOrderName(),
                         charge.amountMinor(), charge.currency(), CardCheckoutLocale.forCountry(member.getCountryCode())) : null;
+        var escrow = cardPayment ? null : escrowOrders.terms(ticket);
         return new TicketPaymentDetails(id, ticket.visibleBoardingNumber(), summary, ticket.getCountryCode(),
                 ticket.getQuantity(), payment.getId(), payment.getStatus(), CardCheckoutPolicy.deadline(project, payment),
                 amounts, method, destination(ticket), failure, pg, payment.getPaidAt(), charge, display,
                 CardCheckoutPolicy.state(ticket, payment, LocalDateTime.now()),
                 CardCheckoutPolicy.canPay(ticket, payment, LocalDateTime.now()),
-                com.jogakbo.domain.participation.dto.response.TicketRefund.from(refunds.findByPaymentId(payment.getId()).orElse(null)));
+                com.jogakbo.domain.participation.dto.response.TicketRefund.from(refunds.findByPaymentId(payment.getId()).orElse(null)),
+                escrow == null ? null : escrow.artistAddress(), escrow == null ? null : escrow.shipDeadline());
     }
 
     private Participation ownedTicket(Long memberId, long id) {

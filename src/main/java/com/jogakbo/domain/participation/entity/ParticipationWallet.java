@@ -36,4 +36,17 @@ public class ParticipationWallet {
     @Column(nullable = false)
     @ColumnDefault("CURRENT_TIMESTAMP")
     private LocalDateTime createdAt;
+
+    protected ParticipationWallet() {}
+
+    /** Circle 지갑을 회원에게 처음 묶는다. 이미 있는 행은 바꾸지 않는다(@Immutable). */
+    public static ParticipationWallet bind(Long memberId, String address, String network) {
+        var wallet = new ParticipationWallet();
+        wallet.memberId = memberId;
+        wallet.address = address;
+        wallet.network = network;
+        wallet.balanceUsdc = BigDecimal.ZERO.setScale(6);
+        wallet.createdAt = LocalDateTime.now();
+        return wallet;
+    }
 }

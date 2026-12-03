@@ -21,7 +21,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,8 +53,11 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
     private static final String RECEIPT = TICKET + "/receipt";
     private static final String WITHDRAWAL = "/api/v1/members/me/withdrawal";
     private static final String WITHDRAWAL_CHECK = "/api/v1/members/me/withdrawal-check";
+    private static final String SHIPPING_DATE = "/api/v1/artists/me/projects/{id}/shipping-date";
+    private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
     @Autowired ObjectMapper mapper;
+    @Autowired com.jogakbo.domain.project.repository.ProjectRepository projectRecords;
     @Autowired ParticipationRepository participations;
     @Autowired FundingLifecycleService funding;
     @Autowired ParticipationPaymentRepository paymentRecords;
@@ -565,6 +570,11 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.counts.PAYMENT_EXPIRED").value(1))
                 .andExpect(jsonPath("$.data.counts.CANCELLED_OR_FAILED").value(1));
         var newDeadline = now.plusDays(2);
+        // 연장한 결제 마감이 예상 발송일에 닿으면 날짜를 먼저 바꿔야 한다
+        jdbc.update("UPDATE projects SET expected_shipping_date = ? WHERE id = ?", koreanDate(newDeadline), project);
+        mvc.perform(extend(owner(project), project, "EXTEND_PAYMENT", newDeadline))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT409_52"));
+        mvc.perform(moveShipping(owner(project), project, koreanDate(newDeadline).plusDays(1))).andExpect(status().isOk());
         mvc.perform(extend(owner(project), project, "EXTEND_PAYMENT", newDeadline))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("PAYMENT"));
         var storedOpened = participations.findByIdAndMemberId(paidId, paid.getId()).orElseThrow().getProject().getPaymentOpenedAt();
@@ -573,6 +583,71 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(paymentRecords.findByParticipationId(queuedId)).isEmpty();
         funding.advance(project, storedOpened.plusHours(24));
         assertThat(paymentRecords.findByParticipationId(queuedId).orElseThrow().getPaymentDeadline()).isEqualTo(storedOpened.plusHours(48));
+    }
+
+    @Test
+    void movesTheShippingDateBeforeProductionAndKeepsAnExtendedRecruitmentAheadOfIt() throws Exception {
+        long project = recruitingProject(2);
+        Member fan = saveMember(MemberType.FAN);
+        String token = bearer(fan);
+        mvc.perform(boardRequest(project, token, 1, card(fan))).andExpect(status().isCreated());
+        String owner = owner(project);
+        LocalDate today = LocalDate.now(KOREA);
+        // 모집 중의 결제 마감은 모집 마감 + 48시간. 한국 날짜로 그보다 뒤여야 한다. (DB 시각은 앱을 거쳐 읽는다)
+        LocalDate paymentEnd = koreanDate(projectRecords.findById(project).orElseThrow().getFundingEndAt().plusHours(48));
+        for (Object invalid : List.of(today, paymentEnd, "+10000-01-01", "2027/01/01", "")) {
+            var refused = mvc.perform(moveShipping(owner, project, invalid)).andReturn().getResponse();
+            assertThat(refused.getStatus()).as("%s %s", invalid, refused.getContentAsString()).isEqualTo(400);
+        }
+        LocalDate first = paymentEnd.plusDays(1);
+        mvc.perform(moveShipping(token, project, first)).andExpect(status().isForbidden());
+        mvc.perform(moveShipping(owner(saveProject("RECRUITING", 0)), project, first)).andExpect(status().isNotFound());
+        mvc.perform(patch(SHIPPING_DATE, project).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedShippingDate\":\"" + first + "\",\"expectedVersion\":0}")).andExpect(status().isUnauthorized());
+        mvc.perform(patch(SHIPPING_DATE, project).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedShippingDate\":\"" + first + "\",\"expectedVersion\":" + (version(project) + 1) + "}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT409_50"));
+        mvc.perform(moveShipping(owner, project, first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expectedShippingDate").value(first.toString()));
+
+        // 목표 미달로 연장 결정을 기다리는 동안에도 날짜를 바꿀 수 있다
+        closeRecruitment(project);
+        var deadline = LocalDateTime.now().plusDays(10).truncatedTo(ChronoUnit.SECONDS);
+        mvc.perform(extend(owner, project, "EXTEND_RECRUITMENT", deadline)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT409_52"))
+                .andExpect(jsonPath("$.data.expectedShippingDate").value(first.toString()))
+                .andExpect(jsonPath("$.data.paymentDeadline").exists());
+        LocalDate extendedEnd = koreanDate(deadline.plusHours(48));
+        mvc.perform(moveShipping(owner, project, extendedEnd)).andExpect(status().isOk());
+        mvc.perform(extend(owner, project, "EXTEND_RECRUITMENT", deadline)).andExpect(status().isConflict());
+        mvc.perform(moveShipping(owner, project, extendedEnd.plusDays(1))).andExpect(status().isOk());
+        mvc.perform(extend(owner, project, "EXTEND_RECRUITMENT", deadline))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayState").value("RECRUITING"));
+
+        // 제작을 시작했거나 실패를 확정한 공동제작은 바꿀 수 없다
+        for (String closed : List.of("PRODUCTION", "SHIPPED", "FAILED", "TAKEN_DOWN")) {
+            long other = saveProject(closed, 0);
+            mvc.perform(moveShipping(owner(other), other, today.plusDays(90))).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PROJECT409_50"));
+        }
+        // 결제가 한국 시간 새벽에 닫히면 그 한국 날짜는 받지 않는다 (서버가 UTC 면 전날로 보이는 시각)
+        long edge = recruitingProject(2);
+        LocalDate closing = today.plusDays(20);
+        // DB 시각은 한국 시간 벽시계로 저장된다
+        jdbc.update("UPDATE projects SET payment_deadline = ? WHERE id = ?", closing.atTime(0, 30), edge);
+        mvc.perform(moveShipping(owner(edge), edge, closing)).andExpect(status().isBadRequest());
+        mvc.perform(moveShipping(owner(edge), edge, closing.plusDays(1))).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/artists/me/projects/{projectId}/shipping-date'].patch").exists());
+    }
+
+    private static LocalDate koreanDate(LocalDateTime serverTime) {
+        return serverTime.atZone(ZoneId.systemDefault()).withZoneSameInstant(KOREA).toLocalDate();
+    }
+
+    private MockHttpServletRequestBuilder moveShipping(String auth, long project, Object date) throws Exception {
+        return patch(SHIPPING_DATE, project).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("expectedShippingDate", date.toString(), "expectedVersion", version(project))));
     }
 
     private MockHttpServletRequestBuilder extend(String owner, long project, String action, LocalDateTime deadline) throws Exception {

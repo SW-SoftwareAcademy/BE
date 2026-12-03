@@ -85,7 +85,7 @@ public class SecurityConfig {
                         authorize.requestMatchers(HttpMethod.POST, SandboxPaymentController.PATH).permitAll();
                     }
 
-                    authorize.requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
+                    authorize.requestMatchers("/api/v1/admin/**", "/api/v1/web3/admin/**").hasRole("ADMIN");
                     authorize.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

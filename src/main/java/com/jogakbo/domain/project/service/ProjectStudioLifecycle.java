@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -51,11 +52,13 @@ public class ProjectStudioLifecycle {
                 if (deadline.plus(paymentDuration).getYear() > 9999) {
                     throw new InvalidInputException("deadline: 전체 결제 기한을 설정할 수 있는 날짜를 선택해 주세요.");
                 }
+                requireShippingAfter(project, deadline.plus(paymentDuration));
                 project.extendRecruitment(deadline);
             }
             case EXTEND_PAYMENT -> {
                 requireDecision(project, "PAYMENT_INCOMPLETE");
                 validateDeadline(deadline, project.getPaymentDeadline(), now);
+                requireShippingAfter(project, deadline);
                 funding.extendPaymentLocked(project, deadline, now);
             }
             case CONFIRM_FAILURE -> {
@@ -94,6 +97,15 @@ public class ProjectStudioLifecycle {
     private static void validateDeadline(LocalDateTime deadline, LocalDateTime current, LocalDateTime now) {
         if (deadline == null || deadline.getYear() > 9999 || !deadline.isAfter(now) || !deadline.isAfter(current)) {
             throw new InvalidInputException("deadline: 현재 시각과 기존 마감 이후의 유효한 시각을 입력해 주세요.");
+        }
+    }
+
+    /** 연장한 결제 마감이 예상 발송일에 닿으면 결제 중에 발송 기한이 지나므로 날짜를 먼저 바꾸게 한다. */
+    private static void requireShippingAfter(Project project, LocalDateTime paymentEnd) {
+        var shippingDate = project.getExpectedShippingDate();
+        if (shippingDate != null && !Project.shipsAfter(shippingDate, paymentEnd)) {
+            throw new CustomException(ProjectErrorCode.SHIPPING_DATE_CONFLICT,
+                    Map.of("expectedShippingDate", shippingDate, "paymentDeadline", paymentEnd));
         }
     }
 
