@@ -314,6 +314,7 @@ public class ProjectStudioQuery {
             action.add("CONFIRM_FAILURE");
             action.add(project.getPaymentOpenedAt() == null ? "EXTEND_RECRUITMENT" : "EXTEND_PAYMENT");
         }
+        if (!admin && project.canCompletePayment(LocalDateTime.now())) action.add("COMPLETE_PAYMENT");
         if (!admin && project.isReadyForProduction()) {
             action.add("CREATE_POST");
             action.add("START_PRODUCTION");

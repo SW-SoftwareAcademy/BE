@@ -178,6 +178,17 @@ public class Project extends BaseTimeEntity {
         paymentCompletedAt = now;
     }
 
+    public boolean canCompletePayment(LocalDateTime now) {
+        return paymentCompletedAt == null && paymentOpenedAt != null && paymentDeadline != null && !now.isBefore(paymentDeadline)
+                && (status == ProjectStatus.PAYMENT || (status == ProjectStatus.FAILED
+                && failureDecisionPendingAt != null && "PAYMENT_INCOMPLETE".equals(failureReason)));
+    }
+
+    public void acceptPaymentShortfall(LocalDateTime now) {
+        reopen(ProjectStatus.PAYMENT);
+        completePayment(now);
+    }
+
     public boolean isReadyForProduction() {
         return status == ProjectStatus.PAYMENT && paymentCompletedAt != null;
     }
