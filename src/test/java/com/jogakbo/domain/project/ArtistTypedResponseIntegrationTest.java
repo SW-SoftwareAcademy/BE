@@ -32,7 +32,7 @@ class ArtistTypedResponseIntegrationTest extends AppFeedbackTestSupport {
         JsonNode page = data(get("/api/v1/artists/me/settlements"), token);
         assertThat(keys(page)).containsExactly("content", "pageInfo", "summary", "payoutDestination");
         assertThat(keys(page.get("content").get(0))).containsExactly("projectId", "settlementId", "title", "status",
-                "netAmount", "departedAt", "bankPaidAt", "thumbnailUrl", "paidQuantity");
+                "netAmount", "departedAt", "bankPaidAt", "thumbnailUrl", "paidQuantity", "translation");
         assertThat(page.get("content").get(0).get("status").asText()).isEqualTo("WAITING");
         assertThat(keys(page.get("summary"))).containsExactly("waitingAmount", "completedAmountForMonth", "month",
                 "waitingNetAmount", "completedThisMonthNetAmount");
@@ -42,7 +42,7 @@ class ArtistTypedResponseIntegrationTest extends AppFeedbackTestSupport {
         JsonNode detail = data(get("/api/v1/artists/me/settlements/{id}", settlement), token);
         assertThat(keys(detail)).containsExactly("settlementId", "projectId", "projectTitle", "status", "version",
                 "grossAmount", "feeRate", "feeAmount", "netAmount", "card", "usdc", "bankAccount", "dueAt", "dueState",
-                "hold", "paidQuantity", "unitPrice", "departedAt", "allCountriesShippedAt");
+                "hold", "paidQuantity", "unitPrice", "departedAt", "allCountriesShippedAt", "translation");
         assertThat(keys(detail.get("card"))).containsExactly("grossAmount", "feeAmount", "netAmount", "paidAt", "paymentCount", "quantity");
         assertThat(keys(detail.get("usdc"))).containsExactly("grossAmount", "feeAmount", "netAmount", "payoutAmountUsdc",
                 "payoutStatus", "status", "paidAt", "txHash", "paymentCount", "quantity");

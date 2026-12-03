@@ -180,3 +180,4 @@ translation:
     post: ${TRANSLATION_POST_ENABLED:true}
     review: ${TRANSLATION_REVIEW_ENABLED:true}
     inquiry: ${TRANSLATION_INQUIRY_ENABLED:true}
+    proposal: ${TRANSLATION_PROPOSAL_ENABLED:true}

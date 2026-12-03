@@ -1,5 +1,6 @@
 package com.jogakbo.domain.proposal.dto;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
 import com.jogakbo.domain.project.dto.request.ProjectRegistration.GoodsType;
 import com.jogakbo.domain.proposal.entity.GoodsProposal;
 import com.jogakbo.global.common.PageInfo;
@@ -44,6 +45,7 @@ public final class ArtistProposals {
                            @Schema(example = "JP") String countryCode) {}
 
     @Schema(name = "ArtistGoodsProposalItem")
+    @TranslationView(type="PROPOSAL",id="proposalId",fields={"message","referenceText"})
     public record Item(@Schema(example = "77") Long proposalId, GoodsProposal.Status status, Proposer proposer,
                        GoodsType goodsType, Long referencePostId, String referenceText, String message,
                        GoodsProposal.PriceRange priceRange, @Schema(example = "USD") String priceCurrency,

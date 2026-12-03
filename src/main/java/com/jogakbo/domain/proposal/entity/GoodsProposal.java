@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@jakarta.persistence.EntityListeners(com.jogakbo.domain.translation.service.TranslationEntityListener.class)
 @Table(name = "goods_proposals", indexes = {
         @Index(name = "idx_goods_proposals_member", columnList = "member_id,created_at,id"),
         @Index(name = "idx_goods_proposals_artist", columnList = "artist_id,status,created_at,id")
