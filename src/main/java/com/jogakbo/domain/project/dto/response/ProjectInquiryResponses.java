@@ -33,6 +33,7 @@ public final class ProjectInquiryResponses {
     public record Detail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                          LocalDateTime createdAt, Answer answer, ProjectDetail project) {}
     @TranslationView(type="INQUIRY",id="inquiryId",fields={"content","answerContent=answer.content"})
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record ArtistDetail(Long inquiryId, String category, String title, String content, boolean secret, ProjectInquiry.Status status,
                                LocalDateTime createdAt, Answer answer, long version, Member member, Long projectId,
                                String projectTitle) {}
