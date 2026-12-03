@@ -54,6 +54,14 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.data.content[1].helpful").value(false))
                 .andExpect(jsonPath("$.data.pageInfo.totalElements").value(3))
                 .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
+        mvc.perform(get(READ, artist).param("projectId", Long.toString(firstProject)).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.totalCount").value(2))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[0].reviewId").value(latest));
+        mvc.perform(get(READ, artist).param("projectId", Long.toString(secondProject)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.totalCount").value(1))
+                .andExpect(jsonPath("$.data.content[0].reviewId").value(second));
+        mvc.perform(get(READ, artist).param("projectId", "-1")).andExpect(status().isBadRequest());
         mvc.perform(get(READ, artist).param("page", "1").param("size", "2")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].reviewId").value(first))
                 .andExpect(jsonPath("$.data.summary.totalCount").value(3));

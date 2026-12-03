@@ -34,7 +34,8 @@ public record ProjectListItem(
         @Schema(example = "11") Long surveyId,
         PriceDisplay displayPrice,
         PriceDisplay displayFundedAmount,
-        PriceDisplay displayGoalAmount
+        PriceDisplay displayGoalAmount,
+        @Schema(description = "공동제작·수요조사의 실제 등록 시각. LATEST 정렬 기준") LocalDateTime createdAt
 ) {
     public static ProjectListItem from(Project project, long participants, long paidCount, boolean viewerPaid, DisplayQuote quote) {
         var stage = ProjectDisplayState.forViewer(project, viewerPaid);
@@ -46,7 +47,7 @@ public record ProjectListItem(
                 project.getFundedAmount(), project.getGoalAmount(), project.getCurrentQuantity(),
                 project.getFundingEndAt(), participants, payment ? paidCount : null, payment ? project.getPaymentDeadline() : null,
                 showShipping ? project.getExpectedShippingDate().getMonthValue() + "월 발송 예정" : null, "PROJECT", null,
-                quote.price(project.getUnitPrice()), quote.price(project.getFundedAmount()), quote.price(project.getGoalAmount()));
+                quote.price(project.getUnitPrice()), quote.price(project.getFundedAmount()), quote.price(project.getGoalAmount()), project.getCreatedAt());
     }
 
     public static ProjectListItem from(Survey survey, long respondentCount, long requestedQuantity, DisplayQuote quote) {
@@ -56,6 +57,6 @@ public record ProjectListItem(
                 thumbnail, ProjectDisplayState.SURVEY, unitPrice, 0, 0,
                 survey.getGoalAmount(), Math.toIntExact(requestedQuantity), survey.getDeadline(), respondentCount, null, null, null,
                 "SURVEY", survey.getId(),
-                quote.price(unitPrice), quote.price(0), quote.price(survey.getGoalAmount()));
+                quote.price(unitPrice), quote.price(0), quote.price(survey.getGoalAmount()), survey.getCreatedAt());
     }
 }
