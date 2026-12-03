@@ -793,6 +793,38 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void termsUseRegisteredTranslationsAndNeverDropAnUntranslatedItem() throws Exception {
+        publishTerms();
+        PublishedTerms service = PublishedTerms.publish("SERVICE_TERMS", "테스트용 SERVICE_TERMS", true, true, "테스트 전용 약관 본문");
+        service.translate("en", "Test terms", "Test body");
+        service.translate("ja", "テスト規約", "テスト本文");
+        terms.save(service);
+        PublishedTerms age = PublishedTerms.publish("AGE_OVER14", "테스트용 AGE_OVER14", true, false, null);
+        age.translate("en", "I am 14 or older", null);
+        terms.save(age);
+        for (String lang : java.util.List.of("en", "fil")) {
+            mvc.perform(get("/api/v1/terms").param("lang", lang)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.terms.length()").value(4))
+                    .andExpect(jsonPath("$.data.terms[0].termsId").value("SERVICE_TERMS"))
+                    .andExpect(jsonPath("$.data.terms[0].title").value("Test terms"))
+                    .andExpect(jsonPath("$.data.terms[0].content").value("Test body"))
+                    .andExpect(jsonPath("$.data.terms[1].title").value("테스트용 PRIVACY"))
+                    .andExpect(jsonPath("$.data.terms[2].title").value("I am 14 or older"))
+                    .andExpect(jsonPath("$.data.terms[2].content").isEmpty());
+        }
+        mvc.perform(get("/api/v1/terms").param("lang", "ja")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.terms[0].content").value("テスト本文"))
+                .andExpect(jsonPath("$.data.terms[2].title").value("테스트용 AGE_OVER14"));
+        for (var request : java.util.List.of(get("/api/v1/terms"), get("/api/v1/terms").param("lang", "ko"))) {
+            mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.terms[0].title").value("테스트용 SERVICE_TERMS"))
+                    .andExpect(jsonPath("$.data.terms[0].content").value("테스트 전용 약관 본문"));
+        }
+        mvc.perform(get("/api/v1/terms").param("lang", "fr")).andExpect(status().isBadRequest());
+        postJson("/signup", signupBody("translated@example.com", proof("translated@example.com"), "TransFan"), 201);
+    }
+
+    @Test
     void signupWaitsForPublishedTermsWithoutConsumingEmailProof() throws Exception {
         String email = "unpublished@example.com";
         Map<String, Object> body = signupBody(email, proof(email), "TermsFan");

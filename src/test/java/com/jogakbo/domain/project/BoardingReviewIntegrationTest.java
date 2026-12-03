@@ -70,6 +70,33 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
     }
 
     @Test
+    void localizesKnownRatingPhrasesAndKeepsUnknownOnes() throws Exception {
+        long project = saveProject("SHIPPED", 0);
+        review(project, saveMember(MemberType.FAN), "만족해요", "잘 지켰어요");
+        long artist = artist(project);
+        mvc.perform(get(READ, artist).param("lang", "ja")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.goods.topLabel").value("満足しています"))
+                .andExpect(jsonPath("$.data.summary.schedule.distribution[0].label").value("予定どおりでした"))
+                .andExpect(jsonPath("$.data.content[0].ratings.goods").value("満足しています"))
+                .andExpect(jsonPath("$.data.content[0].ratings.schedule").value("予定どおりでした"));
+        for (String lang : List.of("en", "fil")) {
+            mvc.perform(get(READ, artist).param("lang", lang)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.summary.goods.distribution[0].label").value("Satisfied"))
+                    .andExpect(jsonPath("$.data.content[0].ratings.schedule").value("On schedule"));
+        }
+        Member japanese = saveMember(MemberType.FAN);
+        jdbc.update("UPDATE members SET preferred_language = 'ja' WHERE id = ?", japanese.getId());
+        mvc.perform(get(READ, artist).header("Authorization", bearer(japanese))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].ratings.goods").value("満足しています"));
+        mvc.perform(get(READ, artist)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].ratings.goods").value("만족해요"));
+        review(project, saveMember(MemberType.FAN), "LEGACY_CUSTOM", "기존 문구");
+        mvc.perform(get(READ, artist).param("lang", "en")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].ratings.goods").value("LEGACY_CUSTOM"))
+                .andExpect(jsonPath("$.data.content[0].ratings.schedule").value("기존 문구"));
+    }
+
+    @Test
     void returnsAnEmptySummaryAndStableTieOrderWithoutInventingRatingOptions() throws Exception {
         long project = saveProject("SHIPPED", 0);
         mvc.perform(get(READ, artist(project))).andExpect(status().isOk())
