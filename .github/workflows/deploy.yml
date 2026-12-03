@@ -110,14 +110,55 @@ jobs:
             docker compose -f compose.yaml -f compose.backend.yaml --profile backend)
 
           expected="$1:$2"
-          actual="$("${compose[@]}" config --images backend)"
+          actual="$("${compose[@]}" config --images backend </dev/null)"
 
           if [[ "$actual" != "$expected" ]]; then
             echo "Configure the backend service in compose.backend.yaml before deploying." >&2
             exit 1
           fi
 
-          "${compose[@]}" pull backend
-          "${compose[@]}" up -d --no-deps --wait --wait-timeout 90 backend
+          # 자동 복귀: 지금 정상(healthy)인 컨테이너의 이미지를 VM 에만 있는 rollback 태그로 붙잡아 둔다.
+          # 운영은 ddl-auto=validate 이고 수동 SQL 이 추가만 하는 동안에만 안전하다.
+          # 표·열을 지우거나 바꾸는 이관을 한 배포는 직전 이미지가 기동하지 못할 수 있다.
+          previous=""
+          current="$("${compose[@]}" ps -q backend </dev/null)"
+          if [[ -n "$current" ]] &&
+            [[ "$(sudo -n docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$current" </dev/null)" == healthy ]]; then
+            previous="$(sudo -n docker inspect --format '{{.Image}}' "$current" </dev/null)"
+            sudo -n docker tag "$previous" "$1:rollback" </dev/null
+            echo "Rollback target: $previous"
+          else
+            echo "::warning::No healthy backend container is running, so a failed deploy will not be rolled back."
+          fi
+
+          "${compose[@]}" pull backend </dev/null
+
+          if "${compose[@]}" up -d --no-deps --wait --wait-timeout 90 backend </dev/null; then
+            exit 0
+          fi
+
+          echo "::error::The new backend did not become healthy: $expected"
+
+          # 컨테이너를 다시 만들면 로그가 사라지므로 원인 줄을 먼저 남긴다. 전체 로그는 Actions 에 올리지 않는다.
+          failed="$("${compose[@]}" ps -a -q backend </dev/null || true)"
+          if [[ -n "$failed" ]]; then
+            sudo -n docker logs --tail 400 "$failed" </dev/null 2>&1 |
+              grep -E 'Schema-validation|APPLICATION FAILED|Caused by|IllegalArgumentException' |
+              tail -n 20 | cut -c1-500 || true
+          fi
+
+          if [[ -z "$previous" ]]; then
+            exit 1
+          fi
+
+          # rollback 태그는 VM 에만 있으므로 내려받지 않는다.
+          if sudo -n env BACKEND_IMAGE="$1" BACKEND_TAG=rollback \
+            docker compose -f compose.yaml -f compose.backend.yaml --profile backend \
+            up -d --no-deps --pull never --wait --wait-timeout 90 backend </dev/null; then
+            echo "::error::Rolled back to the previous image $previous. The new version is NOT deployed."
+          else
+            echo "::error::The rollback also failed. The backend may be down; check the VM now."
+          fi
+          exit 1
 
           REMOTE
