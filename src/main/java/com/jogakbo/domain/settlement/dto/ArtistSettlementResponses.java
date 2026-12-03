@@ -1,5 +1,6 @@
 package com.jogakbo.domain.settlement.dto;
 
+import com.jogakbo.domain.translation.dto.TranslationView;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jogakbo.domain.settlement.entity.Settlement;
 import com.jogakbo.global.common.PageInfo;
@@ -17,6 +18,7 @@ public final class ArtistSettlementResponses {
     public record Page(List<Row> content, PageInfo pageInfo, Summary summary, PayoutDestination payoutDestination) {}
 
     @Schema(name = "ArtistSettlementRow", description = "공동제작별 정산 행. 정산 생성 전이면 settlementId·netAmount·bankPaidAt·paidQuantity가 null")
+    @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record Row(@Schema(example = "21") Long projectId, @Schema(example = "5", nullable = true) Long settlementId,
                       @Schema(example = "호작도 스티커 세트") String title,
                       @Schema(description = "NOT_SETTLED(정산 생성 전)/WAITING/ON_HOLD/COMPLETED", example = "WAITING") String status,
@@ -38,6 +40,7 @@ public final class ArtistSettlementResponses {
                                     @Schema(example = "INTEGRATION_PENDING") String walletStatus) {}
 
     @Schema(name = "ArtistSettlementDetail")
+    @TranslationView(type="PROJECT",id="projectId",fields={"title=projectTitle"})
     public record Detail(Long settlementId, Long projectId, String projectTitle, Settlement.Status status, long version,
                          @Schema(description = "카드+USDC 결제 총액(원)") long grossAmount,
                          @Schema(description = "카드 정산 수수료율. 체인 USDC 지급에는 적용하지 않음", example = "0.1000") BigDecimal feeRate,

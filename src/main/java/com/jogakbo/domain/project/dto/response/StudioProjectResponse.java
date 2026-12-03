@@ -27,6 +27,7 @@ public final class StudioProjectResponse {
 
     @Schema(name = "StudioProjectItem")
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @TranslationView(type="PROJECT_SURVEY",id="id",fields={"title"})
     public record Item(@Schema(example = "PROJECT") String type, @Schema(example = "21") Long id,
                        @Schema(example = "달토끼 아크릴 키링") String title, @Schema(example = "KEYRING") String goodsType,
                        @Schema(example = "PAYMENT") ProjectStatus status, @Schema(example = "PAYMENT_COMPLETE") String displayState,

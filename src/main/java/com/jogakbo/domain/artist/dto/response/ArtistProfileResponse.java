@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-@TranslationView(type="ARTIST",id="artistId",fields={"introduction","worldview"})
+@TranslationView(type="ARTIST",id="artistId",fields={"introduction","worldview","characters.*.description"})
 public record ArtistProfileResponse(
         Long artistId,
         String name,

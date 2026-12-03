@@ -1,5 +1,10 @@
 package com.jogakbo.domain.project.dto.response;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Month;
+import java.time.format.TextStyle;
+import java.util.Locale;
+import com.jogakbo.domain.translation.dto.LocalizedView;
 import com.jogakbo.domain.translation.dto.TranslationView;
 
 import com.jogakbo.domain.project.entity.Project;
@@ -36,7 +41,17 @@ public record ProjectListItem(
         PriceDisplay displayFundedAmount,
         PriceDisplay displayGoalAmount,
         @Schema(description = "공동제작·수요조사의 실제 등록 시각. LATEST 정렬 기준") LocalDateTime createdAt
-) {
+) implements LocalizedView {
+    private static final String SHIPPING_SUFFIX = "월 발송 예정";
+
+    @Override
+    public void localize(ObjectNode node, String language) {
+        if (expectedShippingText == null || "ko".equals(language)) return;
+        int month = Integer.parseInt(expectedShippingText.substring(0, expectedShippingText.length() - SHIPPING_SUFFIX.length()));
+        node.put("expectedShippingText", "ja".equals(language) ? month + "月発送予定"
+                : "Ships in " + Month.of(month).getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+    }
+
     public static ProjectListItem from(Project project, long participants, long paidCount, boolean viewerPaid, DisplayQuote quote) {
         var stage = ProjectDisplayState.forViewer(project, viewerPaid);
         boolean payment = stage == ProjectDisplayState.PAYMENT || stage == ProjectDisplayState.PAYMENT_COMPLETE;
@@ -46,7 +61,7 @@ public record ProjectListItem(
                 project.getArtist().getId(), thumbnail, stage, project.getUnitPrice(), project.getAchievementRate(),
                 project.getFundedAmount(), project.getGoalAmount(), project.getCurrentQuantity(),
                 project.getFundingEndAt(), participants, payment ? paidCount : null, payment ? project.getPaymentDeadline() : null,
-                showShipping ? project.getExpectedShippingDate().getMonthValue() + "월 발송 예정" : null, "PROJECT", null,
+                showShipping ? project.getExpectedShippingDate().getMonthValue() + SHIPPING_SUFFIX : null, "PROJECT", null,
                 quote.price(project.getUnitPrice()), quote.price(project.getFundedAmount()), quote.price(project.getGoalAmount()), project.getCreatedAt());
     }
 

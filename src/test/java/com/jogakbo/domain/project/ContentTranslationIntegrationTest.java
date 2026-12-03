@@ -254,4 +254,64 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
         assertThat(store.candidates(config)).isEmpty();
         config.getTargets().clear(); worker.process("PROJECT",second,"en"); assertThat(block("PROJECT",second,"en").status()).isEqualTo("DONE");
     }
+    Member artistMemberOf(long artist) {
+        return members.findById(jdbc.queryForObject("select member_id from artists where id=?",Long.class,artist)).orElseThrow();
+    }
+    @Test void characterDescriptionsAreTranslatedButNamesAreNot() throws Exception {
+        long id=artistFor(saveProject("RECRUITING",0));
+        var tx=new TransactionTemplate(manager);
+        tx.executeWithoutResult(s->{ var a=artists.findById(id).orElseThrow(); a.updateProfile(null,"작가 소개",null,
+                List.of(new Artist.CharacterProfile("구름고래","아기 고래"),new Artist.CharacterProfile("별해파리",null),
+                        new Artist.CharacterProfile("달토끼","떡을 찧는 토끼")),null,null,null,null); });
+        awaitTranslationQueue(); queue.enqueue("ARTIST",id); worker.process("ARTIST",id,"en");
+        mvc.perform(get("/api/v1/artists/{id}",id).param("lang","en")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.characters[0].description").value("아기 고래"))
+                .andExpect(jsonPath("$.data.translation.status").value("DONE"))
+                .andExpect(jsonPath("$.data.translation.fields.introduction").value("en 작가 소개"))
+                .andExpect(jsonPath("$.data.translation.fields['characters.0.description']").value("en 아기 고래"))
+                .andExpect(jsonPath("$.data.translation.fields['characters.2.description']").value("en 떡을 찧는 토끼"))
+                .andExpect(jsonPath("$.data.translation.fields.length()").value(3));
+    }
+    @Test void goodsProposalsAreTranslatedOnlyForTheFanAndTheReceivingArtist() throws Exception {
+        long artist=artistFor(saveProject("RECRUITING",0)); Member fan=saveMember(MemberType.FAN),owner=artistMemberOf(artist);
+        jdbc.update("insert into goods_proposals (member_id,artist_id,goods_type,reference_text,message,status,version,created_at,updated_at) "
+                +"values (?,?,'KEYRING','호랑이 그림','키링으로 만들어 주세요','SENT',0,?,?)",fan.getId(),artist,CREATED_AT,CREATED_AT);
+        long proposal=jdbc.queryForObject("select max(id) from goods_proposals where artist_id=?",Long.class,artist);
+        queue.enqueue("PROPOSAL",proposal); worker.process("PROPOSAL",proposal,"ja");
+        mvc.perform(get("/api/v1/artists/me/proposals").param("lang","ja").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].translation.fields.message").value("ja 키링으로 만들어 주세요"))
+                .andExpect(jsonPath("$.data.content[0].translation.fields.referenceText").value("ja 호랑이 그림"));
+        mvc.perform(get("/api/v1/artists/me/proposals/{id}",proposal).param("lang","ja").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message").value("키링으로 만들어 주세요"))
+                .andExpect(jsonPath("$.data.translation.fields.message").value("ja 키링으로 만들어 주세요"));
+        mvc.perform(get("/api/v1/members/me/proposals").param("lang","ja").header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].translation.fields.message").value("ja 키링으로 만들어 주세요"));
+    }
+    @Test void inquiryScreensAndArtistStudioCarryTranslations() throws Exception {
+        long project=saveProject("RECRUITING",0),artist=artistFor(project); Member fan=saveMember(MemberType.FAN),owner=artistMemberOf(artist);
+        jdbc.update("insert into project_inquiries(project_id,member_id,content,is_secret,status,answer_content,answered_at,created_at) "
+                +"values (?,?,'배송 질문',true,'ANSWERED','다음 달입니다',?,?)",project,fan.getId(),CREATED_AT,CREATED_AT);
+        long inquiry=jdbc.queryForObject("select max(id) from project_inquiries where project_id=?",Long.class,project);
+        queue.enqueue("INQUIRY",inquiry); queue.enqueue("PROJECT",project);
+        worker.process("INQUIRY",inquiry,"en"); worker.process("PROJECT",project,"en");
+        mvc.perform(get(PROJECTS+"/inquiries/{id}",inquiry).param("lang","en").header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.translation.fields.content").value("en 배송 질문"))
+                .andExpect(jsonPath("$.data.translation.fields.answerContent").value("en 다음 달입니다"))
+                .andExpect(jsonPath("$.data.project.translation.fields.title").value("en 테스트 키링"));
+        mvc.perform(get(PROJECTS+"/inquiries/me").param("status","ALL").param("lang","en").header("Authorization",bearer(fan))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].project.translation.fields.title").value("en 테스트 키링"));
+        mvc.perform(get("/api/v1/artists/me/inquiries/{id}",inquiry).param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.translation.fields.content").value("en 배송 질문"));
+        mvc.perform(get("/api/v1/artists/me/inquiries").param("status","ALL").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"));
+        mvc.perform(get("/api/v1/artists/me/studio-items").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"));
+    }
+    @Test void serverWrittenShippingMonthFollowsViewerLanguage() throws Exception {
+        long id=saveProject("PRODUCTION",0);
+        jdbc.update("update projects set expected_shipping_date='2026-12-20' where id=?",id);
+        for(var expected:Map.of("ko","12월 발송 예정","en","Ships in December","fil","Ships in December","ja","12月発送予定").entrySet())
+            mvc.perform(get(PROJECTS).param("lang",expected.getKey())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content[?(@.projectId=="+id+")].expectedShippingText").value(expected.getValue()));
+    }
 }
