@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,13 +46,20 @@ public class MemberAddressController {
         return BaseResponse.success(memberAddressService.create(memberId, request));
     }
 
-    @Operation(summary = "배송지 수정", description = "내 배송지를 수정하고 기본 배송지를 바꿀 수 있습니다.")
+    @Operation(summary = "배송지 수정", description = "내 배송지를 수정합니다. isDefault=false로 기본 배송지를 해제할 수 있고 기본 배송지가 없어도 됩니다. 삭제한 배송지는 수정할 수 없습니다.")
     @PatchMapping("/{addressId}")
     public BaseResponse<MemberAddressResponse> edit(@AuthenticationPrincipal Long memberId,
                                                      @Parameter(description = "내 배송지 목록에 있는 배송지 ID", schema = @Schema(type = "integer", format = "int64"))
                                                      @PathVariable String addressId,
                                                      @Valid @RequestBody MemberAddressUpdateRequest request) {
         return BaseResponse.success(memberAddressService.edit(memberId, parseAddressId(addressId), request));
+    }
+
+    @Operation(summary = "배송지 삭제", description = "본인 배송지를 목록에서 숨깁니다. 미존재·타인·이미 삭제한 배송지는 404. 기본 배송지를 지워도 다른 배송지를 자동 지정하지 않습니다. 기존 뱃표의 주소 참조와 원문은 보존합니다.")
+    @DeleteMapping("/{addressId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Long memberId, @PathVariable String addressId) {
+        memberAddressService.delete(memberId, parseAddressId(addressId));
     }
 
     private long parseAddressId(String addressId) {

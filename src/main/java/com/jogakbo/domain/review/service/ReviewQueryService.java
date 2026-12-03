@@ -5,7 +5,6 @@ import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.project.entity.ProjectLike;
 import com.jogakbo.domain.project.repository.ProjectLikeRepository;
@@ -33,13 +32,19 @@ public class ReviewQueryService {
 
     @Transactional(readOnly = true)
     public ReviewPage list(Long artistId, Long memberId, Pageable pageable) {
+        return list(artistId, null, memberId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public ReviewPage list(Long artistId, Long projectId, Long memberId, Pageable pageable) {
+        if (projectId != null && projectId <= 0) throw new com.jogakbo.global.exception.InvalidInputException("projectId: 양의 정수가 필요합니다.");
         artists.findPublicById(artistId).orElseThrow(() -> new CustomException(ArtistErrorCode.ARTIST_NOT_FOUND));
-        var counts = reviews.ratingCounts(artistId);
+        var counts = reviews.ratingCounts(artistId, projectId);
         long total = counts.stream().mapToLong(ReviewRepository.RatingCount::getTotal).sum();
         var summary = new ReviewPage.Summary(total, rating(counts, ReviewRepository.RatingCount::getGoods, total),
                 rating(counts, ReviewRepository.RatingCount::getSchedule, total),
                 rating(counts, ReviewRepository.RatingCount::getCommunication, total));
-        var page = reviews.findPublicPage(artistId, pageable);
+        var page = reviews.findPublicPage(artistId, projectId, pageable);
         if (page.isEmpty()) return new ReviewPage(summary, List.of(), PageInfo.from(page));
 
         var authorIds = page.stream().map(r -> r.getParticipation().getMemberId()).distinct().toList();
@@ -51,7 +56,7 @@ public class ReviewQueryService {
                 author.getProfileImageKey() == null ? null : files.findImageUrl(author.getProfileImageKey()).orElse(null),
                 boardingCounts.getOrDefault(id, 0L), reviewCounts.getOrDefault(id, 0L))));
         Long fanId = memberId == null ? null : members.findById(memberId)
-                .filter(m -> m.getRole() == MemberRole.USER && m.getMemberType() == MemberType.FAN && m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> m.getRole() == MemberRole.USER && m.getStatus() == MemberStatus.ACTIVE)
                 .map(m -> m.getId()).orElse(null);
         var helpful = fanId == null ? Set.<Long>of() : likes.findLikedTargetIds(fanId, ProjectLike.REVIEW_TARGET_TYPE,
                 page.stream().map(r -> r.getId()).toList());

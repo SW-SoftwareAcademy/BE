@@ -49,6 +49,18 @@ public class ExchangeRates {
                         : LocalDateTime.ofInstant(snapshot.publishedAt(), ZoneId.of("Asia/Seoul"))));
     }
 
+    public java.util.List<RegistrationRate> registrationRates() {
+        return current().filter(s -> s.krwPerUsd() != null).map(s -> {
+            var at = s.publishedAt().equals(Instant.EPOCH) ? null
+                    : LocalDateTime.ofInstant(s.publishedAt(), ZoneId.of("Asia/Seoul"));
+            var result = new java.util.ArrayList<RegistrationRate>();
+            result.add(new RegistrationRate("KRW", "USD", BigDecimal.ONE.divide(s.krwPerUsd(), 18, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(), at));
+            if (s.jpyPerUsd() != null) result.add(new RegistrationRate("KRW", "JPY", s.jpyPerUsd().divide(s.krwPerUsd(), 18, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(), at));
+            if (s.phpPerUsd() != null) result.add(new RegistrationRate("KRW", "PHP", s.phpPerUsd().divide(s.krwPerUsd(), 18, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(), at));
+            return java.util.List.copyOf(result);
+        }).orElse(java.util.List.of());
+    }
+
     public record RegistrationRate(String baseCurrency, String quoteCurrency, String rate, LocalDateTime asOf) {}
 
     public DisplayQuote displayQuote(String currency) {

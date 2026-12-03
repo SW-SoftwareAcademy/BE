@@ -89,7 +89,7 @@ public class TicketLifecycleService {
     }
 
     private Participation lockProjectAndLoadTicket(Long memberId, long id) {
-        members.lockFan(memberId);
+        members.lockUser(memberId);
         // All ticket writes take the same project lock before loading mutable ticket state.
         Long projectId = tickets.findOwnedProjectId(id, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));

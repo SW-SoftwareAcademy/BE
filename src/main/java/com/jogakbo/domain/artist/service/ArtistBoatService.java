@@ -9,7 +9,6 @@ import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.participation.entity.Participation;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
@@ -53,7 +52,7 @@ public class ArtistBoatService {
     public PageResponse<ArtistBoatItem> list(Long memberId, long artistId, ArtistBoatRequest request) {
         artists.findPublicById(artistId).orElseThrow(() -> new CustomException(ArtistErrorCode.ARTIST_NOT_FOUND));
         var viewer = memberId == null ? java.util.Optional.<Member>empty() : members.findById(memberId)
-                .filter(m -> m.getRole() == MemberRole.USER && m.getMemberType() == MemberType.FAN
+                .filter(m -> m.getRole() == MemberRole.USER
                         && m.getStatus() == MemberStatus.ACTIVE);
         Long fanId = viewer.map(Member::getId).orElse(null);
         DisplayQuote quote = rates.displayQuote(viewer.map(Member::getDisplayCurrency).orElse("KRW"));

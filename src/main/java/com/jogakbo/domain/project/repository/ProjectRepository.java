@@ -36,19 +36,21 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     List<Project> findAllByIdInAndStatusIn(Collection<Long> ids, Collection<ProjectStatus> statuses);
 
     String PUBLIC_FEED = """
-            select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering
-            from projects p
-            where :includeProjects = true and p.status in ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')
+            select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering, p.created_at as published
+            from projects p join artists a on a.id = p.artist_id
+            where (:term = '' or locate(:term, lower(p.title)) > 0 or locate(:term, lower(a.artist_name)) > 0)
+              and :includeProjects = true and p.status in ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')
                 and (:countryCode is null or exists (select 1 from project_countries c
                     where c.project_id = p.id and c.country_code = :countryCode))
             union all
-            select s.id as id, 'SURVEY' as kind, s.deadline as ordering
-            from surveys s where s.status = 'OPEN' and s.deadline > :now
+            select s.id as id, 'SURVEY' as kind, s.deadline as ordering, s.created_at as published
+            from surveys s join artists a on a.id = s.artist_id where s.status = 'OPEN' and s.deadline > :now
+                and (:term = '' or locate(:term, lower(s.title)) > 0 or locate(:term, lower(a.artist_name)) > 0)
             """;
 
-    @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by ordering asc, id desc, kind",
+    @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by case when :sort = 'LATEST' then published end desc, case when :sort = 'DEADLINE' then ordering end asc, id desc, kind",
             countQuery = "select count(*) from (" + PUBLIC_FEED + ") feed", nativeQuery = true)
-    Page<FeedRow> findPublicFeed(boolean includeProjects, String countryCode, LocalDateTime now, Pageable pageable);
+    Page<FeedRow> findPublicFeed(boolean includeProjects, String countryCode, LocalDateTime now, String sort, String term, Pageable pageable);
 
     String FOLLOWED_PUBLIC_ARTISTS = """
             join artist_follows f on f.artist_id = item.artist_id
@@ -127,9 +129,11 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
                     or (:filter = 'SHIPPED' and p.status = SHIPPED))
                 and (:countryCode is null or exists (
                     select 1 from ProjectCountry c where c.projectId = p.id and c.countryCode = :countryCode))
-            order by p.fundingEndAt asc, p.id desc
+                and (:term = '' or locate(:term, lower(p.title)) > 0 or locate(:term, lower(p.artist.artistName)) > 0)
+            order by case when :sort = 'LATEST' then p.createdAt end desc,
+                     case when :sort = 'DEADLINE' then p.fundingEndAt end asc, p.id desc
             """)
-    Page<Project> findPublicProjects(String filter, String countryCode, Pageable pageable);
+    Page<Project> findPublicProjects(String filter, String countryCode, String sort, String term, Pageable pageable);
 
     @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);

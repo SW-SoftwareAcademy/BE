@@ -54,6 +54,14 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
                 .andExpect(jsonPath("$.data.content[1].helpful").value(false))
                 .andExpect(jsonPath("$.data.pageInfo.totalElements").value(3))
                 .andExpect(jsonPath("$.data.pageInfo.totalPages").value(2));
+        mvc.perform(get(READ, artist).param("projectId", Long.toString(firstProject)).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.totalCount").value(2))
+                .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[0].reviewId").value(latest));
+        mvc.perform(get(READ, artist).param("projectId", Long.toString(secondProject)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.totalCount").value(1))
+                .andExpect(jsonPath("$.data.content[0].reviewId").value(second));
+        mvc.perform(get(READ, artist).param("projectId", "-1")).andExpect(status().isBadRequest());
         mvc.perform(get(READ, artist).param("page", "1").param("size", "2")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].reviewId").value(first))
                 .andExpect(jsonPath("$.data.summary.totalCount").value(3));
@@ -115,7 +123,7 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
     }
 
     @Test
-    void requiresActiveFanAuthenticationAndRejectsOwnPutButAllowsOwnDelete() throws Exception {
+    void requiresActiveUserAuthenticationAndRejectsOwnPutButAllowsOwnDelete() throws Exception {
         long project = saveProject("SHIPPED", 0);
         Member author = saveMember(MemberType.FAN);
         long id = review(project, author, "만족해요", "잘 지켰어요");
@@ -131,7 +139,7 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
             mvc.perform(request(add, id)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
             mvc.perform(request(add, id).header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());
             mvc.perform(request(add, id).header("Authorization", withdrawn)).andExpect(status().isUnauthorized());
-            mvc.perform(request(add, id).header("Authorization", artist)).andExpect(status().isForbidden());
+            mvc.perform(request(add, id).header("Authorization", artist)).andExpect(status().isOk());
         }
         verifyCount(id, 0);
     }

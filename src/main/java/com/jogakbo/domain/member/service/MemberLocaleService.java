@@ -21,7 +21,7 @@ public class MemberLocaleService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MemberLocaleResponse update(Long memberId, MemberLocaleUpdateRequest request) {
-        Member member = memberAccess.lockFan(memberId);
+        Member member = memberAccess.lockUser(memberId);
         if (request.countryCode() != null) {
             String country = MemberAddressService.normalizeCountry(request.countryCode());
             if (!country.equals(member.getCountryCode())) {

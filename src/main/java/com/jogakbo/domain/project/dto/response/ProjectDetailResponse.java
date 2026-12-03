@@ -39,15 +39,16 @@ public record ProjectDetailResponse(
         List<DisplayPriceTier> displayPriceTiers,
         @Schema(description = "내려간 배의 실제 환불 작업 상태. NO_REFUND=환불 대상 없음, IN_PROGRESS=진행 중, "
                 + "ACTION_REQUIRED=추가 조치 필요, INTEGRATION_PENDING=연동 대기, COMPLETED=실제 환불 완료. "
-                + "POLICY_PENDING은 정책 확정 전의 기존 작업이며 완료가 아닙니다. 일반 공동제작 또는 작업이 없으면 null. "
+                + "POLICY_PENDING은 정책 확정 전의 기존 작업이며 완료가 아닙니다. 일반 공동제작 또는 작업이 없으면 null. 본인의 결제 건이 발송된 국가에만 있으면 NO_REFUND. "
                 + "COMPLETED일 때만 환불 완료 문구를 표시합니다.",
                 allowableValues = {"NO_REFUND", "IN_PROGRESS", "ACTION_REQUIRED", "INTEGRATION_PENDING", "COMPLETED", "POLICY_PENDING"},
                 nullable = true)
-        String refundStatus
+        String refundStatus,
+        @Schema(description = "공유 완료 후 공유 기록 API에 접수된 횟수. 과거 미수집 공유는 포함하지 않습니다.") Long shareCount
 ) {
     public static ProjectDetailResponse takenDown(Project project, String refundStatus) {
         return new ProjectDetailResponse(project.getId(), project.getTitle(), ProjectDisplayState.TAKEN_DOWN, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, refundStatus);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, refundStatus, null);
     }
 
     public record ArtistSummary(Long artistId, String name, boolean verified, String profileImageUrl, boolean following) {}

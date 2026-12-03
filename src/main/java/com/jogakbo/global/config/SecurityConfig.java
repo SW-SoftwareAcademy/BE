@@ -77,7 +77,7 @@ public class SecurityConfig {
                             "/api/v1/projects/{projectId:[0-9]+}/inquiries",
                             "/api/v1/surveys/{surveyId:[0-9]+}").permitAll();
 
-                    if (environment.acceptsProfiles(Profiles.of("dev"))) {
+                    if (SwaggerEnabledCondition.enabled(environment)) {
                         authorize.requestMatchers(SWAGGER_PATHS).permitAll();
                     }
                     if (environment.acceptsProfiles(Profiles.of("dev & !prod"))

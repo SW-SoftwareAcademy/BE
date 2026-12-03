@@ -25,7 +25,7 @@ public class ProjectLikeService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectLikeResponse changeLike(Long memberId, long projectId, boolean liked) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         Project project = projects.findLockedByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
 

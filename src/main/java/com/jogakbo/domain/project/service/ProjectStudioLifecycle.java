@@ -38,6 +38,9 @@ public class ProjectStudioLifecycle {
                 && request.action() != ProjectStatusUpdate.Action.EXTEND_PAYMENT) {
             throw new InvalidInputException("deadline: 연장할 때만 입력해 주세요.");
         }
+        if (request.action() == ProjectStatusUpdate.Action.COMPLETE_PAYMENT && !project.canCompletePayment(now)) {
+            throw conflict();
+        }
         funding.advanceLocked(project, now);
         switch (request.action()) {
             case EXTEND_RECRUITMENT -> {
@@ -58,6 +61,10 @@ public class ProjectStudioLifecycle {
             case CONFIRM_FAILURE -> {
                 if (project.getFailureDecisionPendingAt() == null) throw conflict();
                 funding.confirmFailureLocked(project, now);
+            }
+            case COMPLETE_PAYMENT -> {
+                if (!project.canCompletePayment(now)) throw conflict();
+                funding.completePaymentLocked(project, now);
             }
             case START_PRODUCTION -> {
                 if (!project.isReadyForProduction()) throw conflict();

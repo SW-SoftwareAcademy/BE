@@ -64,7 +64,7 @@ public class ArtistPostController {
     @Operation(summary = "게시물 좋아요", description = "공개 게시물에 내 좋아요를 추가합니다. 반복 요청에도 좋아요 수가 한 번만 증가합니다.")
     @ApiResponse(responseCode = "200", description = "좋아요 완료")
     @ApiResponse(responseCode = "401", description = "인증 필요")
-    @ApiResponse(responseCode = "403", description = "팬 권한 필요")
+    @ApiResponse(responseCode = "403", description = "활성 USER 권한 필요")
     @ApiResponse(responseCode = "404", description = "공개 게시물을 찾을 수 없음")
     @PutMapping("/{postId}/like")
     public BaseResponse<PostLikeResponse> like(@Parameter(description = "게시물 응답의 게시물 ID", example = "501") @PathVariable Long postId,
@@ -75,7 +75,7 @@ public class ArtistPostController {
     @Operation(summary = "게시물 좋아요 취소", description = "내 좋아요를 취소합니다. 좋아요를 누르지 않은 게시물도 200을 반환합니다.")
     @ApiResponse(responseCode = "200", description = "좋아요 취소 완료")
     @ApiResponse(responseCode = "401", description = "인증 필요")
-    @ApiResponse(responseCode = "403", description = "팬 권한 필요")
+    @ApiResponse(responseCode = "403", description = "활성 USER 권한 필요")
     @ApiResponse(responseCode = "404", description = "공개 게시물을 찾을 수 없음")
     @DeleteMapping("/{postId}/like")
     public BaseResponse<PostLikeResponse> unlike(@Parameter(description = "게시물 응답의 게시물 ID", example = "501") @PathVariable Long postId,

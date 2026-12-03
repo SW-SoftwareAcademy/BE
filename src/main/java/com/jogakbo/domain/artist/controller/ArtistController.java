@@ -132,7 +132,7 @@ public class ArtistController {
     @ApiResponse(responseCode = "200", description = "팔로우 상태와 알림 설정 반환")
     @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
     @ApiResponse(responseCode = "401", description = "인증 필요")
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요")
     @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
     @PutMapping("/{artistId}/follow")
     public BaseResponse<ArtistFollowResponse> follow(
@@ -148,7 +148,7 @@ public class ArtistController {
     @ApiResponse(responseCode = "200", description = "언팔로우 상태 반환")
     @ApiResponse(responseCode = "400", description = "잘못된 작가 ID")
     @ApiResponse(responseCode = "401", description = "인증 필요")
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요")
     @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
     @DeleteMapping("/{artistId}/follow")
     public BaseResponse<ArtistUnfollowResponse> unfollow(
@@ -162,7 +162,7 @@ public class ArtistController {
     @ApiResponse(responseCode = "200", description = "저장된 알림 설정 반환")
     @ApiResponse(responseCode = "400", description = "잘못된 요청 값")
     @ApiResponse(responseCode = "401", description = "인증 필요")
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요")
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요")
     @ApiResponse(responseCode = "404", description = "작가를 찾을 수 없음")
     @ApiResponse(responseCode = "409", description = "팔로우 관계가 없음")
     @PatchMapping("/{artistId}/follow/notifications")

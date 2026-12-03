@@ -10,7 +10,9 @@ public record RegistrationPolicyResponse(
         @Schema(description = "배송 설정 스냅샷 버전. 설정 전에는 0입니다.") long version,
         @Schema(description = "신규 공동제작에 선택 가능한 배송국과 저장된 원화 배송비 구간") List<ShippingCountry> shippingCountries,
         @Schema(description = "실제 설정에서 읽은 원화 대비 USD 표시 환율. 준비되지 않으면 null", nullable = true)
-        RegistrationRate displayExchangeRate
+        RegistrationRate displayExchangeRate,
+        @Schema(description = "원화 기준 표시 환율 목록(USD·JPY·PHP). 준비되지 않은 통화는 제외. 기존 단일 USD 필드는 유지합니다.")
+        List<RegistrationRate> displayExchangeRates
 ) {
     @Schema(name = "RegistrationShippingCountry")
     public record ShippingCountry(

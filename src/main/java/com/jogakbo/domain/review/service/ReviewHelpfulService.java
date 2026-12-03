@@ -21,7 +21,7 @@ public class ReviewHelpfulService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReviewHelpfulResponse change(Long memberId, Long reviewId, boolean helpful) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         var review = reviews.findLockedPublicById(reviewId)
                 .orElseThrow(() -> new CustomException(ReviewErrorCode.REVIEW_NOT_FOUND));
         if (helpful && review.getParticipation().getMemberId().equals(memberId)) {

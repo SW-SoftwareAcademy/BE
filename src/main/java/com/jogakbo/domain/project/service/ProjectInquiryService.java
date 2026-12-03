@@ -40,7 +40,7 @@ public class ProjectInquiryService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProjectInquiryResponses.Created create(Long memberId, Long projectId, String key,
                                                    ProjectInquiryRequests.Create request) {
-        Member writer = access.lockFan(memberId);
+        Member writer = access.lockUser(memberId);
         String hash = IdempotencyKeys.hashKey(key);
         String fingerprint = IdempotencyKeys.fingerprint(json, projectId, request.content(), request.secret());
         if (hash != null) {
@@ -69,7 +69,7 @@ public class ProjectInquiryService {
 
     @Transactional(readOnly = true)
     public ProjectInquiryResponses.Page listMine(Long memberId, String status, int page, int size) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         ProjectInquiry.Status state = parseStatus(status);
         String filter = state == null ? "" : " and i.status=:status";
         String where = " from ProjectInquiry i where i.writer.id=:writer" + filter;
@@ -90,7 +90,7 @@ public class ProjectInquiryService {
 
     @Transactional(readOnly = true)
     public ProjectInquiryResponses.Detail detailMine(Long memberId, Long id) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         ProjectInquiry i = find(id);
         if (!i.getWriter().getId().equals(memberId)) throw missing();
         Project p = em.find(Project.class, i.getProjectId());
@@ -121,7 +121,7 @@ public class ProjectInquiryService {
                     Project p = em.find(Project.class, i.getProjectId());
                     return new ProjectInquiryResponses.ArtistItem(i.getId(), p.getTitle(),
                             ProjectInquiryResponses.CATEGORY, i.getStatus(),
-                            i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), "FAN", i.getWriter().getId(),
+                            i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), i.getWriter().getMemberType().name(), i.getWriter().getId(),
                             p.getTitle(), p.getId(), i.isSecret());
                 }).toList();
         return new ProjectInquiryResponses.ArtistPage(rows, pageInfo(page, size, total),
@@ -203,7 +203,7 @@ public class ProjectInquiryService {
         return new ProjectInquiryResponses.ArtistDetail(i.getId(), ProjectInquiryResponses.CATEGORY, p.getTitle(),
                 i.getContent(), i.isSecret(),
                 i.getStatus(), i.getCreatedAt(), answer(i, p), i.getVersion(),
-                new ProjectInquiryResponses.Member(i.getWriter().getId(), i.getWriter().getNickname(), "FAN"),
+                new ProjectInquiryResponses.Member(i.getWriter().getId(), i.getWriter().getNickname(), i.getWriter().getMemberType().name()),
                 p.getId(), p.getTitle());
     }
 

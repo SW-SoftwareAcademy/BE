@@ -22,18 +22,18 @@ public interface ReviewRepository extends Repository<Review, Long> {
             """ + ArtistRepository.PUBLIC_ARTIST_OWNER;
 
     @EntityGraph(attributePaths = {"participation", "participation.project", "participation.project.artist"})
-    @Query(value = "select r " + PUBLIC_REVIEW + " and a.id = :artistId order by r.createdAt desc, r.id desc",
-            countQuery = "select count(r) " + PUBLIC_REVIEW + " and a.id = :artistId")
-    Page<Review> findPublicPage(Long artistId, Pageable page);
+    @Query(value = "select r " + PUBLIC_REVIEW + " and a.id = :artistId and (:projectId is null or p.id = :projectId) order by r.createdAt desc, r.id desc",
+            countQuery = "select count(r) " + PUBLIC_REVIEW + " and a.id = :artistId and (:projectId is null or p.id = :projectId)")
+    Page<Review> findPublicPage(Long artistId, Long projectId, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r " + PUBLIC_REVIEW + " and r.id = :id")
     Optional<Review> findLockedPublicById(Long id);
 
     @Query("select r.goodsRating as goods, r.scheduleRating as schedule, r.communicationRating as communication, "
-            + "count(r) as total " + PUBLIC_REVIEW + " and a.id = :artistId "
+            + "count(r) as total " + PUBLIC_REVIEW + " and a.id = :artistId and (:projectId is null or p.id = :projectId) "
             + "group by r.goodsRating, r.scheduleRating, r.communicationRating")
-    List<RatingCount> ratingCounts(Long artistId);
+    List<RatingCount> ratingCounts(Long artistId, Long projectId);
 
     @Query("select t.memberId as memberId, count(r) as total " + PUBLIC_REVIEW
             + " and t.memberId in :memberIds group by t.memberId")

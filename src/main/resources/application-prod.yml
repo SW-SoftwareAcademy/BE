@@ -18,11 +18,13 @@ spring:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: ${app.swagger.public-enabled}
   swagger-ui:
-    enabled: false
+    enabled: ${app.swagger.public-enabled}
 
 app:
+  swagger:
+    server-url: https://api.timeto.asia
   jwt:
     secret: ${JWT_SECRET}
 

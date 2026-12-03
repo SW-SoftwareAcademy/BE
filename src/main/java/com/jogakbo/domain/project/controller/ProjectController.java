@@ -35,9 +35,10 @@ public class ProjectController {
     private final ProjectQueryService projects;
     private final ProjectLikeService likes;
     private final ProjectInquiryQueryService inquiries;
+    private final com.jogakbo.domain.project.service.ProjectShareService shares;
 
     @Operation(summary = "공동제작 목록 조회", description = """
-            공개 공동제작을 모집 마감순으로 조회합니다.
+            공개 수요조사·공동제작을 DEADLINE(모집 마감순, 기본) 또는 LATEST(createdAt 내림차순)로 조회합니다. keyword는 제목·작가명 부분 검색(100자 이하)입니다.
             size를 생략하면 페이지당 20개를 반환합니다. 무한 스크롤은 page=0부터 조회합니다.
             응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
@@ -52,22 +53,31 @@ public class ProjectController {
             @Parameter(description = "조회할 공동제작 상태. 생략하면 전체 상태를 조회합니다.", schema = @Schema(allowableValues = {"ALL", "SURVEY", "PAYMENT", "CLOSED", "RECRUITING", "PRODUCTION", "SHIPPED"}),
                     example = "CLOSED")
             @RequestParam(required = false) String status,
-            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(allowableValues = {"DEADLINE"}, defaultValue = "DEADLINE"))
+            @Parameter(description = "목록에 적용할 정렬 기준", schema = @Schema(allowableValues = {"DEADLINE", "LATEST"}, defaultValue = "DEADLINE"))
             @RequestParam(defaultValue = "DEADLINE") String sort,
             @Parameter(description = "발송 가능 여부로 필터링할 국가 코드", schema = @Schema(allowableValues = {"JP", "US", "PH"}), example = "JP")
             @RequestParam(required = false) String countryCode,
+            @Parameter(description = "제목·작가명 부분 검색, 최대100자") @RequestParam(required = false) String keyword,
             @Parameter(description = "조회할 페이지 번호. 첫 페이지는 0입니다.", schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") String page,
             @Parameter(description = "한 페이지에 표시할 항목 수", schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") String size) {
-        return BaseResponse.success(projects.list(memberId, ProjectListRequest.parse(status, sort, countryCode, page, size)));
+        return BaseResponse.success(projects.list(memberId, ProjectListRequest.parse(status, sort, countryCode, keyword, page, size)));
+    }
+
+    @Operation(summary = "공동제작 공유 기록", description = "앱의 공유 성공 후 호출합니다. 로그인한 활성 회원의 공유 횟수를 집계하며 같은 회원·프로젝트·Idempotency-Key의 재전송은 한 번만 집계합니다. 새 공유마다 새 키(UUID 권장)를 사용합니다. 실제 수신자 열람 여부는 집계하지 않습니다.")
+    @org.springframework.web.bind.annotation.PostMapping("/{projectId}/shares")
+    public BaseResponse<com.jogakbo.domain.project.service.ProjectShareService.Result> share(
+            @AuthenticationPrincipal Long memberId, @PathVariable Long projectId,
+            @org.springframework.web.bind.annotation.RequestHeader("Idempotency-Key") String key) {
+        return BaseResponse.success(shares.record(memberId, projectId, key));
     }
 
     @Operation(summary = "공동제작 상세 조회", description = """
             모집·제작 현황, 단가 구간, 나라별 배송 정보를 공개합니다.
             로그인하면 내 나라 배송 가능 여부와 본인의 작가 팔로우·공동제작 좋아요 여부가 표시됩니다.
             로그인한 팬에게는 현재 탑승 상태를 표시하며, 결제 진행 중이면 대기 인원과 결제 완료 인원을 표시합니다.
-            TAKEN_DOWN은200과 최소 정보입니다. refundStatus는 NO_REFUND/IN_PROGRESS/ACTION_REQUIRED/INTEGRATION_PENDING/COMPLETED 환불 진행 요약이며, POLICY_PENDING은 정책 확정 전에 내려간 옛 작업입니다. 실제 작업이 없으면 null입니다.
+            TAKEN_DOWN은200과 최소 정보입니다. refundStatus는 NO_REFUND/IN_PROGRESS/ACTION_REQUIRED/INTEGRATION_PENDING/COMPLETED 환불 진행 요약이며, POLICY_PENDING은 정책 확정 전에 내려간 옛 작업입니다. 실제 작업이 없으면 null입니다. 본인의 결제 건이 이미 발송된 국가에만 있으면 NO_REFUND를 반환합니다. 비로그인·비탑승자는 공동제작 전체 환불 요약입니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "잘못된 공동제작 ID")

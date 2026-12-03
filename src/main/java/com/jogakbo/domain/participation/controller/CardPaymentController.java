@@ -35,6 +35,7 @@ public class CardPaymentController {
     private final PortOneWebhookService webhook;
 
     @Operation(summary = "1. 뱃표 카드 결제창 열기 준비", description = """
+            엑심베이 SDK 호출 직전에 구매자 성명을 입력받아 customer.fullName과 customer.email을 전달해야 합니다. 활동명을 실명으로 대체하지 않습니다. 서버 회원 실명 저장은 하지 않습니다.
             ‘지금 결제하기’를 눌렀을 때 호출합니다. 모집 마감 후 결제가 열린 본인의 `CARD` 뱃표가 필요합니다.
 
             - **경로**에 탑승 응답 또는 `GET /api/v1/participations/me`에서 받은 `participationId`를 넣으세요.
@@ -69,8 +70,8 @@ public class CardPaymentController {
                     }
                     """)))
     @ApiResponse(responseCode = "400", description = "뱃표 ID가 양의 정수가 아님", content = @Content)
-    @ApiResponse(responseCode = "401", description = "팬 로그인 토큰 필요", content = @Content)
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
+    @ApiResponse(responseCode = "401", description = "회원 로그인 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요", content = @Content)
     @ApiResponse(responseCode = "404", description = "본인 뱃표 또는 결제 정보를 찾을 수 없음", content = @Content)
     @ApiResponse(responseCode = "409", description = "PAYMENT409_06 · CARD 이외의 뱃표, 결제 기한 만료, 이미 승인 또는 취소 확인 중", content = @Content)
     @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정 또는 요청 실패 / PAYMENT503_02 · USD 청구액 확정 실패", content = @Content)
@@ -105,8 +106,8 @@ public class CardPaymentController {
                             """)
             }))
     @ApiResponse(responseCode = "400", description = "결제 ID가 양의 정수가 아님", content = @Content)
-    @ApiResponse(responseCode = "401", description = "팬 로그인 토큰 필요", content = @Content)
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
+    @ApiResponse(responseCode = "401", description = "회원 로그인 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요", content = @Content)
     @ApiResponse(responseCode = "404", description = "본인 뱃표의 포트원 카드 결제를 찾을 수 없음", content = @Content)
     @ApiResponse(responseCode = "503", description = "PAYMENT503_01 · 포트원 설정이 비어 있거나 포트원 요청 실패", content = @Content)
     @PostMapping("/api/v1/payments/{paymentId}/complete")
@@ -125,8 +126,8 @@ public class CardPaymentController {
             """)
     @ApiResponse(responseCode = "200", description = "카드 결제 영수증 조회 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "결제 ID가 양의 정수가 아님", content = @Content)
-    @ApiResponse(responseCode = "401", description = "팬 로그인 토큰 필요", content = @Content)
-    @ApiResponse(responseCode = "403", description = "팬 계정 필요", content = @Content)
+    @ApiResponse(responseCode = "401", description = "회원 로그인 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "활성 USER(FAN·ARTIST) 계정 필요", content = @Content)
     @ApiResponse(responseCode = "404", description = "PAYMENT404_02 · 조회 가능한 본인 카드 결제를 찾을 수 없음", content = @Content)
     @GetMapping("/api/v1/payments/{paymentId}/receipt")
     public BaseResponse<PaymentReceipt> receipt(
