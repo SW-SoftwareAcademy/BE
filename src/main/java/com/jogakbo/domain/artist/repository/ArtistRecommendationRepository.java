@@ -19,11 +19,11 @@ public class ArtistRecommendationRepository {
         if (memberId == null) return new Context(null, null, Map.of());
         var params = Map.<String, Object>of("memberId", memberId, "boardingWeight", BOARDING_WEIGHT,
                 "followWeight", FOLLOW_WEIGHT, "likeWeight", LIKE_WEIGHT, "surveyWeight", SURVEY_WEIGHT);
-        var members = jdbc.query("select member_type,country_code from members where id=:memberId", params,
-                (rs, n) -> new MemberContext("FAN".equals(rs.getString(1)), rs.getString(2)));
+        var members = jdbc.query("select country_code from members where id=:memberId and role='USER' and status='ACTIVE'", params,
+                (rs, n) -> new MemberContext(rs.getString(1)));
         if (members.isEmpty()) return new Context(null, null, Map.of());
         var member = members.getFirst();
-        List<History> history = member.fan() ? jdbc.query("""
+        List<History> history = jdbc.query("""
                 select a.id,a.genres,sum(h.weight) as weight from (
                     select p.artist_id,cast(:boardingWeight as decimal(19,0)) as weight from participations t join projects p on p.id=t.project_id
                     where t.member_id=:memberId and t.status not in ('CANCELLED','EXPIRED')
@@ -35,10 +35,10 @@ public class ArtistRecommendationRepository {
                     union all select s.artist_id,cast(:surveyWeight as decimal(19,0)) from survey_responses r join surveys s on s.id=r.survey_id
                     where r.member_id=:memberId
                 ) h join artists a on a.id=h.artist_id group by a.id,a.genres
-                """, params, (rs,n) -> new History(rs.getLong(1),rs.getString(2),rs.getLong(3))) : List.of();
-        return new Context(member.fan() ? memberId : null, member.country(), ArtistRecommendationPolicy.taste(history));
+                """, params, (rs,n) -> new History(rs.getLong(1),rs.getString(2),rs.getLong(3)));
+        return new Context(memberId, member.country(), ArtistRecommendationPolicy.taste(history));
     }
 
-    private record MemberContext(boolean fan, String country) {}
+    private record MemberContext(String country) {}
     public record Context(Long fanId, String country, Map<Genre, Double> taste) {}
 }

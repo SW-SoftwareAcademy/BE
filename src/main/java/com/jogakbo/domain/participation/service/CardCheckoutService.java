@@ -84,7 +84,7 @@ public class CardCheckoutService {
     }
 
     public CardCheckout.Result complete(Long memberId, long paymentId) {
-        members.findFan(memberId);
+        members.findUser(memberId);
         var reference = payments.findCardCheckoutReference(paymentId)
                 .filter(value -> value.getMemberId() == memberId && isCardCheckout(value.getPgPaymentId()))
                 .orElseThrow(CardCheckoutService::missingPayment);
@@ -92,7 +92,7 @@ public class CardCheckoutService {
     }
 
     public PaymentReceipt receipt(Long memberId, long paymentId) {
-        members.findFan(memberId);
+        members.findUser(memberId);
         var row = payments.findCardReceipt(paymentId, memberId).orElseThrow(CardCheckoutService::missingPayment);
         ParticipationPayment payment = row.getPayment();
         JsonNode method = receiptMethod(payment);
@@ -155,7 +155,7 @@ public class CardCheckoutService {
     }
 
     private CardCheckout prepare(Long memberId, long participationId) {
-        var member = members.findFan(memberId);
+        var member = members.findUser(memberId);
         long projectId = tickets.findOwnedProjectId(participationId, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
         Project project = lockProject(projectId);

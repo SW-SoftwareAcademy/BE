@@ -404,7 +404,7 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
         long paymentId = checkout.path("paymentId").asLong();
         mvc.perform(get(RECEIPT, paymentId)).andExpect(status().isUnauthorized());
         mvc.perform(get(RECEIPT, paymentId).header("Authorization", bearer(saveMember(MemberType.ARTIST))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         mvc.perform(get(RECEIPT, 0).header("Authorization", ticket.token())).andExpect(status().isBadRequest());
         mvc.perform(get(RECEIPT, Long.MAX_VALUE).header("Authorization", ticket.token()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PAYMENT404_02"));

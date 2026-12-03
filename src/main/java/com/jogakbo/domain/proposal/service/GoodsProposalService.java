@@ -38,7 +38,7 @@ public class GoodsProposalService {
 
     @Transactional
     public ProposalResponses.Created submit(Long memberId, Long artistId, ProposalResponses.Request request) {
-        var member = members.findFan(memberId);
+        var member = members.findUser(memberId);
         var artist = artists.findPublicById(artistId)
                 .orElseThrow(() -> new CustomException(ArtistErrorCode.ARTIST_NOT_FOUND));
         String referenceText = request.referenceText() == null || request.referenceText().isBlank()
@@ -56,7 +56,7 @@ public class GoodsProposalService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProposalResponses.MyProposal> sentByFan(Long memberId, Pageable page) {
-        members.findFan(memberId);
+        members.findUser(memberId);
         return PageResponse.from(proposals.findAllByMemberIdOrderByCreatedAtDescIdDesc(memberId, page).map(proposal ->
                 new ProposalResponses.MyProposal(proposal.getId(), new ProposalResponses.ArtistSummary(
                         proposal.getArtist().getId(), proposal.getArtist().getArtistName()), proposal.getGoodsType(),

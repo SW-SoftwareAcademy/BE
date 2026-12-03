@@ -115,7 +115,7 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
     }
 
     @Test
-    void requiresActiveFanAuthenticationAndRejectsOwnPutButAllowsOwnDelete() throws Exception {
+    void requiresActiveUserAuthenticationAndRejectsOwnPutButAllowsOwnDelete() throws Exception {
         long project = saveProject("SHIPPED", 0);
         Member author = saveMember(MemberType.FAN);
         long id = review(project, author, "만족해요", "잘 지켰어요");
@@ -131,7 +131,7 @@ class BoardingReviewIntegrationTest extends ProjectFeatureTestSupport {
             mvc.perform(request(add, id)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
             mvc.perform(request(add, id).header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());
             mvc.perform(request(add, id).header("Authorization", withdrawn)).andExpect(status().isUnauthorized());
-            mvc.perform(request(add, id).header("Authorization", artist)).andExpect(status().isForbidden());
+            mvc.perform(request(add, id).header("Authorization", artist)).andExpect(status().isOk());
         }
         verifyCount(id, 0);
     }

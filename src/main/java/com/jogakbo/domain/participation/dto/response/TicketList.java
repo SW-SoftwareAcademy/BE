@@ -25,5 +25,6 @@ public record ProjectSummary(Long projectId, String title, String thumbnailUrl, 
                        LocalDateTime paymentDeadline, Integer currentQuantity, Integer goalQuantity,
                        LocalDateTime recruitDeadline, Long paidCount, Long participantCount, String progressNote,
                        LocalDateTime finishedAt, Integer refundAmount, TicketDisplayState displayState,
-                       PriceDisplay displayPaymentAmount, PriceDisplay displayRefundAmount) {}
+                       PriceDisplay displayPaymentAmount, PriceDisplay displayRefundAmount,
+                       @io.swagger.v3.oas.annotations.media.Schema(description = "상세와 같은 탑승 접수 시각. 대기 탑승은 대기 접수 시각이며 승격 시각과 구분합니다.") LocalDateTime boardedAt) {}
 }

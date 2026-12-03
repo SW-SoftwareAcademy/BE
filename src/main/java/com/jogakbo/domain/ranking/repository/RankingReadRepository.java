@@ -25,7 +25,7 @@ public interface RankingReadRepository extends Repository<Artist, Long> {
             from ArtistFollow f join Artist a on a.id = f.artistId
             join a.member m join Member fan on fan.id = f.memberId
             where f.createdAt >= :from and f.createdAt < :until
-                and fan.role = USER and fan.memberType = FAN and fan.status = ACTIVE
+                and fan.role = USER and fan.status = ACTIVE
                 and (:onlyNew = false or (a.verified = true and a.verifiedAt >= :newSince and a.verifiedAt < :until))
                 and
             """ + PUBLIC_ARTIST + " group by a.id, fan.countryCode")

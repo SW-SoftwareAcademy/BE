@@ -64,12 +64,12 @@ class ReportIntegrationTest extends ReportTestSupport {
     }
 
     @Test
-    void submitRequiresActiveFanAndDoesNotExposeReporter() throws Exception {
+    void submitRequiresActiveUserAndDoesNotExposeReporter() throws Exception {
         long project = saveProject("RECRUITING", 0);
         var fan = saveMember(MemberType.FAN);
         String body = json.writeValueAsString(Map.of("targetType", "PROJECT", "targetId", project, "reason", "CHARACTER_THEFT", "detail", "신고자 비공개 근거"));
         mvc.perform(post("/api/v1/reports").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/v1/reports").header("Authorization", owner(project)).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/reports").header("Authorization", owner(project)).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
         var response = mvc.perform(post("/api/v1/reports").header("Authorization", bearer(fan)).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("RECEIVED"))
                 .andExpect(jsonPath("$.data.reporterNickname").doesNotExist()).andExpect(jsonPath("$.data.detail").doesNotExist()).andReturn();

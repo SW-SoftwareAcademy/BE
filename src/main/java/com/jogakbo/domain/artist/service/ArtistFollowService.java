@@ -35,7 +35,7 @@ public class ArtistFollowService {
     // 작가 행으로 변경 요청을 직렬화하고, 잠금을 얻은 뒤 커밋된 최신 팔로우를 읽습니다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArtistFollowResponse follow(Long memberId, long artistId) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         Artist artist = lockArtist(artistId);
         ArtistFollow follow = follows.findByMemberIdAndArtistId(memberId, artistId)
                 .orElseGet(() -> {
@@ -48,7 +48,7 @@ public class ArtistFollowService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArtistUnfollowResponse unfollow(Long memberId, long artistId) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         Artist artist = lockArtist(artistId);
         follows.findByMemberIdAndArtistId(memberId, artistId).ifPresent(follow -> {
             follows.delete(follow);
@@ -60,7 +60,7 @@ public class ArtistFollowService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArtistFollowNotificationResponse updateNotifications(Long memberId, long artistId,
                                                                 Boolean newProject, Boolean productionUpdate) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         lockArtist(artistId);
         ArtistFollow follow = follows.findByMemberIdAndArtistId(memberId, artistId)
                 .orElseThrow(() -> new CustomException(ArtistErrorCode.FOLLOW_REQUIRED));
@@ -70,7 +70,7 @@ public class ArtistFollowService {
 
     @Transactional(readOnly = true)
     public PageResponse<FollowedArtistResponse> listFollowings(Long memberId, Pageable pageable) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         LocalDateTime now = LocalDateTime.now();
         var page = discovery.followings(memberId, now, pageable);
         Map<Long, Artist> rows = artists.findAllById(page.getContent()).stream()

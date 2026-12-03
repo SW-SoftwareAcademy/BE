@@ -66,7 +66,7 @@ public class TicketQueryService {
     private final com.jogakbo.domain.participation.repository.PaymentRefundRepository refunds;
 
     public TicketList list(Long memberId, TicketListRequest request) {
-        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
+        var quote = exchangeRates.displayQuote(members.findUser(memberId).getDisplayCurrency());
         var page = tickets.findTicketPage(memberId, request.statuses(), request.departed(), request.page());
         List<Participation> pending = request.active() ? tickets.findByMemberIdAndStatus(memberId, PAYMENT_PENDING)
                 : List.of();
@@ -78,7 +78,7 @@ public class TicketQueryService {
     }
 
     public TicketDetails detail(Long memberId, long id) {
-        var quote = exchangeRates.displayQuote(members.findFan(memberId).getDisplayCurrency());
+        var quote = exchangeRates.displayQuote(members.findUser(memberId).getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
         Project project = ticket.getProject();
         ParticipationPayment payment = payments.findByParticipationId(id).orElse(null);
@@ -118,7 +118,7 @@ public class TicketQueryService {
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {
-        var member = members.findFan(memberId);
+        var member = members.findUser(memberId);
         var quote = exchangeRates.displayQuote(member.getDisplayCurrency());
         Participation ticket = ownedTicket(memberId, id);
         if ((ticket.getStatus() == ParticipationStatus.CANCELLED && ticket.getClosureReason() != Participation.ClosureReason.ESCROW_REFUND)
@@ -222,7 +222,7 @@ public class TicketQueryService {
                 progress == null ? null : progress.total(), null,
                 status != ticket.getStatus() ? project.getFailureDecisionPendingAt()
                         : ticket.getReceivedAt() == null ? ticket.getClosedAt() : ticket.getReceivedAt(),
-                refundAmount, TicketDisplayState.from(ticket, payment), quote.price(paymentAmount), quote.price(refundAmount));
+                refundAmount, TicketDisplayState.from(ticket, payment), quote.price(paymentAmount), quote.price(refundAmount), ticket.getBoardedAt());
     }
 
     private Map<Long, Progress> progressByProject(List<Participation> page) {
