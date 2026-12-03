@@ -213,7 +213,7 @@ class ArtistFollowIntegrationTest {
     }
 
     @Test
-    void requiresAFanAndRejectsUnknownOrPrivateArtists() throws Exception {
+    void requiresAnActiveUserAndRejectsUnknownOrPrivateArtists() throws Exception {
         long hidden = saveArtist("미승인", ArtistStatus.PENDING, 0);
         String fan = bearer(saveMember(MemberType.FAN, null));
         String artistAccount = bearer(saveMember(MemberType.ARTIST, ArtistStatus.APPROVED));
@@ -221,10 +221,12 @@ class ArtistFollowIntegrationTest {
         for (var request : List.of(put(FOLLOW, hidden), delete(FOLLOW, hidden), get(FOLLOWINGS))) {
             mvc.perform(request).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("AUTH401"));
-            mvc.perform(request.header("Authorization", artistAccount)).andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("AUTH403"));
+
         }
 
+        mvc.perform(get(FOLLOWINGS).header("Authorization", artistAccount)).andExpect(status().isOk());
+        mvc.perform(put(FOLLOW, hidden).header("Authorization", artistAccount)).andExpect(status().isNotFound());
+        mvc.perform(delete(FOLLOW, hidden).header("Authorization", artistAccount)).andExpect(status().isNotFound());
         for (var request : List.of(put(FOLLOW, hidden), delete(FOLLOW, hidden), put(FOLLOW, missing),
                 delete(FOLLOW, missing))) {
             mvc.perform(request.header("Authorization", fan)).andExpect(status().isNotFound())
@@ -314,7 +316,7 @@ class ArtistFollowIntegrationTest {
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
         mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", artistAccount)
                         .contentType("application/json").content(body))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_01"));
         mvc.perform(patch(NOTIFICATIONS, artist).header("Authorization", otherFan)
                         .contentType("application/json").content(body))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ARTIST409_01"));

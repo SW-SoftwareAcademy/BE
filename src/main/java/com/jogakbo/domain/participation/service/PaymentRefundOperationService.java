@@ -107,7 +107,7 @@ public class PaymentRefundOperationService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TicketRefund submitAccount(Long memberId, long participationId, RefundRequests.AccountSubmission input) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         Participation ticket = tickets.findByIdAndMemberId(participationId, memberId)
                 .orElseThrow(() -> new CustomException(ParticipationErrorCode.NOT_FOUND));
         em.find(Project.class, ticket.getProject().getId(), LockModeType.PESSIMISTIC_WRITE);

@@ -26,7 +26,7 @@ public class MemberAddressService {
 
     @Transactional(readOnly = true)
     public MemberAddressesResponse list(Long memberId) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         return new MemberAddressesResponse(addresses.findAllByMemberIdOrderByDefaultAddressDescIdAsc(memberId)
                 .stream().map(MemberAddressResponse::from).toList());
     }
@@ -35,7 +35,7 @@ public class MemberAddressService {
     public MemberAddressResponse create(Long memberId, MemberAddressCreateRequest request) {
         String country = normalizeCountry(request.countryCode());
         // Serialize changes to a member's default address, including simultaneous first registrations.
-        memberAccess.lockFan(memberId);
+        memberAccess.lockUser(memberId);
         var currentDefault = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId);
         boolean primary = currentDefault.isEmpty() || Boolean.TRUE.equals(request.isDefault());
         if (primary) {
@@ -48,12 +48,10 @@ public class MemberAddressService {
 
     @Transactional
     public MemberAddressResponse edit(Long memberId, Long addressId, MemberAddressUpdateRequest request) {
-        memberAccess.lockFan(memberId);
+        memberAccess.lockUser(memberId);
         MemberAddress address = addresses.findByIdAndMemberId(addressId, memberId)
+                .filter(existing -> existing.getDeletedAt() == null)
                 .orElseThrow(() -> new CustomException(MemberErrorCode.ADDRESS_NOT_FOUND));
-        if (Boolean.FALSE.equals(request.getIsDefault()) && address.isDefaultAddress()) {
-            throw new InvalidInputException("isDefault: 다른 배송지를 기본 배송지로 설정해 주세요.");
-        }
         String country = request.getCountryCode() == null ? address.getCountryCode() : normalizeCountry(request.getCountryCode());
         address.update(
                 updatedText(request.getName(), address.getName()),
@@ -68,7 +66,18 @@ public class MemberAddressService {
                     .ifPresent(previous -> previous.changeDefault(false));
             address.changeDefault(true);
         }
+        if (Boolean.FALSE.equals(request.getIsDefault())) address.changeDefault(false);
         return MemberAddressResponse.from(address);
+    }
+
+    @Transactional
+    public void delete(Long memberId, Long addressId) {
+        memberAccess.lockUser(memberId);
+        var address = addresses.findByIdAndMemberId(addressId, memberId)
+                .filter(existing -> existing.getDeletedAt() == null)
+                .orElseThrow(() -> new CustomException(MemberErrorCode.ADDRESS_NOT_FOUND));
+        // Historical tickets retain this row and its foreign key; remove it only from the address book.
+        address.delete(java.time.LocalDateTime.now());
     }
 
     private static String updatedText(String provided, String current) {

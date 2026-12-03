@@ -71,6 +71,20 @@ class PaymentLifecycleService {
         promote(project, destinations, now);
     }
 
+    void completeByArtist(Project project, LocalDateTime now) {
+        var destinations = captureCapacities(project).stream()
+                .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
+        for (var ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
+            var payment = payments.findByParticipationId(ticket.getId()).orElseThrow();
+            if (payment.getStatus() == ParticipationPayment.Status.PAID) ticket.acknowledgePayment();
+            else if (!payment.hasBeenPaid()) expire(ticket, payment, destinations.get(ticket.getCountryCode()), now);
+            else throw new com.jogakbo.global.exception.CustomException(
+                    com.jogakbo.domain.project.exception.ProjectErrorCode.STUDIO_CONFLICT);
+        }
+        endWaiting(project, now);
+        project.acceptPaymentShortfall(now);
+    }
+
     void resume(Project project, LocalDateTime now) {
         for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
             var payment = payments.findByParticipationId(ticket.getId()).orElseThrow();

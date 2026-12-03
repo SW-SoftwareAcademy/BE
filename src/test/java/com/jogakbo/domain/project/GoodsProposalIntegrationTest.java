@@ -49,7 +49,7 @@ class GoodsProposalIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
-    void rejectsMissingAuthNonFansForeignWorksAndInvalidFields() throws Exception {
+    void allowsArtistProposalsAndRejectsMissingAuthForeignWorksAndInvalidFields() throws Exception {
         Member artistMember = saveMember(MemberType.ARTIST);
         long artist = saveArtist(artistMember);
         long otherArtist = saveArtist(saveMember(MemberType.ARTIST));
@@ -58,7 +58,7 @@ class GoodsProposalIntegrationTest extends ProjectLifecycleTestSupport {
         var valid = Map.of("goodsType", "KEYRING", "message", "제안");
         mvc.perform(post("/api/v1/artists/{id}/proposals", artist).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(valid))).andExpect(status().isUnauthorized());
-        mvc.perform(create(bearer(artistMember), artist, valid)).andExpect(status().isForbidden());
+        mvc.perform(create(bearer(artistMember), artist, valid)).andExpect(status().isCreated());
         mvc.perform(create(token, Long.MAX_VALUE, valid)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ARTIST404_01"));
         mvc.perform(create(token, artist, Map.of("goodsType", "KEYRING", "message", "제안", "referencePostId", postId)))

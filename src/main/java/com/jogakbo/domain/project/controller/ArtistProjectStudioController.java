@@ -32,6 +32,7 @@ public class ArtistProjectStudioController {
             승인된 작가의 공동제작을 최근 등록순으로 조회합니다. 제목, 화면 상태, 굿즈 종류로 필터링할 수 있습니다.
             결제완료, 제작중, 제작완료, 발송완료를 화면 상태로 구분합니다.
             열린 수요조사는 ALL과 SURVEY에 포함됩니다. 마감된 수요조사는 SURVEY_CLOSED에서 확인합니다.
+            ENDED는 전체 국가 발송 완료(SHIPPED), 실패(FAILED), 내림(TAKEN_DOWN) 공동제작 묶음입니다. 수령 완료만 뜻하지 않습니다.
             수요조사 항목에는 respondentCount와 requestedQuantity를 반환합니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -74,7 +75,8 @@ public class ArtistProjectStudioController {
 
     @Operation(summary = "내 공동제작 상태 변경", description = """
             목표 미달 항목은 기존 기한을 연장하거나 실패를 확정할 수 있습니다.
-            결제 완료 이후에는 제작을 시작하고, 제작 완료 이후 나라별 발송을 처리합니다.
+            결제 마감 뒤에는 COMPLETE_PAYMENT로 목표 미달을 수락하고 미결제·대기 뱃표를 종료할 수 있습니다. 결제 완료로 돈을 받은 것처럼 만들지 않습니다.
+            결제 완료 이후에는 START_PRODUCTION으로 제작을 시작하고, 제작 완료 이후 나라별 발송을 처리합니다.
             화면에서 받은 version을 expectedVersion으로 보냅니다.
             """)
     @ApiResponse(responseCode = "200", description = "변경 완료")

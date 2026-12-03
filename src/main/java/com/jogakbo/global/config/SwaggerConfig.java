@@ -10,30 +10,37 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import io.swagger.v3.oas.models.servers.Server;
 
 import java.util.List;
 
 @Configuration
-@Profile("dev")
+@Conditional(SwaggerEnabledCondition.class)
 public class SwaggerConfig {
 
     private static final String SECURITY_SCHEME_NAME = "Bearer Authentication";
 
     @Bean
-    public OpenAPI jogakboOpenApi() {
+    public OpenAPI jogakboOpenApi(Environment environment) {
         SecurityScheme securityScheme = new SecurityScheme()
                 .type(SecurityScheme.Type.HTTP)
                 .scheme("bearer")
                 .bearerFormat("JWT");
 
-        return new OpenAPI()
+        OpenAPI api = new OpenAPI()
                 .info(new Info()
                         .title("JOGAKBO API")
                         .description("한국 문화 기반 굿즈 공동제작 플랫폼 JOGAKBO의 API 문서")
                         .version("v1"))
                 .addSecurityItem(new SecurityRequirement().addList(SECURITY_SCHEME_NAME))
                 .components(new Components().addSecuritySchemes(SECURITY_SCHEME_NAME, securityScheme));
+        if (environment.acceptsProfiles(Profiles.of("prod"))) {
+            api.servers(List.of(new Server().url(environment.getRequiredProperty("app.swagger.server-url"))));
+        }
+        return api;
     }
 
     /** springdoc이 변환기를 등록한 뒤(모든 싱글톤 생성 후) 안쪽 타입 이름 규칙을 적용한다. */

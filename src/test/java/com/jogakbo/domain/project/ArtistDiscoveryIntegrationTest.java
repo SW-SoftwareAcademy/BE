@@ -192,7 +192,7 @@ class ArtistDiscoveryIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(FOLLOWINGS).header("Authorization","Bearer invalid")).andExpect(status().isUnauthorized());
         mvc.perform(post(BOATS,owner)).andExpect(status().isUnauthorized());
         mvc.perform(get(FOLLOWINGS)).andExpect(status().isUnauthorized());
-        mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(saveMember(MemberType.ARTIST)))).andExpect(status().isForbidden());
+        mvc.perform(get(FOLLOWINGS).header("Authorization",bearer(saveMember(MemberType.ARTIST)))).andExpect(status().isOk());
     }
 
     @Test

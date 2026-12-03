@@ -12,5 +12,5 @@ public record ProjectStatusUpdate(
         @Schema(description = "연장 동작에 필요한 새 마감 시각입니다. 기존 마감과 현재 시각보다 뒤여야 합니다.",
                 example = "2027-01-03T23:59:59") LocalDateTime deadline
 ) {
-    public enum Action { EXTEND_RECRUITMENT, EXTEND_PAYMENT, CONFIRM_FAILURE, START_PRODUCTION, COMPLETE_PRODUCTION }
+    public enum Action { EXTEND_RECRUITMENT, EXTEND_PAYMENT, CONFIRM_FAILURE, COMPLETE_PAYMENT, START_PRODUCTION, COMPLETE_PRODUCTION }
 }

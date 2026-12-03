@@ -21,10 +21,10 @@ class ArtistRecommendationQueryCountTest {
     @Test void sparseAndLargeHistoriesBothUseExactlyTwoQueries() {
         for(int size:List.of(1,1000)) {
             var jdbc=mock(NamedParameterJdbcTemplate.class);
-            // Map through the actual RowMapper so the member-type gate is covered.
-            when(jdbc.query(startsWith("select member_type"),anyMap(),any(RowMapper.class))).thenAnswer(call -> {
+            // Map the active user's country for either signup type.
+            when(jdbc.query(startsWith("select country_code"),anyMap(),any(RowMapper.class))).thenAnswer(call -> {
                 var rs=mock(java.sql.ResultSet.class);
-                when(rs.getString(1)).thenReturn("FAN");when(rs.getString(2)).thenReturn("JP");
+                when(rs.getString(1)).thenReturn("JP");
                 RowMapper<?> mapper=call.getArgument(2);return List.of(mapper.mapRow(rs,0));
             });
             when(jdbc.query(startsWith("select a.id"),anyMap(),any(RowMapper.class)))

@@ -4,7 +4,6 @@ import com.jogakbo.domain.artist.entity.Artist;
 import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.participation.entity.ParticipationPayment;
 import com.jogakbo.domain.participation.entity.ParticipationStatus;
@@ -63,6 +62,7 @@ public class ProjectQueryService {
     private final ParticipationPaymentRepository payments;
     private final ExchangeRates exchangeRates;
     private final ModerationRefundWorkRepository moderationRefunds;
+    private final com.jogakbo.domain.project.repository.ProjectShareRepository shares;
 
     public PageResponse<ProjectListItem> list(Long memberId, ProjectListRequest request) {
         Optional<Member> viewer = fan(memberId);
@@ -72,7 +72,7 @@ public class ProjectQueryService {
             countryCode = viewer.map(Member::getCountryCode).orElse(null);
         }
         if ("ALL".equals(request.status()) || "SURVEY".equals(request.status())) {
-            var feed = projects.findPublicFeed("ALL".equals(request.status()), countryCode, LocalDateTime.now(), request.pageable());
+            var feed = projects.findPublicFeed("ALL".equals(request.status()), countryCode, LocalDateTime.now(), request.sort(), request.keyword(), request.pageable());
             var projectIds = feed.stream().filter(row -> !row.isSurvey()).map(ProjectRepository.FeedRow::getId).toList();
             var surveyIds = feed.stream().filter(ProjectRepository.FeedRow::isSurvey).map(ProjectRepository.FeedRow::getId).toList();
             var projectCards = cards(viewer, projectIds.isEmpty() ? List.of() : projects.findAllByIdIn(projectIds), quote);
@@ -86,7 +86,7 @@ public class ProjectQueryService {
                     : projectCards.get(row.getId())).toList();
             return PageResponse.from(new PageImpl<>(content, request.pageable(), feed.getTotalElements()));
         }
-        Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.pageable());
+        Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.sort(), request.keyword(), request.pageable());
         var cards = cards(viewer, projectsPage.getContent(), quote);
         return PageResponse.from(projectsPage.map(project -> cards.get(project.getId())));
     }
@@ -116,8 +116,10 @@ public class ProjectQueryService {
         Project project = projects.findByIdAndStatusIn(projectId, Arrays.asList(ProjectStatus.values()))
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         if (project.getStatus() == ProjectStatus.TAKEN_DOWN) {
-            return ProjectDetailResponse.takenDown(project,
-                    moderationRefunds.findByProjectId(projectId).map(ModerationRefundWork::getStatus).orElse(null));
+            String refundStatus = moderationRefunds.findByProjectId(projectId).map(ModerationRefundWork::getStatus).orElse(null);
+            if (fan(memberId).isPresent() && payments.countShippedPaidTickets(projectId, memberId) > 0
+                    && payments.countUnshippedPaidTickets(projectId, memberId) == 0) refundStatus = "NO_REFUND";
+            return ProjectDetailResponse.takenDown(project, refundStatus);
         }
 
         Optional<Member> viewer = fan(memberId);
@@ -178,7 +180,7 @@ public class ProjectQueryService {
                 liked, inquiries.countByProjectId(projectId), payment, waitingCount, myParticipation, failure,
                 quote.price(project.getUnitPrice()), project.getPriceTiers().stream()
                 .map(tier -> new ProjectDetailResponse.DisplayPriceTier(tier.fromQuantity(), quote.price(tier.unitPrice())))
-                .toList(), null);
+                .toList(), null, shares.countByProjectId(projectId));
     }
 
     private Optional<Member> fan(Long memberId) {
@@ -186,6 +188,6 @@ public class ProjectQueryService {
             return Optional.empty();
         }
         return members.findById(memberId)
-                .filter(member -> member.getRole() == MemberRole.USER && member.getMemberType() == MemberType.FAN);
+                .filter(member -> member.getRole() == MemberRole.USER && member.getStatus() == com.jogakbo.domain.member.entity.MemberStatus.ACTIVE);
     }
 }

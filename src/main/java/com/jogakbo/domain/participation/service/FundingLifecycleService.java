@@ -61,6 +61,10 @@ public class FundingLifecycleService {
         paymentLifecycle.resume(project, now);
     }
 
+    public void completePaymentLocked(Project project, LocalDateTime now) {
+        paymentLifecycle.completeByArtist(project, now);
+    }
+
     public void confirmFailureLocked(Project project, LocalDateTime now) {
         if ("GOAL_NOT_REACHED".equals(project.getFailureReason())) {
             tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.BOARDING)

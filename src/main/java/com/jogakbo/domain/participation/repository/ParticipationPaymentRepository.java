@@ -139,6 +139,17 @@ public interface ParticipationPaymentRepository extends Repository<Participation
         String getProjectTitle();
     }
 
+    @Query("select count(pay) from ParticipationPayment pay, Participation t, ProjectCountry c "
+            + "where t.id = pay.participationId and t.project.id = :projectId and t.memberId = :memberId "
+            + "and pay.status = PAID and c.projectId = :projectId and c.countryCode = t.countryCode and c.shippedAt is not null")
+    long countShippedPaidTickets(Long projectId, Long memberId);
+
+    @Query("select count(pay) from ParticipationPayment pay, Participation t "
+            + "where t.id = pay.participationId and t.project.id = :projectId and t.memberId = :memberId "
+            + "and (pay.status in (PAID, REFUNDED) or pay.paidAt is not null) and not exists (select c.id from ProjectCountry c "
+            + "where c.projectId = :projectId and c.countryCode = t.countryCode and c.shippedAt is not null)")
+    long countUnshippedPaidTickets(Long projectId, Long memberId);
+
     interface PaidTotal {
         long getPaidAmount();
         long getPaidQuantity();

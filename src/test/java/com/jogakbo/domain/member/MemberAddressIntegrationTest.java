@@ -134,7 +134,7 @@ class MemberAddressIntegrationTest {
     }
 
     @Test
-    void refusesAnotherMembersAddressAndKeepsAtLeastOneDefault() throws Exception {
+    void refusesAnotherMembersAddressAndAllowsClearingTheDefault() throws Exception {
         Member owner = saveFan("addruser");
         MemberAddress primary = saveAddress(owner, "집", "서울시", true);
         String authorization = bearer(owner);
@@ -150,8 +150,17 @@ class MemberAddressIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"isDefault":false}
                                 """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("GLOBAL400"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.isDefault").value(false));
+        mvc.perform(get("/api/v1/members/me").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.defaultAddress").isEmpty());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(ADDRESSES + "/" + primary.getId())
+                .header("Authorization", stranger)).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(ADDRESSES + "/" + primary.getId())
+                .header("Authorization", authorization)).andExpect(status().isNoContent());
+        mvc.perform(get(ADDRESSES).header("Authorization", authorization)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.addresses").isEmpty());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(ADDRESSES + "/" + primary.getId())
+                .header("Authorization", authorization)).andExpect(status().isNotFound());
         mvc.perform(patch(ADDRESSES + "/abc").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())

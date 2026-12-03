@@ -155,7 +155,8 @@ class ArtistPostReadIntegrationTest extends ProjectLifecycleTestSupport {
         jdbc.update("INSERT INTO likes (member_id, target_type, target_id, created_at) VALUES (?, 'PROJECT', ?, ?)",
                 fan.getId(), postId, CREATED_AT);
         mvc.perform(put(POSTS + "/{id}/like", postId)).andExpect(status().isUnauthorized());
-        mvc.perform(put(POSTS + "/{id}/like", postId).header("Authorization", bearer(author))).andExpect(status().isForbidden());
+        mvc.perform(put(POSTS + "/{id}/like", postId).header("Authorization", bearer(author))).andExpect(status().isOk());
+        mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", bearer(author))).andExpect(status().isOk());
         mvc.perform(delete(POSTS + "/{id}/like", postId).header("Authorization", first)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.likeCount").value(0));
         var start = new CountDownLatch(1);

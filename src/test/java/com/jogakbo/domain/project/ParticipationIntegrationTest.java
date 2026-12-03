@@ -334,7 +334,7 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(usdcRequest(project, ownerToken, 1)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PAYMENT404_01"));
         Member artist = saveMember(MemberType.ARTIST);
-        mvc.perform(boardRequest(project, bearer(artist), 1, card)).andExpect(status().isForbidden());
+        mvc.perform(boardRequest(project, bearer(artist), 1, card)).andExpect(status().isNotFound());
         long id = ticketId(mvc.perform(boardRequest(project, ownerToken, 1, card)).andExpect(status().isCreated()));
         mvc.perform(boardRequest(project, ownerToken, 1, card)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PARTICIPATION409_01"));

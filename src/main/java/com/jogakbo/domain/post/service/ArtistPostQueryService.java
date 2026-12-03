@@ -6,7 +6,6 @@ import com.jogakbo.domain.artist.repository.ArtistFollowRepository;
 import com.jogakbo.domain.artist.repository.ArtistRepository;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.participation.entity.Participation;
@@ -81,7 +80,7 @@ public class ArtistPostQueryService {
 
     @Transactional(readOnly = true)
     public PostFeed feed(Long memberId, Pageable page) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         long followingCount = follows.countPublicFollowings(memberId);
         if (followingCount == 0) {
             return new PostFeed(0, new PostFeed.OpenItems(0, List.of()), List.of(), PageInfo.from(Page.empty(page)));
@@ -180,7 +179,7 @@ public class ArtistPostQueryService {
     private Long fanId(Long memberId) {
         if (memberId == null) return null;
         return members.findById(memberId).filter(member -> member.getRole() == MemberRole.USER
-                        && member.getMemberType() == MemberType.FAN && member.getStatus() == MemberStatus.ACTIVE)
+                        && member.getStatus() == MemberStatus.ACTIVE)
                 .map(member -> member.getId()).orElse(null);
     }
 }

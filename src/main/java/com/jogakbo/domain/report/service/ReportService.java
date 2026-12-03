@@ -38,7 +38,7 @@ public class ReportService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReportResponses.Received submit(Long memberId, ReportRequests.Submit request) {
-        Member reporter = members.findFan(memberId);
+        Member reporter = members.findUser(memberId);
         if (request.targetType() != ReportTargetType.PROJECT) throw new InvalidInputException("targetType: PROJECT만 신고할 수 있습니다.");
         ReportTargetAccess.View view;
         try { view = access.lock(request.targetType(), request.targetId()); }

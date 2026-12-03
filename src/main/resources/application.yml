@@ -67,6 +67,8 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  swagger:
+    public-enabled: ${SWAGGER_PUBLIC_ENABLED:false}
   exchange:
     krw-per-usd: ${FX_KRW_PER_USD:}
     jpy-per-usd: ${FX_JPY_PER_USD:}

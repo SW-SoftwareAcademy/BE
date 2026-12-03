@@ -46,6 +46,13 @@ public class MemberAddress extends BaseTimeEntity {
     @Column(name = "is_default", nullable = false)
     private boolean defaultAddress;
 
+    private java.time.LocalDateTime deletedAt;
+
+    public void delete(java.time.LocalDateTime now) {
+        defaultAddress = false;
+        deletedAt = now;
+    }
+
     public void changeDefault(boolean defaultAddress) {
         this.defaultAddress = defaultAddress;
     }

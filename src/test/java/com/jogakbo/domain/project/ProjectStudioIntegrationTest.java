@@ -57,7 +57,9 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         String usa = bearer(members.saveAndFlush(american));
         mvc.perform(put(SURVEYS + "/{id}/responses/me", survey).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"quantity\":2}")).andExpect(status().isUnauthorized());
-        mvc.perform(respond(bearer(saveMember(MemberType.ARTIST)), survey, 2)).andExpect(status().isForbidden());
+        String artistViewer = bearer(saveMember(MemberType.ARTIST));
+        mvc.perform(respond(artistViewer, survey, 2)).andExpect(status().isOk());
+        mvc.perform(delete(SURVEYS + "/{id}/responses/me", survey).header("Authorization", artistViewer)).andExpect(status().isOk());
         mvc.perform(respond(japan, survey, 0)).andExpect(status().isBadRequest());
         mvc.perform(respond(japan, survey, 6)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("SURVEY400_01"));

@@ -9,7 +9,6 @@ import com.jogakbo.domain.file.service.ProfileFileService;
 import com.jogakbo.domain.member.entity.Member;
 import com.jogakbo.domain.member.entity.MemberRole;
 import com.jogakbo.domain.member.entity.MemberStatus;
-import com.jogakbo.domain.member.entity.MemberType;
 import com.jogakbo.domain.member.repository.MemberRepository;
 import com.jogakbo.domain.member.service.MemberAccess;
 import com.jogakbo.domain.project.service.ProjectStudioAccess;
@@ -117,7 +116,7 @@ public class SurveyService {
     public Detail detail(Long surveyId, Long memberId) {
         Survey survey = surveys.findById(surveyId).orElseThrow(() -> new CustomException(Error.NOT_FOUND));
         Member viewer = memberId == null ? null : members.findById(memberId)
-                .filter(member -> member.getRole() == MemberRole.USER && member.getMemberType() == MemberType.FAN
+                .filter(member -> member.getRole() == MemberRole.USER
                         && member.getStatus() == MemberStatus.ACTIVE)
                 .orElse(null);
         String country = viewer == null ? null : viewer.getCountryCode();
@@ -149,7 +148,7 @@ public class SurveyService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SurveyResponses.Saved respond(Long memberId, Long surveyId, int quantity) {
-        Member member = memberAccess.lockFan(memberId);
+        Member member = memberAccess.lockUser(memberId);
         Survey survey = lockOpen(surveyId);
         String country = member.getCountryCode();
         if (country == null || country.isBlank()) {
@@ -172,7 +171,7 @@ public class SurveyService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SurveyResponses.Removed removeResponse(Long memberId, Long surveyId) {
-        Member member = memberAccess.lockFan(memberId);
+        Member member = memberAccess.lockUser(memberId);
         Survey survey = lockOpen(surveyId);
         responses.findBySurveyIdAndMemberId(surveyId, memberId).ifPresent(responses::delete);
         var totals = summary(survey, responses.totalsByCountry(surveyId));
@@ -182,7 +181,7 @@ public class SurveyService {
 
     @Transactional(readOnly = true)
     public PageResponse<SurveyResponses.History> history(Long memberId, Pageable page) {
-        memberAccess.findFan(memberId);
+        memberAccess.findUser(memberId);
         LocalDateTime now = LocalDateTime.now();
         return PageResponse.from(responses.findAllByMemberIdOrderByRespondedAtDescIdDesc(memberId, page).map(response -> {
             Survey survey = response.getSurvey();

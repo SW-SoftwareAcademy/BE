@@ -52,7 +52,7 @@ public class BoardingService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardingQuote quote(Long memberId, long projectId, int quantity) {
-        Member member = members.findFan(memberId);
+        Member member = members.findUser(memberId);
         Project project = projects.findByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         boolean waiting = validateProject(project, quantity, LocalDateTime.now());
@@ -66,7 +66,7 @@ public class BoardingService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardingResponse board(Long memberId, long projectId, BoardingRequest request) {
-        Member member = members.lockFan(memberId);
+        Member member = members.lockUser(memberId);
         Project project = projects.findLockedByIdAndStatusIn(projectId, ProjectStatus.VISIBLE_CONTENT)
                 .orElseThrow(() -> new CustomException(ProjectErrorCode.PROJECT_NOT_FOUND));
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);

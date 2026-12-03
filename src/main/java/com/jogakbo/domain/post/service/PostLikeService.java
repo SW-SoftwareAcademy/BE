@@ -21,7 +21,7 @@ public class PostLikeService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PostLikeResponse change(Long memberId, Long postId, boolean liked) {
-        access.findFan(memberId);
+        access.findUser(memberId);
         var post = posts.findLockedPublicById(postId)
                 .orElseThrow(() -> new CustomException(PostErrorCode.POST_NOT_FOUND));
         var existing = likes.findByMemberIdAndTargetTypeAndTargetId(memberId, ProjectLike.POST_TARGET_TYPE, postId);

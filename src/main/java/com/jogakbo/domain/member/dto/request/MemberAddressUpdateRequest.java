@@ -31,7 +31,7 @@ public class MemberAddressUpdateRequest {
     @Size(max = 255) @Schema(description = "건물이나 동·호수 등 상세 주소. null로 상세 주소를 지웁니다.", example = "5층")
     private String addressDetail;
 
-    @Schema(description = "기본 배송지로 지정하려면 true")
+    @Schema(description = "true로 기본 지정, false로 기본 해제. 생략하면 유지하며 기본 배송지가 없어도 됩니다")
     private Boolean isDefault;
 
     @Getter(lombok.AccessLevel.NONE)

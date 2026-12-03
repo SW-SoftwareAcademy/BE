@@ -79,7 +79,7 @@ class ProjectLikeIntegrationTest extends ProjectFeatureTestSupport {
     }
 
     @Test
-    void requiresAFanAndRejectsProjectsWithoutVisibleContent() throws Exception {
+    void requiresAnActiveUserAndRejectsProjectsWithoutVisibleContent() throws Exception {
         long id = saveProject("RECRUITING", 0);
         long hidden = saveProject("TAKEN_DOWN", 0);
         String fan = bearer(saveMember(MemberType.FAN));
@@ -87,7 +87,7 @@ class ProjectLikeIntegrationTest extends ProjectFeatureTestSupport {
         for (var request : List.of(put(LIKE, id), delete(LIKE, id))) {
             mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
             mvc.perform(request.header("Authorization", artist))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH403"));
+                    .andExpect(status().isOk());
         }
         for (var request : List.of(put(LIKE, hidden), delete(LIKE, hidden), put(LIKE, Long.MAX_VALUE))) {
             mvc.perform(request.header("Authorization", fan))
