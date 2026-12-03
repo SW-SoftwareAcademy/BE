@@ -22,6 +22,14 @@ public final class EscrowCalls {
         return join(selector("confirmShipment(bytes32)"), word(orderId));
     }
 
+    public static byte[] confirmDelivery(String orderId) {
+        return join(selector("confirmDelivery(bytes32)"), word(orderId));
+    }
+
+    public static byte[] releaseAfterConfirmWindow(String orderId) {
+        return join(selector("releaseAfterConfirmWindow(bytes32)"), word(orderId));
+    }
+
     public static byte[] resolveDispute(String orderId, boolean refundToBuyer, String reason) {
         byte[] text = reason.getBytes(StandardCharsets.UTF_8);
         byte[] padded = Arrays.copyOf(text, (text.length + 31) / 32 * 32);
@@ -92,6 +100,21 @@ public final class EscrowCalls {
                              String state) {
         public boolean absent() {
             return "NONE".equals(state);
+        }
+
+        /** 자동 구매확정 시각(초). 도착 기록 전이면 0. */
+        public long autoConfirmAt() {
+            return deliveredAt == 0 ? 0 : deliveredAt + EscrowAbi.CONFIRM_WINDOW_SECONDS;
+        }
+
+        /** 계약 openDispute 와 같은 조건: 도착 기록 전이거나 자동 구매확정 시각까지. */
+        public boolean disputable(long now) {
+            return "SHIPPED".equals(state) && (deliveredAt == 0 || now <= autoConfirmAt());
+        }
+
+        /** 계약 releaseAfterConfirmWindow 와 같은 조건: 자동 구매확정 시각이 지난 블록. */
+        public boolean autoConfirmDue(long blockTime) {
+            return "SHIPPED".equals(state) && deliveredAt != 0 && blockTime > autoConfirmAt();
         }
     }
 }

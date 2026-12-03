@@ -54,7 +54,12 @@ public class EscrowQueryService {
         // 과거 이력을 한 번에 전부 읽지 못한 경우 캐시를 현재 체인 상태로 표시하지 않는다.
         if (!sync.sync(initial.getId())) throw new Web3Exception(Web3ErrorCode.UNAVAILABLE);
         var order = orders.findByParticipationId(participationId).orElseThrow();
-        var transactions = events.findByOrderIdOrderByBlockNumberAscLogIndexAsc(order.getOrderId()).stream().map(event ->
+        var log = events.findByOrderIdOrderByBlockNumberAscLogIndexAsc(order.getOrderId());
+        // 도착 시각은 확인된 DeliveryConfirmed 의 블록 시각이다(적용할 때 자동 구매확정 시각과 맞는지 확인했다).
+        Long delivered = log.stream().filter(event -> EscrowAbi.Kind.DELIVERED.name().equals(event.getKind()))
+                .map(event -> event.getConfirmedAt().atZone(ZoneId.systemDefault()).toEpochSecond()).findFirst().orElse(null);
+        Long autoConfirm = delivered == null ? null : delivered + EscrowAbi.CONFIRM_WINDOW_SECONDS;
+        var transactions = log.stream().map(event ->
                 new EscrowResponse.Transaction(switch (EscrowAbi.Kind.valueOf(event.getKind())) {
                     case CREATED -> "CREATE";
                     case DEPOSITED -> "DEPOSIT";
@@ -77,8 +82,10 @@ public class EscrowQueryService {
         }
         boolean none = "NONE".equals(state);
         return new EscrowResponse(order.getOrderId(), state, none ? null : order.getAmountUnits(),
-                none ? null : EscrowOrderRegistry.at(order.getShipDeadline()), pending(order, state), transactions,
-                nextActions(participationId, order, state));
+                none ? null : EscrowOrderRegistry.at(order.getShipDeadline()),
+                delivered == null ? null : EscrowOrderRegistry.at(delivered),
+                autoConfirm == null ? null : EscrowOrderRegistry.at(autoConfirm), pending(order, state), transactions,
+                nextActions(participationId, order, state, autoConfirm));
     }
 
     /** 결제 조건이 아직 등록되지 않은 USDC 뱃표: 체인에 주문이 없음을 확인하고 NONE 으로 알린다. */
@@ -93,10 +100,10 @@ public class EscrowQueryService {
             throw new Web3Exception(Web3ErrorCode.CONFLICT, "체인에 이 뱃표 번호로 조각보에 등록되지 않은 주문이 있어요.",
                     Map.of("state", chain.state()));
         }
-        return new EscrowResponse(orderId, "NONE", null, null, null, List.of(), payable(participationId));
+        return new EscrowResponse(orderId, "NONE", null, null, null, null, null, List.of(), payable(participationId));
     }
 
-    private List<String> nextActions(long participationId, EscrowOrder order, String state) {
+    private List<String> nextActions(long participationId, EscrowOrder order, String state, Long autoConfirmAt) {
         return switch (state) {
             case "NONE", "CREATED" -> {
                 var actions = payable(participationId);
@@ -104,7 +111,9 @@ public class EscrowQueryService {
                 yield actions.isEmpty() || order.getShipDeadline() > gate.effectiveNow() ? actions : List.of();
             }
             case "FUNDED" -> gate.effectiveNow() > order.getShipDeadline() ? List.of("CLAIM_REFUND") : List.of();
-            case "SHIPPED" -> List.of("CONFIRM_RECEIPT", "DISPUTE");
+            // 계약 openDispute 와 같은 조건: 자동 구매확정 시각까지만 신고할 수 있다.
+            case "SHIPPED" -> autoConfirmAt == null || gate.effectiveNow() <= autoConfirmAt
+                    ? List.of("CONFIRM_RECEIPT", "DISPUTE") : List.of("CONFIRM_RECEIPT");
             default -> List.of();
         };
     }

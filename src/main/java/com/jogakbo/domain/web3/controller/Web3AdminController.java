@@ -44,6 +44,23 @@ public class Web3AdminController {
         return BaseResponse.success(service.shipment(adminId, Web3Paths.participationId(participationId), key, request));
     }
 
+    @PostMapping("/delivery")
+    @Operation(summary = "배송 도착 기록", description = "SHIPPED 이고 아직 도착 기록이 없을 때 운영 지갑으로 confirmDelivery 를 보내고 확정 뒤 응답합니다. 이때부터 5일의 구매확정 기간이 시작됩니다.")
+    public BaseResponse<OrderResponses.Delivery> delivery(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
+            @PathVariable String participationId,
+            @RequestHeader(value = Web3Paths.IDEMPOTENCY_KEY, required = false) String key,
+            @RequestBody Web3Requests.Delivery request) {
+        return BaseResponse.success(service.delivery(adminId, Web3Paths.participationId(participationId), key, request));
+    }
+
+    @PostMapping("/auto-confirmation")
+    @Operation(summary = "자동 구매확정 실행", description = "도착 기록 후 구매확정 기간이 지난(최신 블록 시각 기준) SHIPPED 주문의 releaseAfterConfirmWindow 를 보냅니다. 본문은 없습니다.")
+    public BaseResponse<OrderResponses.Operation> autoConfirmation(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
+            @PathVariable String participationId,
+            @RequestHeader(value = Web3Paths.IDEMPOTENCY_KEY, required = false) String key) {
+        return BaseResponse.success(service.autoConfirm(adminId, Web3Paths.participationId(participationId), key));
+    }
+
     @PostMapping("/resolution")
     @Operation(summary = "분쟁 판정", description = "DISPUTED 상태에서 운영 지갑으로 resolveDispute 를 보냅니다. 환불 여부와 사유(500자 이하)가 필수입니다.")
     public BaseResponse<OrderResponses.Operation> resolution(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,

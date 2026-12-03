@@ -61,12 +61,14 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
 
     @DynamicPropertySource static void operatorKey(DynamicPropertyRegistry registry) {
         registry.add("OPERATOR_PRIVATE_KEY", () -> SimulatedTransaction.TEST_OPERATOR_KEY);
+        registry.add("WEB3_AUTO_CONFIRM_PRIVATE_KEY", () -> SimulatedTransaction.TEST_AUTO_CONFIRM_KEY);
     }
 
     @Autowired Web3EscrowIntegrationTest.Fixture chain;
     @Autowired CircleStub circle;
     @Autowired EscrowOrderRepository orders;
     @Autowired EscrowSyncService sync;
+    @Autowired com.jogakbo.domain.web3.service.EscrowOperatorService operations;
     @Autowired com.jogakbo.domain.member.repository.MemberRepository accounts;
 
     @BeforeEach void reset() {
@@ -354,6 +356,95 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
         assertThat(data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200)
                 .get("state").asText()).isEqualTo("REFUNDED");
         assertThat(paymentStatus(c)).isEqualTo("REFUNDED");
+    }
+
+    @Test void deliveryRecordOpensTheConfirmWindowAndLateDisputesAreRefused() throws Exception {
+        var c = prepare();
+        String admin = admin();
+        code(delivery(admin, c.ticket, UUID.randomUUID().toString()), 404, "WEB3_404_01");
+        data(pay(c, UUID.randomUUID().toString()), 200);
+        deposit(c);
+        var funded = body(delivery(admin, c.ticket, UUID.randomUUID().toString()), 409).get("data");
+        assertThat(funded.get("state").asText()).isEqualTo("FUNDED");
+        assertThat(funded.get("deliveredAt").isNull()).isTrue();
+        data(shipment(admin, c.ticket, UUID.randomUUID().toString()), 200);
+        var notDelivered = body(autoConfirmation(admin, c.ticket), 409).get("data");
+        assertThat(notDelivered.get("autoConfirmAt").isNull()).isTrue();
+        code(delivery(c.auth, c.ticket, UUID.randomUUID().toString()), 403, "WEB3_403_01");
+        code(delivery(admin, c.ticket, UUID.randomUUID().toString(), OffsetDateTime.now().plusMinutes(5)), 400, "WEB3_400_01");
+        assertThat(chain.sent).hasSize(2);
+
+        String key = UUID.randomUUID().toString();
+        var courier = OffsetDateTime.now().minusHours(1).withNano(0);
+        var delivered = data(delivery(admin, c.ticket, key, courier), 200);
+        assertThat(delivered.get("state").asText()).isEqualTo("SHIPPED");
+        var deliveredAt = OffsetDateTime.parse(delivered.get("deliveredAt").asText());
+        var autoConfirmAt = OffsetDateTime.parse(delivered.get("autoConfirmAt").asText());
+        assertThat(java.time.Duration.between(deliveredAt, autoConfirmAt)).isEqualTo(java.time.Duration.ofDays(5));
+        assertThat(data(delivery(admin, c.ticket, key, courier), 200)).isEqualTo(delivered);
+        assertThat(chain.sent).hasSize(3);
+        assertThat(chain.sent.getLast().decoded().signedBy()).isEqualTo(SimulatedTransaction.TEST_OPERATOR_KEY);
+        assertThat(jdbc.queryForObject("select count(*) from web3_operator_records where participation_id=? and kind='DELIVERY' and picked_up_at is not null",
+                Long.class, c.ticket)).isEqualTo(1);
+        var twice = body(delivery(admin, c.ticket, UUID.randomUUID().toString()), 409).get("data");
+        assertThat(twice.get("deliveredAt").asText()).isNotBlank();
+
+        var open = data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200);
+        assertThat(OffsetDateTime.parse(open.get("deliveredAt").asText())).isEqualTo(deliveredAt);
+        assertThat(OffsetDateTime.parse(open.get("autoConfirmAt").asText())).isEqualTo(autoConfirmAt);
+        assertThat(open.get("nextActions").toString()).isEqualTo("[\"CONFIRM_RECEIPT\",\"DISPUTE\"]");
+        var early = body(autoConfirmation(admin, c.ticket), 409).get("data");
+        assertThat(OffsetDateTime.parse(early.get("autoConfirmAt").asText())).isEqualTo(autoConfirmAt);
+
+        chain.pass(EscrowAbi.CONFIRM_WINDOW_SECONDS + 60);
+        var closed = data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200);
+        assertThat(closed.get("state").asText()).isEqualTo("SHIPPED");
+        assertThat(closed.get("nextActions").toString()).isEqualTo("[\"CONFIRM_RECEIPT\"]");
+        var late = body(dispute(c, UUID.randomUUID().toString(), "빈 상자", PNG), 409).get("data");
+        assertThat(late.get("state").asText()).isEqualTo("SHIPPED");
+        assertThat(late.get("shipDeadline").asText()).isNotBlank();
+        assertThat(OffsetDateTime.parse(late.get("autoConfirmAt").asText())).isEqualTo(autoConfirmAt);
+        assertThat(jdbc.queryForObject("select count(*) from web3_dispute_evidence where participation_id=?", Long.class, c.ticket)).isZero();
+        data(action(c, "receipt-confirmation"), 200);
+
+        code(autoConfirmation(c.auth, c.ticket), 403, "WEB3_403_01");
+        var released = data(autoConfirmation(admin, c.ticket), 200);
+        assertThat(released.get("state").asText()).isEqualTo("RELEASED");
+        assertThat(chain.sent).hasSize(4);
+        var done = data(get("/api/v1/web3/orders/{id}/escrow", c.ticket).header("Authorization", c.auth), 200);
+        assertThat(done.get("state").asText()).isEqualTo("RELEASED");
+        assertThat(done.get("nextActions")).isEmpty();
+        assertThat(done.get("transactions").findValuesAsText("kind"))
+                .containsExactly("CREATE", "DEPOSIT", "SHIP", "DELIVER", "AUTO_CONFIRM", "RELEASE");
+        code(autoConfirmation(admin, c.ticket), 409, "WEB3_409_01");
+    }
+
+    @Test void dueOrdersAreReleasedOnceByTheGasOnlyKey() throws Exception {
+        var c = prepare();
+        String admin = admin();
+        data(pay(c, UUID.randomUUID().toString()), 200);
+        deposit(c);
+        data(shipment(admin, c.ticket, UUID.randomUUID().toString()), 200);
+        data(delivery(admin, c.ticket, UUID.randomUUID().toString()), 200);
+        long order = orders.findByParticipationId(c.ticket).orElseThrow().getId();
+        sync.sync(order);
+        operations.releaseDue(0);
+        assertThat(chain.sent).hasSize(3);
+
+        chain.pass(EscrowAbi.CONFIRM_WINDOW_SECONDS + 60);
+        operations.releaseDue(0);
+        assertThat(chain.sent).hasSize(4);
+        var transaction = chain.sent.getLast().decoded();
+        assertThat(transaction.signedBy()).isEqualTo(SimulatedTransaction.TEST_AUTO_CONFIRM_KEY);
+        assertThat(transaction.input()).startsWith(EscrowAbi.hash("releaseAfterConfirmWindow(bytes32)").substring(2, 10));
+        assertThat(jdbc.queryForObject("select admin_id from web3_operator_records where participation_id=? and kind='AUTO_CONFIRM'",
+                Long.class, c.ticket)).isZero();
+        // 이벤트를 반영하기 전에도 체인 상태를 확인해 다시 보내지 않는다
+        operations.releaseDue(0);
+        sync.sync(order);
+        operations.releaseDue(0);
+        assertThat(chain.sent).hasSize(4);
+        assertThat(orders.findById(order).orElseThrow().getState()).isEqualTo("RELEASED");
     }
 
     @Test void paymentScreenDoesNotShowTheStoredZeroAsTheBalanceOfALinkedWallet() throws Exception {
@@ -797,6 +888,21 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
         return post("/api/v1/web3/admin/orders/{id}/shipment", ticket).header("Authorization", auth).header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
                         Map.of("carrier", "EMS", "trackingNumber", "EE123456789KR", "pickedUpAt", "2026-11-30T10:00:00+09:00")));
+    }
+
+    private MockHttpServletRequestBuilder delivery(String auth, long ticket, String key) throws Exception {
+        return delivery(auth, ticket, key, OffsetDateTime.now().minusHours(1));
+    }
+
+    private MockHttpServletRequestBuilder delivery(String auth, long ticket, String key, OffsetDateTime deliveredAt) throws Exception {
+        return post("/api/v1/web3/admin/orders/{id}/delivery", ticket).header("Authorization", auth).header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        Map.of("carrier", "EMS", "trackingNumber", "EE123456789KR", "deliveredAt", deliveredAt.toString())));
+    }
+
+    private static MockHttpServletRequestBuilder autoConfirmation(String auth, long ticket) {
+        return post("/api/v1/web3/admin/orders/{id}/auto-confirmation", ticket).header("Authorization", auth)
+                .header("Idempotency-Key", UUID.randomUUID().toString());
     }
 
     private MockHttpServletRequestBuilder resolution(String auth, long ticket, boolean refund, String reason) throws Exception {

@@ -307,7 +307,7 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
         /** 운영 지갑이 보낸 거래(테스트가 서명과 내용을 확인한다). */
         final List<SentTransaction> sent=new java.util.concurrent.CopyOnWriteArrayList<>();
         final Map<String,Long> receipts=new ConcurrentHashMap<>();
-        void reset(){logs.clear();calls.set(0);sent.clear();receipts.clear();chainId="0x14a34";wrongToken=false;reorg=false;rejectCalls=false;holdTransactions=false;beforeSigning=null;tip=102;}
+        void reset(){logs.clear();calls.set(0);sent.clear();receipts.clear();chainId="0x14a34";wrongToken=false;reorg=false;rejectCalls=false;holdTransactions=false;beforeSigning=null;tip=102;jumpBlock=Long.MAX_VALUE;jumpSeconds=0;}
         record SentTransaction(String hash,SimulatedTransaction decoded){}
         static String hash(long block){return "0x"+"%064x".formatted(block);}
         ObjectNode event(long ticket,long deadline,String kind,long block){
@@ -332,7 +332,10 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
             log.put("blockNumber","0x"+Long.toHexString(block));log.put("blockHash",hash(block));
             log.put("transactionHash",hash(block+10000+ticket*100));log.put("logIndex","0x0");return log;
         }
-        long blockTime(long block){return base.plusSeconds(block).getEpochSecond();}
+        /** 이 블록부터 블록 시각을 건너뛴다(구매확정 기간이 지난 상황). */
+        volatile long jumpBlock=Long.MAX_VALUE,jumpSeconds;
+        void pass(long seconds){jumpSeconds+=seconds;jumpBlock=tip+1;tip+=3;}
+        long blockTime(long block){return base.plusSeconds(block).getEpochSecond()+(block>=jumpBlock?jumpSeconds:0);}
         /** 해당 블록까지의 이벤트로 새 계약의 getOrder 응답(6워드: 구매자 · 작가 · 금액 · 발송 기한 · 도착 시각 · 상태)을 만든다. */
         String order(String orderId,long block){
             String[] words={"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64),"0".repeat(64)};int state=0;
@@ -374,6 +377,14 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
             } else if(input.startsWith(selector("confirmShipment(bytes32)"))){
                 if(state!=2)throw new IllegalStateException("state");
                 append(orderId,"ShipmentConfirmed(bytes32)",block,hash,0,"");
+            } else if(input.startsWith(selector("confirmDelivery(bytes32)"))){
+                if(state!=3||delivered(current)!=0)throw new IllegalStateException("state");
+                append(orderId,"DeliveryConfirmed(bytes32,uint64)",block,hash,0,"%064x".formatted(blockTime(block)+EscrowAbi.CONFIRM_WINDOW_SECONDS));
+            } else if(input.startsWith(selector("releaseAfterConfirmWindow(bytes32)"))){
+                if(state!=3||delivered(current)==0||blockTime(tip)<=delivered(current)+EscrowAbi.CONFIRM_WINDOW_SECONDS)
+                    throw new IllegalStateException("window");
+                append(orderId,"AutoConfirmed(bytes32)",block,hash,0,"");
+                append(orderId,"Released(bytes32,address,uint256)",block,hash,1,current.substring(130,194),"0x"+current.substring(66,130));
             } else if(input.startsWith(selector("resolveDispute(bytes32,bool,string)"))){
                 if(state!=4)throw new IllegalStateException("state");
                 boolean refund=input.charAt(135)=='1';
@@ -383,6 +394,7 @@ class Web3EscrowIntegrationTest extends AppFeedbackTestSupport {
             tip=block+2;receipts.put(hash,block);sent.add(new SentTransaction(hash,transaction));return hash;
         }
         static String selector(String signature){return EscrowAbi.hash(signature).substring(2,10);}
+        private static long delivered(String order){return Long.parseLong(order.substring(258,322),16);}
         byte[] reply(byte[] body) throws java.io.IOException {
             calls.incrementAndGet();JsonNode request=mapper.readTree(body);JsonNode params=request.path("params");
             if(rejectCalls&&request.path("method").asText().equals("eth_estimateGas"))
