@@ -7,6 +7,7 @@ import com.jogakbo.domain.web3.chain.EscrowAbi;
 import com.jogakbo.domain.web3.entity.EscrowOrder;
 import com.jogakbo.domain.web3.repository.EscrowOrderRepository;
 import com.jogakbo.domain.web3.service.EscrowSyncService;
+import com.jogakbo.domain.web3.service.Web3InternalAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,16 +43,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 6번·12번: 지갑 · 결제 요청 · 구매자 행동 · 운영 기록. Circle 과 Base Sepolia RPC 는 모의한다. */
 @Import({Web3EscrowIntegrationTest.Gateway.class, Web3SafePaymentIntegrationTest.Circle.class})
 @TestPropertySource(properties = {"WEB3_SYNC_ENABLED=true", "WEB3_RPC_URL=https://rpc.web3.test", "WEB3_START_BLOCK=90",
         "CIRCLE_API_KEY=" + CircleStub.API_KEY,
+        "WEB3_INTERNAL_SECRET=" + Web3SafePaymentIntegrationTest.SECRET,
         "WEB3_RECEIPT_TIMEOUT_MS=3000", "WEB3_RECEIPT_POLL_MS=10", "app.exchange.krw-per-usd=1000",
         "app.participation.scheduling-enabled=false", "app.settlement.repair-enabled=false",
         "app.files.storage-directory=build/test-web3-files"})
 class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
+    static final String SECRET = "test-only-web3-internal-secret-000000000000";
     private static final BigInteger AMOUNT = BigInteger.valueOf(11_500_000);
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
 
@@ -63,6 +67,7 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
     @Autowired CircleStub circle;
     @Autowired EscrowOrderRepository orders;
     @Autowired EscrowSyncService sync;
+    @Autowired com.jogakbo.domain.member.repository.MemberRepository accounts;
 
     @BeforeEach void reset() {
         chain.reset();
@@ -581,6 +586,118 @@ class Web3SafePaymentIntegrationTest extends AppFeedbackTestSupport {
         var state = data(get("/api/v1/web3/orders/{id}/escrow", old.ticket).header("Authorization", old.auth), 200);
         assertThat(state.get("state").asText()).isEqualTo("NONE");
         assertThat(orders.findByParticipationId(old.ticket).orElseThrow().getNextBlock()).isEqualTo(49_999);
+    }
+
+    @Test void web3ServerOrderReachesPaidThroughTheInternalApis() throws Exception {
+        var c = prepare();
+        long artistMember = jdbc.queryForObject("select a.member_id from artists a join projects p on p.artist_id=a.id where p.id=?",
+                Long.class, c.project);
+        jdbc.update("delete from wallets where member_id=?", artistMember);
+        code(terms(c.auth, c.ticket, SECRET), 409, "WEB3_409_01");
+        data(report(c.auth, c.buyer, SECRET), 200);
+        assertThat(body(terms(c.auth, c.ticket, SECRET), 409).get("data").get("reason").asText()).isEqualTo("ARTIST_WALLET_REQUIRED");
+        data(report(bearer(accounts.findById(artistMember).orElseThrow()), c.artist, SECRET), 200);
+
+        var issued = data(terms(c.auth, c.ticket, SECRET), 200);
+        assertThat(issued.get("orderId").asText()).isEqualTo(EscrowAbi.orderId(c.ticket));
+        assertThat(issued.get("buyer").asText()).isEqualTo(c.buyer);
+        assertThat(issued.get("artist").asText()).isEqualTo(c.artist);
+        assertThat(issued.get("amount").asText()).isEqualTo("11500000");
+        assertThat(issued.get("shipDeadlineEpochSecond").asLong()).isEqualTo(endOfDay(c.shipping));
+        assertThat(issued.get("shipDeadline").asText()).isEqualTo(c.shipping + "T23:59:59+09:00");
+        assertThat(issued.get("chainState").asText()).isEqualTo("NONE");
+        assertThat(data(terms(c.auth, c.ticket, SECRET), 200)).isEqualTo(issued);
+        assertThat(chain.sent).isEmpty();
+        assertThat(circle.signatures(c.token)).isEmpty();
+
+        // Web3 서버가 받은 조건 그대로 createOrder 를 보내고 구매자가 예치한다
+        event(c, "OrderCreated(bytes32,address,address,uint256,uint64)", chain.tip + 1,
+                "%064x".formatted(AMOUNT) + "%064x".formatted(endOfDay(c.shipping)), c.buyer, c.artist);
+        chain.tip += 3;
+        var created = data(terms(c.auth, c.ticket, SECRET), 200);
+        assertThat(created.get("chainState").asText()).isEqualTo("CREATED");
+        deposit(c);
+        code(terms(c.auth, c.ticket, SECRET), 409, "WEB3_409_01");
+    }
+
+    @Test void internalApisNeedTheSharedSecretAndTheMembersOwnToken() throws Exception {
+        var c = prepare();
+        String mine = address();
+        for (String secret : new String[]{null, "", SECRET + "x"}) {
+            code(report(c.auth, mine, secret), 403, "WEB3_403_01");
+            code(terms(c.auth, c.ticket, secret), 403, "WEB3_403_01");
+        }
+        mvc.perform(report(null, mine, SECRET)).andExpect(status().isUnauthorized());
+        mvc.perform(terms(null, c.ticket, SECRET)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from wallets where member_id=?", Long.class, c.fan.getId())).isZero();
+
+        code(report(c.auth, "0x123", SECRET), 400, "WEB3_400_01");
+        code(internal("/internal/web3/wallets", c.auth, SECRET).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("address", mine, "blockchain", "ETH-SEPOLIA"))), 400, "WEB3_400_01");
+        code(report(c.auth, c.artist, SECRET), 403, "WEB3_403_01");
+        assertThat(data(report(c.auth, "0x" + mine.substring(2).toUpperCase(), SECRET), 200).get("address").asText()).isEqualTo(mine);
+        data(report(c.auth, mine, SECRET), 200);
+        code(report(c.auth, address(), SECRET), 409, "WEB3_409_01");
+
+        var other = saveMember(MemberType.FAN);
+        data(report(bearer(other), address(), SECRET), 200);
+        code(terms(bearer(other), c.ticket, SECRET), 404, "WEB3_404_01");
+        assertThat(orders.findByParticipationId(c.ticket)).isEmpty();
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/internal/web3/wallets']").doesNotExist());
+        for (String unset : new String[]{"", "short"}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new Web3InternalAccess(unset).require(unset))
+                    .isInstanceOf(com.jogakbo.domain.web3.exception.Web3Exception.class);
+        }
+    }
+
+    @Test void issuedTermsStayFixedAndAreNeverGuessedAgainstTheChain() throws Exception {
+        var c = prepare();
+        data(report(c.auth, c.buyer, SECRET), 200);
+        jdbc.update("update projects set expected_shipping_date=null where id=?", c.project);
+        assertThat(body(terms(c.auth, c.ticket, SECRET), 409).get("data").get("reason").asText()).isEqualTo("SHIP_DEADLINE_REQUIRED");
+        jdbc.update("update projects set expected_shipping_date=? where id=?", c.shipping, c.project);
+        jdbc.update("update payments set payment_method_type='CARD' where participation_id=?", c.ticket);
+        code(terms(c.auth, c.ticket, SECRET), 409, "WEB3_409_01");
+        jdbc.update("update payments set payment_method_type='USDC' where participation_id=?", c.ticket);
+
+        // 다른 서버가 다른 조건으로 만든 주문이 있으면 조건을 내주지 않고 행도 남기지 않는다
+        var foreign = prepare();
+        data(report(foreign.auth, foreign.buyer, SECRET), 200);
+        event(foreign, "OrderCreated(bytes32,address,address,uint256,uint64)", chain.tip - 3,
+                "%064x".formatted(AMOUNT) + "%064x".formatted(endOfDay(foreign.shipping)), foreign.buyer, address());
+        assertThat(body(terms(foreign.auth, foreign.ticket, SECRET), 409).get("data").get("reason").asText())
+                .isEqualTo("CHAIN_ORDER_MISMATCH");
+        assertThat(orders.findByParticipationId(foreign.ticket)).isEmpty();
+
+        var first = data(terms(c.auth, c.ticket, SECRET), 200);
+        var moved = LocalDate.now().plusDays(60);
+        data(moveShipping(c.project, moved), 200);
+        assertThat(data(terms(c.auth, c.ticket, SECRET), 200)).isEqualTo(first);
+        // 내준 지 오래됐는데 체인에 없으면 현재 예상 발송일로 다시 낸다
+        jdbc.update("update web3_escrow_orders set create_submitted_at=?,version=version+1 where participation_id=?",
+                db(LocalDateTime.now().minusMinutes(11)), c.ticket);
+        assertThat(data(terms(c.auth, c.ticket, SECRET), 200).get("shipDeadline").asText()).isEqualTo(moved + "T23:59:59+09:00");
+
+        jdbc.update("update web3_escrow_orders set ship_deadline=?,version=version+1 where participation_id=?",
+                chain.base.getEpochSecond(), c.ticket);
+        assertThat(body(terms(c.auth, c.ticket, SECRET), 409).get("data").get("shipDeadline").asText()).endsWith("+09:00");
+    }
+
+    private static MockHttpServletRequestBuilder internal(String path, String auth, String secret) {
+        var request = post(path);
+        if (auth != null) request.header("Authorization", auth);
+        if (secret != null) request.header("X-Web3-Internal-Secret", secret);
+        return request;
+    }
+
+    private MockHttpServletRequestBuilder report(String auth, String address, String secret) throws Exception {
+        return internal("/internal/web3/wallets", auth, secret).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("address", address, "blockchain", "BASE-SEPOLIA")));
+    }
+
+    private static MockHttpServletRequestBuilder terms(String auth, long ticket, String secret) {
+        return internal("/internal/web3/orders/" + ticket, auth, secret);
     }
 
     private void deposit(Case c) {

@@ -105,6 +105,16 @@ public class EscrowOrderRegistry {
                 shippingDate == null ? null : at(shipDeadline(shippingDate)));
     }
 
+    /** 내줬던 조건이 체인에 올라가지 않았으면 현재 예상 발송일로 다시 낸다. 호출자는 프로젝트 쓰기 잠금을 보유한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refresh(EscrowOrder order, Project project) {
+        if (project.getExpectedShippingDate() != null) order.reissue(shipDeadline(project.getExpectedShippingDate()));
+    }
+
+    public Optional<String> walletOf(Long memberId) {
+        return chainWallet(memberId);
+    }
+
     public static boolean matches(EscrowCalls.ChainOrder chain, EscrowOrder order) {
         return !chain.absent() && chain.buyer().equals(order.getBuyer()) && chain.artist().equals(order.getArtist())
                 && chain.amount().equals(order.amount()) && chain.shipDeadline() == order.getShipDeadline();

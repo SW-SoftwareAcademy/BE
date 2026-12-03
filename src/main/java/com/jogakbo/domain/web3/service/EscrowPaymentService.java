@@ -10,6 +10,7 @@ import com.jogakbo.domain.participation.service.CardCheckoutPolicy;
 import com.jogakbo.domain.project.entity.Project;
 import com.jogakbo.domain.project.entity.ProjectStatus;
 import com.jogakbo.domain.project.repository.ProjectRepository;
+import com.jogakbo.domain.web3.chain.EscrowAbi;
 import com.jogakbo.domain.web3.chain.EscrowCalls;
 import com.jogakbo.domain.web3.chain.EscrowRpc;
 import com.jogakbo.domain.web3.chain.OperatorWallet;
@@ -41,6 +42,8 @@ public class EscrowPaymentService {
             ParticipationPayment.Status.ACTION_REQUIRED, ParticipationPayment.Status.FAILED);
     /** 확정되지 않은 createOrder 를 이 시간 안에는 다시 보내지 않는다. */
     private static final Duration CREATE_IN_FLIGHT = Duration.ofMinutes(2);
+    /** Web3 서버에 내준 조건은 이 시간이 지나고 체인에 주문이 없을 때만 새 발송 기한으로 다시 낸다. */
+    private static final Duration TERMS_HELD = Duration.ofMinutes(10);
 
     private final MemberAccess members;
     private final ParticipationRepository tickets;
@@ -83,6 +86,50 @@ public class EscrowPaymentService {
         members.findUser(memberId);
         return idempotency.execute(memberId, key, OrderResponses.PaymentRequest.class,
                 List.of("payment-request", participationId), () -> prepare(memberId, participationId, userToken));
+    }
+
+    /**
+     * 별도 Web3 서버(방법 1)가 createOrder 를 보내기 전에 받는 주문 조건. 이 서버는 거래를 보내지 않는다.
+     * 같은 뱃표는 같은 조건을 돌려주고, 체인에 다른 조건의 주문이 이미 있으면 내주지 않는다.
+     */
+    public OrderResponses.Terms issueTerms(long memberId, long participationId) {
+        members.findUser(memberId);
+        // 이벤트를 읽지 않는 서버가 조건을 내주면 예치해도 결제 완료가 되지 않는다.
+        if (!settings.enabled()) throw new Web3Exception(Web3ErrorCode.UNAVAILABLE);
+        long projectId = transaction.execute(status -> payable(memberId, participationId).project().getId());
+        String buyer = registry.walletOf(memberId).orElseThrow(() -> new Web3Exception(Web3ErrorCode.CONFLICT,
+                "지갑을 먼저 등록해 주세요.", Map.of("reason", "BUYER_WALLET_REQUIRED")));
+        long head = rpc.confirmedHead();
+        var chain = rpc.order(EscrowAbi.orderId(participationId));
+        long now = gate.effectiveNow();
+        return transaction.execute(status -> {
+            projects.findLockedByIdAndStatusIn(projectId, Arrays.asList(ProjectStatus.values()))
+                    .orElseThrow(() -> new Web3Exception(Web3ErrorCode.NOT_FOUND));
+            var current = payable(memberId, participationId);
+            // 이미 체인에 있는 주문은 생성 이벤트부터 읽어야 하므로 배포 블록에서 시작한다.
+            var order = registry.prepare(current.ticket(), current.payment(), buyer,
+                    chain.absent() ? head : settings.startBlock());
+            gate.requireCurrentContract(order);
+            if (chain.absent()) {
+                if (!"NONE".equals(order.getState()) || order.getCreateTxHash() != null) {
+                    throw new Web3Exception(Web3ErrorCode.UNAVAILABLE);
+                }
+                if (order.getCreateSubmittedAt() != null
+                        && order.getCreateSubmittedAt().isBefore(LocalDateTime.now().minus(TERMS_HELD))) {
+                    registry.refresh(order, current.project());
+                }
+                order.issued(LocalDateTime.now());
+            } else if (!EscrowOrderRegistry.matches(chain, order)) {
+                throw new Web3Exception(Web3ErrorCode.CONFLICT, "체인에 등록된 주문 조건이 조각보 주문과 달라요.",
+                        Map.of("reason", "CHAIN_ORDER_MISMATCH", "state", chain.state()));
+            } else if (!"CREATED".equals(chain.state())) {
+                throw EscrowOrderGate.notAllowed(chain);
+            }
+            if (order.getShipDeadline() <= now) throw shipDeadlinePassed(order);
+            return new OrderResponses.Terms(order.getOrderId(), order.getBuyer(), order.getArtist(), order.getAmountUnits(),
+                    EscrowOrderRegistry.at(order.getShipDeadline()), order.getShipDeadline(), order.getEscrowAddress(),
+                    order.getUsdcAddress(), chain.absent() ? "NONE" : chain.state());
+        });
     }
 
     private OrderResponses.PaymentRequest prepare(long memberId, long participationId, String userToken) {
@@ -155,10 +202,12 @@ public class EscrowPaymentService {
     }
 
     private void requireShipDeadlineAhead(EscrowOrder order) {
-        if (order.getShipDeadline() <= gate.effectiveNow()) {
-            throw new Web3Exception(Web3ErrorCode.CONFLICT, "발송 기한이 지나 안전결제를 열 수 없어요.",
-                    Map.of("shipDeadline", EscrowOrderRegistry.at(order.getShipDeadline())));
-        }
+        if (order.getShipDeadline() <= gate.effectiveNow()) throw shipDeadlinePassed(order);
+    }
+
+    private static Web3Exception shipDeadlinePassed(EscrowOrder order) {
+        return new Web3Exception(Web3ErrorCode.CONFLICT, "발송 기한이 지나 안전결제를 열 수 없어요.",
+                Map.of("shipDeadline", EscrowOrderRegistry.at(order.getShipDeadline())));
     }
 
     private Current payable(long memberId, long participationId) {

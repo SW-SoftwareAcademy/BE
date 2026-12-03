@@ -89,6 +89,22 @@ public class BuyerWalletService {
         return new WalletResponses.EmailOtp(session.deviceToken(), session.deviceEncryptionKey(), session.otpToken());
     }
 
+    /** Web3 서버가 Circle 에서 확인한 지갑을 로그인한 회원에게 묶는다. 회원은 토큰으로만 정한다. */
+    public WalletResponses.Registered register(Long memberId, Web3Requests.WalletReport request) {
+        members.findUser(memberId);
+        if (!CircleClient.BLOCKCHAIN.equals(request.blockchain())) {
+            throw new Web3Exception(Web3ErrorCode.INVALID, "BASE-SEPOLIA 지갑만 등록할 수 있어요.");
+        }
+        String address;
+        try {
+            address = EscrowAbi.address(request.address());
+        } catch (IllegalArgumentException invalid) {
+            throw new Web3Exception(Web3ErrorCode.INVALID, "지갑 주소를 확인해 주세요.");
+        }
+        bind(memberId, address);
+        return new WalletResponses.Registered(address, CircleClient.BLOCKCHAIN);
+    }
+
     public WalletResponses.Creation create(Long memberId, String userToken) {
         members.findUser(memberId);
         var challenge = circle.initializeUser(userToken);

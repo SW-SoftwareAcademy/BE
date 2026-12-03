@@ -11,6 +11,9 @@ public final class WalletResponses {
     @Schema(name = "Web3WalletSession")
     public record Session(String userToken, String encryptionKey) {}
 
+    @Schema(name = "Web3RegisteredWallet")
+    public record Registered(String address, String blockchain) {}
+
     @Schema(name = "Web3WalletEmailOtp")
     public record EmailOtp(String deviceToken, String deviceEncryptionKey, String otpToken) {}
 

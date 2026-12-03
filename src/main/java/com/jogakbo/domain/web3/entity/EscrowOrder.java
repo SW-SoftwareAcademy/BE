@@ -56,8 +56,17 @@ public class EscrowOrder {
     public void refunded(LocalDateTime at) { refundedAt=at;state="REFUNDED"; }
     public void pending(String kind, String challengeId, LocalDateTime at) { pendingKind=kind;pendingChallengeId=challengeId;pendingAt=at; }
     public void createSubmitted(String hash, LocalDateTime at) { createTxHash=hash;createSubmittedAt=at; }
-    /** 이 서버가 createOrder 를 보낸 적이 없고 체인 이벤트도 없는 주문. */
-    public boolean unsent() { return createTxHash == null && "NONE".equals(state); }
+    /** Web3 서버에 조건을 내준 시각. 그 서버가 createOrder 를 보내므로 거래 해시는 이 서버에 없다. */
+    public void issued(LocalDateTime at) { createSubmittedAt=at; }
+    /** createOrder 를 보냈거나 조건을 내준 적이 없고 체인 이벤트도 없는 주문. */
+    public boolean unsent() { return createTxHash == null && createSubmittedAt == null && "NONE".equals(state); }
+    /** 조건을 내줬지만 시간이 지나도 체인에 주문이 없을 때만, 호출자가 체인을 확인한 뒤 현재 기한으로 다시 낸다. */
+    public void reissue(long shipDeadline) {
+        if (createTxHash != null || !"NONE".equals(state) || shipDeadline <= 0) {
+            throw new IllegalStateException("체인에 보낸 주문의 발송 기한은 바꿀 수 없습니다.");
+        }
+        this.shipDeadline = shipDeadline;
+    }
     /** 계약에 고정되기 전의 발송 기한만 바꾼다. */
     public void reschedule(long shipDeadline) {
         if (!unsent() || shipDeadline <= 0) throw new IllegalStateException("체인에 보낸 주문의 발송 기한은 바꿀 수 없습니다.");

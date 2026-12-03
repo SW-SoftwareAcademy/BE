@@ -14,6 +14,12 @@ public final class OrderResponses {
                                  OffsetDateTime shipDeadline, String escrowAddress,
                                  @Schema(description = "순서대로 실행: USDC approve → 에스크로 deposit") List<String> challengeIds) {}
 
+    /** Web3 서버가 createOrder 와 approve · deposit 챌린지에 그대로 쓰는 주문 조건. */
+    @Schema(name = "Web3OrderTerms")
+    public record Terms(String orderId, String buyer, String artist, String amount, OffsetDateTime shipDeadline,
+                        long shipDeadlineEpochSecond, String escrowAddress, String usdcAddress,
+                        @Schema(allowableValues = {"NONE", "CREATED"}) String chainState) {}
+
     @Schema(name = "Web3Challenge")
     public record Challenge(String challengeId) {}
 
