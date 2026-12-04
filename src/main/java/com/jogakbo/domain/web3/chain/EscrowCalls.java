@@ -22,6 +22,14 @@ public final class EscrowCalls {
         return join(selector("confirmShipment(bytes32)"), word(orderId));
     }
 
+    public static byte[] confirmDelivery(String orderId) {
+        return join(selector("confirmDelivery(bytes32)"), word(orderId));
+    }
+
+    public static byte[] releaseAfterConfirmWindow(String orderId) {
+        return join(selector("releaseAfterConfirmWindow(bytes32)"), word(orderId));
+    }
+
     public static byte[] resolveDispute(String orderId, boolean refundToBuyer, String reason) {
         byte[] text = reason.getBytes(StandardCharsets.UTF_8);
         byte[] padded = Arrays.copyOf(text, (text.length + 31) / 32 * 32);
@@ -30,20 +38,48 @@ public final class EscrowCalls {
                 word(BigInteger.valueOf(text.length)), padded);
     }
 
+    public static byte[] boardingPass() {
+        return selector("boardingPass()");
+    }
+
+    public static byte[] tokenUri(String orderId) {
+        return join(selector("tokenURI(uint256)"), word(orderId));
+    }
+
+    public static String decodeAddressResult(String result) {
+        if (result == null || !result.matches("0x[0-9a-fA-F]{64}")) throw new IllegalArgumentException("Invalid address result");
+        return decodeAddress(result, 0);
+    }
+
+    /** 문자열 하나를 돌려주는 호출의 응답: 위치(32) · 길이 · 32바이트 단위로 채운 UTF-8. */
+    public static String decodeString(String result) {
+        if (result == null || !result.matches("0x(?:[0-9a-fA-F]{64}){2,}") || !number(result, 0).equals(BigInteger.valueOf(32))) {
+            throw new IllegalArgumentException("Invalid string result");
+        }
+        int length = number(result, 1).intValueExact();
+        if (length < 0 || length > (result.length() - 130) / 2) throw new IllegalArgumentException("Invalid string length");
+        return new String(HexFormat.of().parseHex(result.substring(130, 130 + length * 2)), StandardCharsets.UTF_8);
+    }
+
     public static byte[] getOrder(String orderId) {
         return join(selector("getOrder(bytes32)"), word(orderId));
     }
 
-    /** getOrder 는 정적 필드만 있는 구조체라 5개 워드가 그대로 온다. */
+    /**
+     * getOrder 는 정적 필드만 있는 구조체라 워드가 그대로 온다. 배송 도착 시각이 없는 예전 계약은 5개,
+     * 2026-12-04 에 배포한 계약은 발송 기한 뒤에 deliveredAt 이 더해진 6개다. 설정을 바꾸기 전후 모두 읽는다.
+     */
     public static ChainOrder decodeOrder(String result) {
-        if (result == null || !result.matches("0x[0-9a-fA-F]{320}")) {
+        if (result == null || !result.matches("0x(?:[0-9a-fA-F]{320}|[0-9a-fA-F]{384})")) {
             throw new IllegalArgumentException("Invalid getOrder result");
         }
-        BigInteger state = number(result, 4);
+        boolean delivery = result.length() == 2 + 6 * 64;
+        BigInteger state = number(result, delivery ? 5 : 4);
         if (state.bitLength() > 8 || state.intValue() >= STATES.length) throw new IllegalArgumentException("Unknown state");
-        if (state.signum() == 0) return new ChainOrder(null, null, BigInteger.ZERO, 0, STATES[0]);
+        if (state.signum() == 0) return new ChainOrder(null, null, BigInteger.ZERO, 0, 0, STATES[0]);
         return new ChainOrder(decodeAddress(result, 0), decodeAddress(result, 1), number(result, 2),
-                number(result, 3).longValueExact(), STATES[state.intValue()]);
+                number(result, 3).longValueExact(), delivery ? number(result, 4).longValueExact() : 0,
+                STATES[state.intValue()]);
     }
 
     private static BigInteger number(String result, int index) {
@@ -82,9 +118,26 @@ public final class EscrowCalls {
         return out.toByteArray();
     }
 
-    public record ChainOrder(String buyer, String artist, BigInteger amount, long shipDeadline, String state) {
+    /** deliveredAt 은 배송 도착을 기록한 블록 시각(초). 기록 전이거나 예전 계약이면 0. */
+    public record ChainOrder(String buyer, String artist, BigInteger amount, long shipDeadline, long deliveredAt,
+                             String state) {
         public boolean absent() {
             return "NONE".equals(state);
+        }
+
+        /** 자동 구매확정 시각(초). 도착 기록 전이면 0. */
+        public long autoConfirmAt() {
+            return deliveredAt == 0 ? 0 : deliveredAt + EscrowAbi.CONFIRM_WINDOW_SECONDS;
+        }
+
+        /** 계약 openDispute 와 같은 조건: 도착 기록 전이거나 자동 구매확정 시각까지. */
+        public boolean disputable(long now) {
+            return "SHIPPED".equals(state) && (deliveredAt == 0 || now <= autoConfirmAt());
+        }
+
+        /** 계약 releaseAfterConfirmWindow 와 같은 조건: 자동 구매확정 시각이 지난 블록. */
+        public boolean autoConfirmDue(long blockTime) {
+            return "SHIPPED".equals(state) && deliveredAt != 0 && blockTime > autoConfirmAt();
         }
     }
 }

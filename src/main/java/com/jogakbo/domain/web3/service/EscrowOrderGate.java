@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -83,9 +84,15 @@ public class EscrowOrderGate {
     }
 
     public static Web3Exception notAllowed(EscrowCalls.ChainOrder chain) {
-        return new Web3Exception(Web3ErrorCode.CONFLICT, Web3ErrorCode.CONFLICT.getMessage(),
-                Map.of("state", chain.state(),
-                        "shipDeadline", DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(EscrowOrderRegistry.at(chain.shipDeadline()))));
+        var data = new LinkedHashMap<String, Object>();
+        data.put("state", chain.state());
+        data.put("shipDeadline", iso(chain.shipDeadline()));
+        data.put("autoConfirmAt", chain.deliveredAt() == 0 ? null : iso(chain.autoConfirmAt()));
+        return new Web3Exception(Web3ErrorCode.CONFLICT, Web3ErrorCode.CONFLICT.getMessage(), data);
+    }
+
+    public static String iso(long epochSecond) {
+        return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(EscrowOrderRegistry.at(epochSecond));
     }
 
     /** 이벤트 반영과 같은 프로젝트 잠금 아래에서 주문 행을 바꿔 version 충돌을 피한다. */

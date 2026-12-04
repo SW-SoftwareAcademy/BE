@@ -81,6 +81,15 @@ public class EscrowEventApplier {
                     if(!order.getState().equals("FUNDED") || at.atZone(java.time.ZoneId.systemDefault()).toEpochSecond()>order.getShipDeadline()) throw conflict();
                     order.advance("SHIPPED");
                 }
+                case DELIVERED -> {
+                    // 계약은 도착 기록 거래의 블록 시각 + 구매확정 기간을 알린다. 이 서버는 저장한 확인 시각에서 같은 값을 계산한다.
+                    if(!order.getState().equals("SHIPPED") || event.autoConfirmAt().longValueExact()
+                            !=at.atZone(java.time.ZoneId.systemDefault()).toEpochSecond()+EscrowAbi.CONFIRM_WINDOW_SECONDS) throw conflict();
+                }
+                case AUTO_CONFIRMED -> {
+                    // 같은 거래의 Released 가 정산을 반영한다.
+                    if(!order.getState().equals("SHIPPED")) throw conflict();
+                }
                 case DISPUTED -> {
                     if(!order.getState().equals("SHIPPED") || !order.getBuyer().equals(event.actor())) throw conflict();
                     order.advance("DISPUTED");

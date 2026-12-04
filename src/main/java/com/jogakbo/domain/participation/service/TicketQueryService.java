@@ -115,7 +115,7 @@ public class TicketQueryService {
                 ticket.visibleWaitingNumber(), summary, ticket.getCountryCode(), ticket.getQuantity(), ticket.getBoardedAt(),
                 timeline(ticket, payment, country), progress, destination(ticket), amounts, paid,
                 delivery(ticket, country), closure, new TicketDetails.Share(project.getDepartedAt(), participantCount),
-                TicketDisplayState.from(ticket, payment), display, latestUpdate(project));
+                TicketDisplayState.from(ticket, payment), display, latestUpdate(project), participantCount);
     }
 
     public TicketPaymentDetails payment(Long memberId, long id) {

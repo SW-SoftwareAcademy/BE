@@ -185,7 +185,7 @@ public class BuyerWalletService {
                     case REFUNDED -> { kind = "REFUND"; direction = "IN"; }
                     case RELEASED -> { kind = "RELEASE"; direction = "NONE"; }
                     case DISPUTED -> { kind = "DISPUTE"; direction = "NONE"; }
-                    case CREATED, SHIPPED -> { continue; }
+                    case CREATED, SHIPPED, DELIVERED, AUTO_CONFIRMED -> { continue; }
                 }
                 escrow = event;
                 break;

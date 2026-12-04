@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jogakbo.domain.common.service.QueryLanguage;
 import com.jogakbo.domain.translation.dto.LocalizedView;
+import com.jogakbo.domain.translation.dto.TranslationBlock;
 import com.jogakbo.domain.translation.dto.TranslationView;
 import com.jogakbo.global.common.BaseResponse;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +47,9 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
         templates.forEach(t->t.value().localize(t.node(),language));
         if(views.isEmpty()) return tree;
         var blocks=translations.read(views.stream().map(View::source).toList(),language);
-        for(int i=0;i<views.size();i++) { if(blocks.get(i)!=null) views.get(i).node().set("translation",json.valueToTree(blocks.get(i))); }
+        Map<ObjectNode,TranslationBlock> perNode=new IdentityHashMap<>();
+        for(int i=0;i<views.size();i++) { if(blocks.get(i)!=null) perNode.merge(views.get(i).node(),blocks.get(i),TranslationBlock::merge); }
+        perNode.forEach((node,block)->node.set("translation",json.valueToTree(block)));
         return tree;
     }
     private void collect(Object value,JsonNode node,List<View> views,List<Template> templates) {
@@ -56,29 +59,30 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
         }
         if(!value.getClass().isRecord()) return;
         if(value instanceof LocalizedView localized && node instanceof ObjectNode object) templates.add(new Template(object,localized));
-        var annotation=value.getClass().getAnnotation(TranslationView.class);
-        if(annotation!=null && node.isObject() && !"TAKEN_DOWN".equals(node.path("status").asText())) {
-            String type=annotation.type(), idField=annotation.id();
-            if(type.equals("PROJECT_SURVEY")) {
-                type="SURVEY".equals(node.path("type").asText())?"SURVEY":"PROJECT";
-                idField=idField.equals("id")?"id":type.equals("SURVEY")?"surveyId":"projectId";
-            }
-            long id=node.path(idField).asLong(); Map<String,String> fields=new TreeMap<>();
-            for(String mapping:annotation.fields()) {
-                String[] parts=mapping.split("=",2); String path=parts[parts.length-1];
-                int each=path.indexOf(".*.");
-                if(each<0) { put(fields,parts[0],at(node,path)); continue; }
-                String list=path.substring(0,each), item=path.substring(each+3); JsonNode array=at(node,list);
-                for(int i=0;i<array.size();i++) put(fields,list+"."+i+"."+item,at(array.path(i),item));
-            }
-            if(id>0 && !fields.isEmpty()) views.add(new View((ObjectNode)node,new TranslationSource(type,id,fields)));
-        }
+        if(node.isObject() && !"TAKEN_DOWN".equals(node.path("status").asText()))
+            for(var annotation:value.getClass().getAnnotationsByType(TranslationView.class)) target((ObjectNode)node,annotation,views);
         for(RecordComponent component:value.getClass().getRecordComponents()) {
             // @JsonUnwrapped puts the component's properties directly on this node.
             JsonNode child=component.getAccessor().isAnnotationPresent(JsonUnwrapped.class)?node:node.path(component.getName());
             try { collect(component.getAccessor().invoke(value),child,views,templates); }
             catch(ReflectiveOperationException e) { throw new IllegalStateException("Translation response traversal failed",e); }
         }
+    }
+    private static void target(ObjectNode node,TranslationView annotation,List<View> views) {
+        String type=annotation.type(), idField=annotation.id();
+        if(type.equals("PROJECT_SURVEY")) {
+            type="SURVEY".equals(node.path("type").asText())?"SURVEY":"PROJECT";
+            idField=idField.equals("id")?"id":type.equals("SURVEY")?"surveyId":"projectId";
+        }
+        long id=node.path(idField).asLong(); Map<String,String> fields=new TreeMap<>();
+        for(String mapping:annotation.fields()) {
+            String[] parts=mapping.split("=",2); String path=parts[parts.length-1];
+            int each=path.indexOf(".*.");
+            if(each<0) { put(fields,parts[0],at(node,path)); continue; }
+            String list=path.substring(0,each), item=path.substring(each+3); JsonNode array=at(node,list);
+            for(int i=0;i<array.size();i++) put(fields,list+"."+i+"."+item,at(array.path(i),item));
+        }
+        if(id>0 && !fields.isEmpty()) views.add(new View(node,new TranslationSource(type,id,fields)));
     }
     private static JsonNode at(JsonNode node,String path) {
         for(String segment:path.split("\\.")) node=node.path(segment);

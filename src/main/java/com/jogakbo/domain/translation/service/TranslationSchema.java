@@ -12,7 +12,7 @@ public class TranslationSchema implements ModelConverter {
     @Override public Schema resolve(AnnotatedType type,ModelConverterContext context,Iterator<ModelConverter> chain) {
         Schema schema=chain.hasNext()?chain.next().resolve(type,context,chain):null;
         Class<?> raw=type.getType() instanceof JavaType java?java.getRawClass():type.getType() instanceof Class<?> c?c:null;
-        if(schema!=null && raw!=null && raw.isAnnotationPresent(TranslationView.class)) {
+        if(schema!=null && raw!=null && raw.getAnnotationsByType(TranslationView.class).length>0) {
             Schema target=schema.get$ref()==null?schema:context.getDefinedModels().get(schema.get$ref().substring(schema.get$ref().lastIndexOf('/')+1));
             if(target!=null) target.addProperty("translation",context.resolve(new AnnotatedType(TranslationBlock.class).resolveAsRef(true)));
         }

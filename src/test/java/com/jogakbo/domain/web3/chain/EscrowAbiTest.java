@@ -31,6 +31,43 @@ class EscrowAbiTest {
         assertThat(event.blockNumber()).isEqualTo(16);
         assertThat(event.orderId()).isNotEqualTo(EscrowAbi.orderId(9101));
     }
+    ObjectNode delivery(String signature, String data) {
+        var log = deposited();
+        log.putArray("topics").add(EscrowAbi.hash(signature)).add(EscrowAbi.orderId(9100));
+        log.put("data", "0x" + data);
+        return log;
+    }
+    @Test void decodesDeliveryAndAutoConfirmationWithoutTreatingTheTimeAsAnAmount() {
+        var delivered = EscrowAbi.decode(delivery("DeliveryConfirmed(bytes32,uint64)", "%064x".formatted(BigInteger.valueOf(1_800_000_000))));
+        assertThat(delivered.kind()).isEqualTo(EscrowAbi.Kind.DELIVERED);
+        assertThat(delivered.autoConfirmAt()).isEqualTo(BigInteger.valueOf(1_800_000_000));
+        assertThat(delivered.amount()).isNull();
+        assertThat(delivered.actor()).isNull();
+        var auto = EscrowAbi.decode(delivery("AutoConfirmed(bytes32)", ""));
+        assertThat(auto.kind()).isEqualTo(EscrowAbi.Kind.AUTO_CONFIRMED);
+        assertThat(auto.amount()).isNull();
+        assertThat(auto.autoConfirmAt()).isNull();
+        for (String data : new String[]{"0".repeat(64), "%064x".formatted(BigInteger.ONE.shiftLeft(64)), ""}) {
+            assertThatThrownBy(() -> EscrowAbi.decode(delivery("DeliveryConfirmed(bytes32,uint64)", data)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> EscrowAbi.decode(delivery("AutoConfirmed(bytes32)", "0".repeat(64))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void readsOrdersFromBothContractLayouts() {
+        String buyer = "0".repeat(24) + "1".repeat(40), artist = "0".repeat(24) + "2".repeat(40);
+        String head = "0x" + buyer + artist + "%064x".formatted(11_500_000) + "%064x".formatted(1_800_000_000);
+        var previous = EscrowCalls.decodeOrder(head + "%064x".formatted(3));
+        assertThat(previous.state()).isEqualTo("SHIPPED");
+        assertThat(previous.deliveredAt()).isZero();
+        var current = EscrowCalls.decodeOrder(head + "%064x".formatted(1_800_000_500) + "%064x".formatted(3));
+        assertThat(current.state()).isEqualTo("SHIPPED");
+        assertThat(current.shipDeadline()).isEqualTo(1_800_000_000);
+        assertThat(current.deliveredAt()).isEqualTo(1_800_000_500);
+        assertThat(current.amount()).isEqualTo(BigInteger.valueOf(11_500_000));
+        assertThat(EscrowCalls.decodeOrder("0x" + "0".repeat(384)).absent()).isTrue();
+        assertThatThrownBy(() -> EscrowCalls.decodeOrder("0x" + "0".repeat(448))).isInstanceOf(IllegalArgumentException.class);
+    }
     @Test void rejectsRemovedMalformedAndWrongWidthData() {
         var log = deposited();log.put("removed", true);
         assertThatThrownBy(() -> EscrowAbi.decode(log)).isInstanceOf(IllegalArgumentException.class);
