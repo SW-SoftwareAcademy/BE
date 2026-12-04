@@ -85,6 +85,14 @@ class FrontendApiFeedbackIntegrationTest extends AppFeedbackTestSupport {
         mvc.perform(get("/api/v1/participations/me").param("tab", "ACTIVE").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].participationId").value(ticket))
                 .andExpect(jsonPath("$.data.content[0].boardedAt").isNotEmpty());
+        // 모집 중 뱃표는 paymentProgress 가 없어도 탑승 인원을 준다.
+        long passengers = jdbc.queryForObject("select sum(participant_count) from project_countries where project_id=?", Long.class, project);
+        assertThat(passengers).isPositive();
+        mvc.perform(get("/api/v1/participations/{id}", ticket).header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("BOARDING"))
+                .andExpect(jsonPath("$.data.paymentProgress").isEmpty())
+                .andExpect(jsonPath("$.data.participantCount").value((int) passengers))
+                .andExpect(jsonPath("$.data.share.participantCount").value((int) passengers));
         mvc.perform(get("/api/v1/participations/{id}", ticket).header("Authorization", bearer(saveMember(MemberType.ARTIST))))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/participations/me").param("tab", "PAST").header("Authorization", token)).andExpect(status().isOk());

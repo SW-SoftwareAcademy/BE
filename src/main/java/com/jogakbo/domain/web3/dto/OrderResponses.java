@@ -33,6 +33,12 @@ public final class OrderResponses {
                            @Schema(description = "사진 수. 사진은 …/disputes/{evidenceId}/photos/{0부터} 로 받습니다.") int photoCount,
                            OffsetDateTime createdAt) {}
 
+    @Schema(name = "Web3DeliveryResult")
+    public record Delivery(String orderId, @Schema(allowableValues = "SHIPPED") String state,
+                           @Schema(description = "체인에 남은 도착 시각(기록 거래의 블록 시각)") OffsetDateTime deliveredAt,
+                           @Schema(description = "도착 시각 + 5일. 지나면 자동 구매확정") OffsetDateTime autoConfirmAt,
+                           String txHash) {}
+
     @Schema(name = "Web3OperatorResult")
     public record Operation(String orderId, @Schema(allowableValues = {"SHIPPED", "REFUNDED", "RELEASED"}) String state,
                             String txHash) {}

@@ -69,6 +69,8 @@ public class SecurityConfig {
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/rankings/artists", "/api/v1/rankings/projects").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists/{artistId:[0-9]+}/boats").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/files/*").permitAll();
+                    // 지갑 · 마켓이 로그인 없이 읽는 탑승권 NFT 메타데이터
+                    authorize.requestMatchers(HttpMethod.GET, "/api/v1/web3/passes/*").permitAll();
                     authorize.requestMatchers(HttpMethod.GET, "/api/v1/artists",
                             "/api/v1/artists/{artistId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/posts",
                             "/api/v1/posts/{postId:[0-9]+}", "/api/v1/artists/{artistId:[0-9]+}/reviews").permitAll();

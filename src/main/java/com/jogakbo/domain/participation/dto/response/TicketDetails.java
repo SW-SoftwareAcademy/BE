@@ -19,7 +19,8 @@ public record TicketDetails(Long participationId, Participation.Type type, Parti
                             PaymentProgress paymentProgress, Destination destination, Amounts amounts, Payment payment,
                             Delivery delivery, Closure closure, Share share, TicketDisplayState displayState,
                             DisplayAmounts displayAmounts,
-                            @Schema(description = "이 공동제작에 연결된 작가의 최신 공개 게시물. 없으면 null") ProjectUpdate latestProjectUpdate) {
+                            @Schema(description = "이 공동제작에 연결된 작가의 최신 공개 게시물. 없으면 null") ProjectUpdate latestProjectUpdate,
+                            @Schema(description = "이 공동제작의 탑승 인원. 뱃표 상태와 상관없이 채우며 share.participantCount 와 같습니다") long participantCount) {
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
 public record ProjectSummary(Long projectId, String title, String thumbnailUrl, Long artistId, String artistName,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "TAKEN_DOWN이면 결제 진입을 차단하고 프로젝트 상세의 실제 refundStatus를 확인합니다.")

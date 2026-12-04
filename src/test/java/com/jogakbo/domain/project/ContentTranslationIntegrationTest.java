@@ -300,8 +300,21 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.project.translation.fields.title").value("en 테스트 키링"));
         mvc.perform(get(PROJECTS+"/inquiries/me").param("status","ALL").param("lang","en").header("Authorization",bearer(fan))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].project.translation.fields.title").value("en 테스트 키링"));
+        // 작가 상세는 문의 본문과 공동제작 제목이 한 블록에 실린다. 제목 키는 목록과 같다.
         mvc.perform(get("/api/v1/artists/me/inquiries/{id}",inquiry).param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.translation.fields.content").value("en 배송 질문"));
+                .andExpect(jsonPath("$.data.title").value("테스트 키링"))
+                .andExpect(jsonPath("$.data.translation.status").value("DONE"))
+                .andExpect(jsonPath("$.data.translation.fields.content").value("en 배송 질문"))
+                .andExpect(jsonPath("$.data.translation.fields.answerContent").value("en 다음 달입니다"))
+                .andExpect(jsonPath("$.data.translation.fields.title").value("en 테스트 키링"));
+        mvc.perform(get("/api/v1/artists/me/inquiries/{id}",inquiry).param("lang","ko").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.translation.status").value("NOT_NEEDED"))
+                .andExpect(jsonPath("$.data.translation.fields").isEmpty());
+        worker.process("PROJECT",project,"ja");
+        mvc.perform(get("/api/v1/artists/me/inquiries/{id}",inquiry).param("lang","ja").header("Authorization",bearer(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.translation.status").value("DONE"))
+                .andExpect(jsonPath("$.data.translation.fields.title").value("ja 테스트 키링"))
+                .andExpect(jsonPath("$.data.translation.fields.content").doesNotExist());
         mvc.perform(get("/api/v1/artists/me/inquiries").param("status","ALL").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"));
         mvc.perform(get("/api/v1/artists/me/studio-items").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())

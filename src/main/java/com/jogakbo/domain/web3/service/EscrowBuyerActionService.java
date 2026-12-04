@@ -98,9 +98,12 @@ public class EscrowBuyerActionService {
         var order = gate.registered(participationId);
         var chain = gate.onChain(order);
         if (!chain.buyer().equals(EscrowAbi.address(wallet.address()))) throw new Web3Exception(Web3ErrorCode.FORBIDDEN);
-        boolean allowed = action == Action.CLAIM_REFUND
-                ? "FUNDED".equals(chain.state()) && gate.effectiveNow() > chain.shipDeadline()
-                : "SHIPPED".equals(chain.state());
+        boolean allowed = switch (action) {
+            case CLAIM_REFUND -> "FUNDED".equals(chain.state()) && gate.effectiveNow() > chain.shipDeadline();
+            case CONFIRM_RECEIPT -> "SHIPPED".equals(chain.state());
+            // 배송 도착 뒤에는 구매확정 기간 안에만 신고할 수 있다.
+            case DISPUTE -> chain.disputable(gate.effectiveNow());
+        };
         if (!allowed) throw EscrowOrderGate.notAllowed(chain);
         return new Prepared(order, circle.contractChallenge(userToken, wallet.walletId(), settings.escrow(), action.signature,
                 List.of(order.getOrderId())));
