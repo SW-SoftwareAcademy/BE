@@ -29,6 +29,7 @@ import java.time.LocalDateTime;
 @Service
 @RequiredArgsConstructor
 public class ArtistApplicationReviewService {
+    private final com.jogakbo.domain.common.repository.OperationAuditLogRepository auditLogs;
     private final MemberAccess access;
     private final MemberRepository members;
     private final ArtistRequestRepository requests;
@@ -38,7 +39,7 @@ public class ArtistApplicationReviewService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminArtistApplicationResponse.Reviewed decide(Long adminId, Long applicationId, ArtistApplicationDecision input) {
-        access.findAdmin(adminId);
+        var admin = access.findAdmin(adminId);
         Long memberId = requests.findTargetMemberId(applicationId, ArtistRequest.Type.APPLICATION)
                 .orElseThrow(ArtistApplicationReviewService::notFound);
         Member member = members.findLockedById(memberId).orElseThrow(ArtistApplicationReviewService::notFound);
@@ -62,6 +63,11 @@ public class ArtistApplicationReviewService {
         notifications.publish(memberId, new NotificationPublisher.Notice(Notification.Type.ARTIST_APPLICATION_RESULT,
                 Notification.TargetType.ARTIST_APPLICATION, applicationId, NotificationPublisher.PushPreference.GENERAL,
                 null), language -> resultText(language, approved));
+        auditLogs.save(com.jogakbo.domain.common.entity.OperationAuditLog.operation(
+                "APPLICATION", approved ? "APPROVED" : "REJECTED", "ARTIST_APPLICATION", applicationId,
+                request.getArtistName(), adminId, admin.getNickname(),
+                approved ? "승인" : "반려", rejection == null ? null : rejection.description(),
+                java.util.Map.of("status", "PENDING"), java.util.Map.of("status", state.name()), null, null));
         return new AdminArtistApplicationResponse.Reviewed(applicationId, state, artistId, now);
     }
 
