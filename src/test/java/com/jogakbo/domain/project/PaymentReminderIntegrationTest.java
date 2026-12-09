@@ -36,6 +36,21 @@ class PaymentReminderIntegrationTest extends ReportTestSupport {
         mvc.perform(get("/api/v1/artists/me/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/artists/me/dashboard").header("Authorization",bearer(saveMember(MemberType.FAN)))).andExpect(status().isForbidden());
     }
+    @Test void dashboardCountsMatchManagementEvenWhenIndividualPaymentDeadlinePassed() throws Exception {
+        long id=paymentProject();
+        long ticket=pending(id,1);
+        jdbc.update("update participations set quantity=6 where id=?",ticket);
+        jdbc.update("update payments set payment_deadline=? where participation_id=?",LocalDateTime.now().minusMinutes(1),ticket);
+        String owner=owner(id);
+        mvc.perform(get("/api/v1/artists/me/projects/"+id).header("Authorization",owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingCount").value(1));
+        mvc.perform(get("/api/v1/artists/me/dashboard").header("Authorization",owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.todos[0].pendingCount").value(1))
+                .andExpect(jsonPath("$.data.todos[0].pendingQuantity").value(6))
+                .andExpect(jsonPath("$.data.todos[0].canRemind").value(false));
+        assertThat(send(owner,id,"expired-pending",version(id))).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select count(*) from notifications where target_id=? and notification_type='PAYMENT_REQUEST'",Long.class,ticket)).isZero();
+    }
     @Test void replayAndSharedCooldownDoNotDuplicateNotifications() throws Exception {
         long id=paymentProject(); long t=pending(id,1); String token=owner(id); long v=version(id);
         assertThat(send(token,id,"first",v)).isEqualTo(200);
