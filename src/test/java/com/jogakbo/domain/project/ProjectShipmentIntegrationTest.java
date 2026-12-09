@@ -28,6 +28,11 @@ class ProjectShipmentIntegrationTest extends ProjectLifecycleTestSupport {
         jdbc.update("UPDATE projects SET sample_completed_at = ? WHERE id = ?", CREATED_AT, id);
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK")).andExpect(status().isConflict());
         jdbc.update("UPDATE projects SET production_completed_at = ? WHERE id = ?", CREATED_AT, id);
+        mvc.perform(get("/api/v1/artists/me/projects/{id}", id).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'PH')].pendingShipmentCount").value(org.hamcrest.Matchers.contains(0)))
+                .andExpect(jsonPath("$.data.countries[?(@.countryCode == 'PH')].shipmentParticipantCount").value(org.hamcrest.Matchers.contains(0)));
+        mvc.perform(ship(owner, id, "PH", "empty", 0, "PH-TRACK")).andExpect(status().isConflict());
         mvc.perform(ship(owner(saveProject("PRODUCTION", 0)), id, "JP", "first", 0, "JP-TRACK"))
                 .andExpect(status().isNotFound());
         mvc.perform(ship(owner, id, "JP", "first", 0, "JP-TRACK"))
