@@ -236,7 +236,7 @@ public class AuthController {
     }
 
     @Operation(summary = "비밀번호 재설정 메일 요청",
-            description = "등록한 이메일로 비밀번호 재설정 링크를 보냅니다.",
+            description = "비밀번호 재설정 요청을 접수합니다. 가입 여부·가입 방식·계정 상태·재발송 제한·메일 발송 결과와 관계없이 같은 성공 응답을 반환합니다. 재발송은 서버에서 60초 간격으로 제한하며, 재설정 가능한 계정에만 링크를 보냅니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = TEST_EMAIL_EXAMPLE))))
     @PostMapping("/password-reset-requests")

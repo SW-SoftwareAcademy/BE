@@ -406,8 +406,7 @@ class AuthIntegrationTest {
         String old = requestReset();
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"user@example.com\"}"))
-                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
-                .andExpect(jsonPath("$.code").value("AUTH429_03"));
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Retry-After"));
         allowResetResend();
         String current = requestReset();
         assertThat(current).isNotEqualTo(old);
@@ -451,7 +450,7 @@ class AuthIntegrationTest {
                 .when(resetMail).send(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"user@example.com\"}"))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("AUTH500_03"));
+                .andExpect(status().isOk());
         postJson("/password-reset-tokens/verify", Map.of("token", old), 200);
         assertThat(resetTokens.count()).isEqualTo(1);
         assertThat(members.findByEmail("user@example.com").orElseThrow().getPasswordResetSentAt())
@@ -459,12 +458,16 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void resetDistinguishesMissingAndGoogleOnlyAccountAndRejectsOtherTokenTypes() throws Exception {
-        postJson("/password-reset-requests", Map.of("email", "absent@example.com"), 404);
+    void resetConcealsMissingAndGoogleOnlyAccountsAndRejectsOtherTokenTypes() throws Exception {
+        JsonNode absent = postJson("/password-reset-requests", Map.of("email", "absent@example.com"), 200);
         members.save(Member.createGoogle("google@example.com", "subject", "GoogleFan", null));
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"google@example.com\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_06"));
+                .andExpect(status().isOk());
+        assertThat(postJson("/password-reset-requests", Map.of("email", "google@example.com"), 200)).isEqualTo(absent);
+        assertThat(postJson("/password-reset-requests", Map.of("email", "user@example.com"), 200)).isEqualTo(absent);
+        assertThat(postJson("/password-reset-requests", Map.of("email", "user@example.com"), 200)).isEqualTo(absent);
+        allowResetResend();
         JsonNode session = login();
         postJson("/password-reset-tokens/verify", Map.of("token", session.path("refreshToken").asText()), 400);
         String reset = requestReset();
@@ -476,7 +479,7 @@ class AuthIntegrationTest {
     void parallelResetConsumesTokenOnceAndParallelMailRequestSendsOnce() throws Exception {
         Map<String, Object> mailRequest = Map.of("email", "user@example.com");
         assertThat(parallelPosts("/password-reset-requests", mailRequest, mailRequest))
-                .containsExactlyInAnyOrder(200, 429);
+                .containsExactlyInAnyOrder(200, 200);
         org.mockito.ArgumentCaptor<String> token = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(resetMail).send(org.mockito.ArgumentMatchers.eq("user@example.com"), token.capture());
         Map<String, Object> body = Map.of("token", token.getValue(), "password", "newPassword1", "passwordConfirm", "newPassword1");

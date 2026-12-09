@@ -17,6 +17,7 @@ import java.util.*;
 public class ArtistDashboardService {
     private final ProjectStudioAccess access;
     private final PaymentReminderService reminders;
+    private final com.jogakbo.domain.participation.repository.ParticipationRepository tickets;
     private final EntityManager em;
 
     public Dashboard get(Long memberId) {
@@ -28,14 +29,15 @@ public class ArtistDashboardService {
         for (var p : projects) {
             if (p.isAcceptingWaitlist(now)) {
                 var pending = reminders.pending(p.getId(), now);
+                var pendingTickets = tickets.findStudioPendingTickets(p.getId());
                 var next = reminders.nextAvailableAt(p.getId());
                 long paid = em.createQuery("select count(distinct t.memberId) from Participation t, ParticipationPayment pay where t.project.id=:id and pay.participationId=t.id and pay.status=:paid", Long.class)
                         .setParameter("id", p.getId()).setParameter("paid", ParticipationPayment.Status.PAID).getSingleResult();
                 long total = em.createQuery("select count(distinct t.memberId) from Participation t where t.project.id=:id and t.type=:type and t.closedAt is null", Long.class)
                         .setParameter("id", p.getId()).setParameter("type", Participation.Type.BOARDING).getSingleResult();
                 todos.add(new ArtistTodo.PaymentReminder("PAYMENT_REMINDER", p.getId(), p.getTitle(), p.getVersion(),
-                        pending.stream().map(Participation::getMemberId).distinct().count(),
-                        pending.stream().mapToInt(Participation::getQuantity).sum(), paid, total, p.getPaymentDeadline(),
+                        pendingTickets.size(),
+                        pendingTickets.stream().mapToInt(Participation::getQuantity).sum(), paid, total, p.getPaymentDeadline(),
                         Math.max(0, Duration.between(now, p.getPaymentDeadline()).toSeconds()),
                         !pending.isEmpty() && (next == null || !now.isBefore(next)), next));
             }

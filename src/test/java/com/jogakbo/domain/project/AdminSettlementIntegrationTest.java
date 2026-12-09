@@ -48,6 +48,9 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
         var body=Map.of("bankTransferConfirmed",true,"expectedVersion",1);
         var done=call(admin,s,"bank-payout-confirmation","paid",body,200);
         assertThat(done.get("bankPayoutAmount").asLong()).isEqualTo(9450);
+        String notice=jdbc.queryForObject("select body from notifications where target_type='SETTLEMENT' and target_id=? order by id desc limit 1",String.class,s);
+        assertThat(notice).contains("#"+s,"9,450 KRW").doesNotContain("예금주","1234");
+        assertThat(jdbc.queryForObject("select body from operation_emails where purpose='SETTLEMENT_COMPLETED' and source_id=?",String.class,s)).isEqualTo(notice);
         assertThat(call(admin,s,"bank-payout-confirmation","paid",body,200).get("auditLogId")).isEqualTo(done.get("auditLogId"));
         call(admin,s,"bank-payout-confirmation","other",body,409);
         call(admin,s,"bank-payout-confirmation","paid",Map.of("bankTransferConfirmed",true,"expectedVersion",0),409);

@@ -106,7 +106,8 @@ public class ArtistApplicationService {
         try {
             URI uri = URI.create(url);
             if (("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
-                    && uri.getHost() != null && uri.getUserInfo() == null) {
+                    && uri.getHost() != null && uri.getUserInfo() == null
+                    && uri.getHost().matches("(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\\.?")) {
                 return url;
             }
         } catch (IllegalArgumentException ignored) {

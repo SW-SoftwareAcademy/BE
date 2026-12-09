@@ -90,11 +90,11 @@ public class AdminSettlementService {
         em.persist(new SettlementOperation(s.getId(),actor,action,hash,fp,persisted,now));
     }
     private Map<String,Object> notify(Member owner,Settlement s,String event,String reason){
-        var text=text(owner.getPreferredLanguage(),event,reason);Long notification=null;
+        var text=text(owner.getPreferredLanguage(),event,reason,s);Long notification=null;
         if(owner.getRole()==MemberRole.USER && owner.getStatus()==MemberStatus.ACTIVE){
             notification=notifications.publish(owner.getId(),new NotificationPublisher.Notice(Notification.Type.SETTLEMENT_NOTICE,
                     "ACCOUNT_REQUEST".equals(event)?Notification.TargetType.PAYOUT_ACCOUNT:Notification.TargetType.SETTLEMENT,
-                    "ACCOUNT_REQUEST".equals(event)?s.getArtistId():s.getId(),NotificationPublisher.PushPreference.GENERAL,null),lang->text(lang,event,reason));}
+                    "ACCOUNT_REQUEST".equals(event)?s.getArtistId():s.getId(),NotificationPublisher.PushPreference.GENERAL,null),lang->text(lang,event,reason,s));}
         var email=emails.queue(owner.getId(),"SETTLEMENT_"+event,s.getId(),text.title(),text.body());
         return map("notificationId",notification,"inApp",notification==null?"SKIPPED":"STORED","email",email.getStatus().name(),"emailId",email.getId());
     }
@@ -103,13 +103,23 @@ public class AdminSettlementService {
                 map("status",before),map("status",s.getStatus(),"cardNet",s.getCardNet(),"accountMasked",s.getPayoutAccountMasked()),delivery,null);
         em.persist(log);return log;
     }
-    private static NotificationPublisher.Text text(String lang,String event,String reason){
+    private static NotificationPublisher.Text text(String lang,String event,String reason,Settlement settlement){
         String title=switch(lang){
             case "en"->switch(event){case "COMPLETED"->"Bank payout completed";case "ON_HOLD"->"Settlement on hold";default->"Register your payout account";};
             case "ja"->switch(event){case "COMPLETED"->"振込が完了しました";case "ON_HOLD"->"精算を保留しています";default->"振込先を登録してください";};
             case "fil"->switch(event){case "COMPLETED"->"Nakumpleto ang bank payout";case "ON_HOLD"->"Nakahold ang settlement";default->"Irehistro ang payout account";};
             default->switch(event){case "COMPLETED"->"정산 입금이 완료됐어요";case "ON_HOLD"->"정산이 보류됐어요";default->"정산 받을 계좌를 등록해 주세요";};};
-        return new NotificationPublisher.Text(title,reason==null?title:reason);
+        String body=reason==null?title:reason;
+        if("COMPLETED".equals(event)) {
+            String amount=String.format(Locale.US,"%,d KRW",settlement.getCardNet());
+            body=switch(lang) {
+                case "en" -> "Project #"+settlement.getProjectId()+" / Settlement #"+settlement.getId()+": "+amount+" paid.";
+                case "ja" -> "共同制作 #"+settlement.getProjectId()+" / 精算 #"+settlement.getId()+": "+amount+"を振り込みました。";
+                case "fil" -> "Proyekto #"+settlement.getProjectId()+" / Settlement #"+settlement.getId()+": Naipadala ang "+amount+".";
+                default -> "공동제작 #"+settlement.getProjectId()+" / 정산 #"+settlement.getId()+": "+amount+" 입금을 완료했어요.";
+            };
+        }
+        return new NotificationPublisher.Text(title,body);
     }
     private static CustomException conflict(boolean accountRequest){return new CustomException(accountRequest?NotificationErrorCode.CONFLICT:SettlementErrorCode.CONFLICT);}
     private record Locked(Member admin,Member owner,Settlement settlement){}

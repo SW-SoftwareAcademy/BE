@@ -223,6 +223,33 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
                         Map.of("expectedVersion", version, "artistMessage", message)));
     }
 
+    @Test
+    void rejectsZeroSurveyUnitPriceBeforeSaving() throws Exception {
+        String owner=bearer(approvedFan());
+        long before=jdbc.queryForObject("select count(*) from surveys",Long.class);
+        var body=Map.of("title","단가 검증","goodsType","KEYRING","imageFileIds",List.of(upload(owner)),
+                "priceTiers",List.of(Map.of("minQuantity",100,"unitPrice",0)),
+                "deadline",LocalDate.now().plusDays(1).toString(),"goalAmount",330000);
+        mvc.perform(post(SURVEYS).header("Authorization",owner).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body))).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("select count(*) from surveys",Long.class)).isEqualTo(before);
+    }
+
+    @Test
+    void profileSurveyCardAndBothDetailsReturnTheSameCalendarDeadline() throws Exception {
+        Member artist=approvedFan();
+        String owner=bearer(artist);
+        long survey=openResponseSurvey(owner);
+        long artistId=jdbc.queryForObject("select id from artists where member_id=?",Long.class,artist.getId());
+        var result=mvc.perform(get(SURVEYS+"/{id}",survey)).andExpect(status().isOk()).andReturn();
+        String deadline=json.readTree(result.getResponse().getContentAsString()).at("/data/deadline").asText();
+        mvc.perform(get("/api/v1/artists/{id}/boats",artistId).param("status","SURVEY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.surveyId == "+survey+")].deadline").value(org.hamcrest.Matchers.contains(deadline)));
+        mvc.perform(get("/api/v1/artists/me/surveys/{id}",survey).header("Authorization",owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.deadline").value(deadline));
+    }
+
     private long openResponseSurvey(String owner) throws Exception {
         var body = Map.of("title", "수요조사 응답 테스트", "goodsType", "KEYRING", "imageFileIds", List.of(upload(owner)),
                 "priceTiers", List.of(Map.of("minQuantity", 1, "unitPrice", 12000), Map.of("minQuantity", 5, "unitPrice", 10500)),

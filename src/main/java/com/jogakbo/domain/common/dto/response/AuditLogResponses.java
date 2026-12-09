@@ -10,7 +10,7 @@ public final class AuditLogResponses {
     private AuditLogResponses() {}
 
     @Schema(name = "AdminAuditLogItem")
-    public record Item(Long auditLogId, @Schema(description="실제 저장되는 조치 코드", allowableValues={"SHIPPING_POLICY_UPDATED","COUNTRY_SUPPORT_CHANGED","MEMBER_SUSPENDED","MEMBER_SUSPENSION_LIFTED","MEMBER_MEMO_ADDED","NO_ISSUE","WARN_ARTIST","REVOKE_VERIFICATION","HIDE_CONTENT","TAKE_DOWN_PROJECT","ARTIST_NOTIFICATION_SENT","BANK_PAYOUT_CONFIRMED","SETTLEMENT_HELD","PAYOUT_ACCOUNT_REQUESTED","SUPPORT_ANSWERED","REFUND_ACCOUNT_REQUESTED","BANK_REFUND_CONFIRMED"}) String actionType, String targetType, Long targetId, String targetTitle,
+    public record Item(Long auditLogId, @Schema(description="실제 저장되는 조치 코드", allowableValues={"APPROVED","REJECTED","SHIPPING_POLICY_UPDATED","COUNTRY_SUPPORT_CHANGED","MEMBER_SUSPENDED","MEMBER_SUSPENSION_LIFTED","MEMBER_MEMO_ADDED","NO_ISSUE","WARN_ARTIST","REVOKE_VERIFICATION","HIDE_CONTENT","TAKE_DOWN_PROJECT","ARTIST_NOTIFICATION_SENT","BANK_PAYOUT_CONFIRMED","SETTLEMENT_HELD","PAYOUT_ACCOUNT_REQUESTED","SUPPORT_ANSWERED","REFUND_ACCOUNT_REQUESTED","BANK_REFUND_CONFIRMED"}) String actionType, String targetType, Long targetId, String targetTitle,
                        Actor actor, String summary, LocalDateTime occurredAt, String category) {
         public static Item from(OperationAuditLog log) {
             return new Item(log.getId(), log.getActionType(), log.getTargetType(), log.getTargetId(), log.getTargetTitle(),
