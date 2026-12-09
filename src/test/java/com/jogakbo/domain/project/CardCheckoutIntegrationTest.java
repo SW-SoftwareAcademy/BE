@@ -57,6 +57,8 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
 
     @Autowired GatewayFixture gateway;
     @Autowired FundingLifecycleService lifecycle;
+    @Autowired com.jogakbo.domain.participation.service.CardCheckoutService checkoutService;
+    @Autowired com.jogakbo.domain.participation.repository.ParticipationPaymentRepository paymentRepository;
     @Value("${spring.jpa.properties.hibernate.jdbc.time_zone}") String jdbcTimeZone;
 
     @BeforeEach
@@ -214,6 +216,60 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
             gateway.cancelled = null;
             mvc.perform(post(START, ticket.id()).header("Authorization", ticket.token())).andExpect(status().isConflict());
         }
+    }
+
+    @Test
+    void recoversVerifiedApprovalAfterClockCatchesUpWithoutAnotherCheckoutOrCancellation() throws Exception {
+        var ticket = payableTicket();
+        var checkout = start(ticket);
+        long id = checkout.path("paymentId").asLong();
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test", Instant.now().plusSeconds(20)));
+        mvc.perform(post(COMPLETE, id).header("Authorization", ticket.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.paymentStatus").value("REVIEW_REQUIRED"));
+        assertThat(paymentRepository.findApprovalRecoveryCandidates(0,org.springframework.data.domain.PageRequest.of(0,50))).contains(id);
+        assertThat(checkoutService.recoverApprovedPayment(id)).isFalse();
+        gateway.reply(approved(gatewayId(checkout), 860, "channel-key-test"));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var gate = new CountDownLatch(1);
+            Callable<Boolean> recover = () -> {
+                if (!gate.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Recovery gate timed out");
+                return checkoutService.recoverApprovedPayment(id);
+            };
+            var first = executor.submit(recover);
+            var second = executor.submit(recover);
+            gate.countDown();
+            assertThat(java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(checkoutService.recoverApprovedPayment(id)).isFalse();
+        assertThat(paymentStatus(ticket.id())).isEqualTo("PAID");
+        assertThat(gateway.cancelled).isNull();
+        assertThat(jdbc.queryForObject("SELECT paid_at FROM payments WHERE id=?",LocalDateTime.class,id)).isNotNull();
+    }
+
+    @Test
+    void recoveryNeverCancelsOrAcceptsMismatchedLateOrReleasedApprovals() throws Exception {
+        var ticket=payableTicket();
+        var checkout=start(ticket);
+        long id=checkout.path("paymentId").asLong();
+        jdbc.update("UPDATE payments SET last_failure_code='CARD_APPROVAL_REVIEW' WHERE id=?",id);
+        for (String reply : new String[] {approved(gatewayId(checkout),859,"channel-key-test"),
+                approved(gatewayId(checkout),860,"wrong-channel"),
+                approved(gatewayId(checkout),860,"channel-key-test",Instant.now().plusSeconds(20)),
+                cancelled(gatewayId(checkout),"channel-key-test")}) {
+            gateway.reply(reply);
+            assertThat(checkoutService.recoverApprovedPayment(id)).isFalse();
+            assertThat(paymentStatus(ticket.id())).isEqualTo("WAITING");
+            assertThat(gateway.cancelled).isNull();
+        }
+        gateway.reply(approved(gatewayId(checkout),860,"channel-key-test"));
+        jdbc.update("UPDATE participations SET status='EXPIRED' WHERE id=?",ticket.id());
+        assertThat(checkoutService.recoverApprovedPayment(id)).isFalse();
+        assertThat(gateway.cancelled).isNull();
+        jdbc.update("UPDATE participations SET status='PAYMENT_PENDING' WHERE id=?",ticket.id());
+        jdbc.update("UPDATE payments SET payment_deadline=? WHERE id=?",jdbcTime(Instant.now().minusSeconds(60)),id);
+        assertThat(checkoutService.recoverApprovedPayment(id)).isFalse();
+        assertThat(gateway.cancelled).isNull();
     }
 
     @Test

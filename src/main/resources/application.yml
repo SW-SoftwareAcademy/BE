@@ -107,6 +107,8 @@ app:
     enabled: ${FCM_ENABLED:false}
     project-id: ${FCM_PROJECT_ID:}
   portone:
+    approval-recovery-enabled: ${PORTONE_APPROVAL_RECOVERY_ENABLED:true}
+    approval-recovery-delay-ms: ${PORTONE_APPROVAL_RECOVERY_DELAY_MS:30000}
     store-id: ${PORTONE_STORE_ID:}
     channel-key: ${PORTONE_CHANNEL_KEY:}
     api-secret: ${PORTONE_API_SECRET:}
