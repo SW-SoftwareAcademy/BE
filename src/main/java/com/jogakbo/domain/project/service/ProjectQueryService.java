@@ -86,7 +86,7 @@ public class ProjectQueryService {
                     : projectCards.get(row.getId())).toList();
             return PageResponse.from(new PageImpl<>(content, request.pageable(), feed.getTotalElements()));
         }
-        Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.sort(), request.keyword(), request.pageable());
+        Page<Project> projectsPage = projects.findPublicProjects(request.status(), countryCode, request.sort(), request.keyword(), LocalDateTime.now(), request.pageable());
         var cards = cards(viewer, projectsPage.getContent(), quote);
         return PageResponse.from(projectsPage.map(project -> cards.get(project.getId())));
     }
