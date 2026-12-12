@@ -120,7 +120,12 @@ jobs:
               date = response.headers.get('Date')
               if not date or finished - started > 2:
                   raise SystemExit('Cannot establish a reliable external clock reference; deployment stopped.')
-              offsets.append(email.utils.parsedate_to_datetime(date).timestamp() - (started + finished) / 2)
+              timestamp = email.utils.parsedate_to_datetime(date).timestamp()
+              # Date truncates to seconds and may be generated anywhere during the request.
+              lower, upper = timestamp - finished, timestamp + 1 - started
+              if lower < -2 or upper > 2:
+                  raise SystemExit('Server clock uncertainty exceeds the allowed range; deployment stopped.')
+              offsets.append(timestamp - (started + finished) / 2)
           if max(abs(value) for value in offsets) > 2 or max(offsets) - min(offsets) > 1.5:
               raise SystemExit('Server clock differs from external clocks; correct time before deploying.')
           print('Payment clock preflight passed.')
