@@ -16,6 +16,7 @@ import java.util.Optional;
 
 public interface ReviewRepository extends Repository<Review, Long> {
     Optional<Review> findById(Long id);
+    Optional<Review> findByParticipationId(Long participationId);
     String PUBLIC_REVIEW = """
             from Review r join r.participation t join t.project p join p.artist a join a.member m
             where r.hidden = false and p.status <> com.jogakbo.domain.project.entity.ProjectStatus.TAKEN_DOWN and
