@@ -54,7 +54,8 @@ public class TicketLifecycleService {
                 || (project.getStatus() == ProjectStatus.PAYMENT && !project.isAcceptingWaitlist(now))
                 || !CANCELLABLE.contains(ticket.getStatus())
                 || (project.getStatus() != ProjectStatus.RECRUITING && project.getStatus() != ProjectStatus.PAYMENT)
-                || payment.filter(record -> record.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED).isPresent()) {
+                || payment.filter(record -> record.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED
+                    || record.isCardApprovalPending()).isPresent()) {
             throw new CustomException(ParticipationErrorCode.CANCELLATION_UNAVAILABLE);
         }
 

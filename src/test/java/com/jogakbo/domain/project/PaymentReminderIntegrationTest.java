@@ -60,6 +60,14 @@ class PaymentReminderIntegrationTest extends ReportTestSupport {
         assertThat(jdbc.queryForObject("select count(*) from notifications where target_id=? and notification_type='PAYMENT_REQUEST'",Long.class,t)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from payment_reminders where project_id=?",Long.class,id)).isEqualTo(1);
     }
+    @Test void approvalReviewAndCancellationPendingAreNeverSentAnotherPaymentReminder() throws Exception {
+        long id=paymentProject(); long t=pending(id,1); String owner=owner(id);
+        for(String failure:List.of("CARD_APPROVAL_REVIEW","CARD_CANCELLATION_PENDING","CARD_APPROVAL_CANCELLED")){
+            jdbc.update("update payments set last_failure_code=? where participation_id=?",failure,t);
+            assertThat(send(owner,id,"blocked-"+failure,version(id))).isEqualTo(200);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from notifications where target_id=? and notification_type='PAYMENT_REQUEST'",Long.class,t)).isZero();
+    }
     @Test void zeroRecipientsConsumesNoCooldownAndStaleOrOtherOwnerRejects() throws Exception {
         long id=paymentProject(); String token=owner(id);
         assertThat(send(token,id,"empty",version(id))).isEqualTo(200);
