@@ -64,10 +64,26 @@ public class AdminSettlementService {
         check(s,input.expectedVersion(),true);var now=LocalDateTime.now();
         if(accounts.find(s.getArtistId())!=null)throw conflict(true);
         if(s.getAccountRequestedAt()!=null&&now.isBefore(s.getAccountRequestedAt().plusHours(24)))
-            throw new CustomException(NotificationErrorCode.CONFLICT,map("nextAvailableAt",s.getAccountRequestedAt().plusHours(24)));
+            throw new com.jogakbo.domain.auth.exception.RetryAfterException(SettlementErrorCode.ACCOUNT_REQUEST_COOLDOWN,
+                    Duration.between(now,s.getAccountRequestedAt().plusHours(24)).toSeconds(),
+                    map("reason","COOLDOWN","nextAvailableAt",s.getAccountRequestedAt().plusHours(24)));
         s.requested(now);var delivery=notify(l.owner(),s,"ACCOUNT_REQUEST",null);audit(l.admin(),s,"PAYOUT_ACCOUNT_REQUESTED",s.getStatus().name(),null,delivery);
         var result=map("notificationId",delivery.get("notificationId"),"artistId",s.getArtistId(),"target",map("type","PAYOUT_ACCOUNT","id",s.getArtistId()),"version",s.getVersion());
         store(adminId,s,"ACCOUNT_REQUEST",hash,fp,result,now);return result;
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Map<String,Object> releaseHold(Long adminId,Long id,String key,Hold input){
+        if(key==null)throw new InvalidInputException("Idempotency-Key: 필수입니다.");
+        var l=lock(adminId,id,false);var s=l.settlement();
+        String hash=IdempotencyKeys.hashKey(key),fp=IdempotencyKeys.fingerprint(json,"RELEASE_HOLD",id,input);
+        var replay=replay(adminId,hash,fp,false);if(replay!=null)return replay;
+        check(s,input.expectedVersion(),false);
+        if(s.getStatus()!=Settlement.Status.ON_HOLD)throw conflict(false);
+        var now=LocalDateTime.now();String reason=input.reason().strip();s.releaseHold();
+        var delivery=notify(l.owner(),s,"RELEASED",reason);
+        var log=audit(l.admin(),s,"SETTLEMENT_HOLD_RELEASED","ON_HOLD",reason,delivery);
+        var result=map("settlementId",id,"status",s.getStatus(),"reason",reason,"releasedAt",now,"auditLogId",log.getId(),"version",s.getVersion());
+        store(adminId,s,"RELEASE_HOLD",hash,fp,result,now);return result;
     }
     private Locked lock(Long adminId,Long id,boolean accountRequest){
         Member admin=access.lockAdmin(adminId);var s=em.find(Settlement.class,id);
@@ -109,6 +125,7 @@ public class AdminSettlementService {
             case "ja"->switch(event){case "COMPLETED"->"振込が完了しました";case "ON_HOLD"->"精算を保留しています";default->"振込先を登録してください";};
             case "fil"->switch(event){case "COMPLETED"->"Nakumpleto ang bank payout";case "ON_HOLD"->"Nakahold ang settlement";default->"Irehistro ang payout account";};
             default->switch(event){case "COMPLETED"->"정산 입금이 완료됐어요";case "ON_HOLD"->"정산이 보류됐어요";default->"정산 받을 계좌를 등록해 주세요";};};
+        if("RELEASED".equals(event))title=switch(lang){case "en"->"Settlement hold released";case "ja"->"精算の保留を解除しました";case "fil"->"Inalis ang hold sa settlement";default->"정산 보류가 해제됐어요";};
         String body=reason==null?title:reason;
         if("COMPLETED".equals(event)) {
             String amount=String.format(Locale.US,"%,d KRW",settlement.getCardNet());

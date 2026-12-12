@@ -25,7 +25,7 @@ public final class AdminSettlementResponses {
                          LocalDateTime allCountriesShippedAt, Artist artist, PayoutAccount payoutAccount,
                          List<Shipment> shipments, Boolean ledgerReconciled, List<String> allowedActions,
                          long successfulPayoutCount, String thumbnailUrl, LocalDateTime accountRequestedAt,
-                         LocalDateTime accountRegisteredAt) {}
+                         LocalDateTime accountRegisteredAt, LocalDateTime nextAccountRequestAvailableAt) {}
     public record Hold(String reason, LocalDateTime heldAt, Long heldBy, String heldByName) {}
     public record Artist(Long artistId, String name, String verifiedLegalName) {}
     public record PayoutAccount(String bankName, String accountNumberMasked, String holderName,
@@ -34,6 +34,8 @@ public final class AdminSettlementResponses {
     public record Confirmed(Long settlementId, long bankPayoutAmount, LocalDateTime bankPaidAt,
                             Settlement.Status status, Long auditLogId, long version) {}
     public record Held(Long settlementId, Settlement.Status status, String holdReason, LocalDateTime heldAt, long version) {}
+    @Schema(name="AdminSettlementReleased")
+    public record Released(Long settlementId, Settlement.Status status, String reason, LocalDateTime releasedAt, Long auditLogId, long version) {}
     public record Target(String type, Long id) {}
     public record AccountRequested(Long notificationId, Long artistId, Target target, long version) {}
 }
