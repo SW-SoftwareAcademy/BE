@@ -146,6 +146,11 @@ public class ParticipationPayment {
         return paidAt != null || status == Status.PAID || status == Status.REFUNDED;
     }
 
+    public boolean isCardApprovalPending() {
+        return paymentMethodType == PaymentMethodType.CARD && !hasBeenPaid()
+                && (CARD_APPROVAL_REVIEW.equals(lastFailureCode) || CARD_CANCELLATION_PENDING.equals(lastFailureCode));
+    }
+
     public void assignCheckout(String paymentId, String chargeCurrency, int chargeAmountMinor, LocalDateTime now) {
         pgPaymentId = paymentId;
         this.chargeCurrency = chargeCurrency;

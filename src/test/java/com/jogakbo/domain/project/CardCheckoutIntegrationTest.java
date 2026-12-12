@@ -273,6 +273,94 @@ class CardCheckoutIntegrationTest extends ProjectLifecycleTestSupport {
     }
 
     @Test
+    void recoveringOneApprovalKeepsOtherReviewedSeatsAcrossPersonalAndOverallExpiry() throws Exception {
+        var first = payableTicket();
+        var secondFan = saveMember(MemberType.FAN);
+        long secondId = ticketWithPayment(first.projectId(), secondFan, "JP", 2, "PAYMENT_PENDING", "WAITING");
+        jdbc.update("UPDATE payments SET payment_deadline=?,created_at=? WHERE participation_id=?",
+                jdbcTime(Instant.now().plusSeconds(60)), jdbcTime(Instant.now().minusSeconds(300)), secondId);
+        jdbc.update("UPDATE projects SET current_quantity=2,goal_quantity=2 WHERE id=?", first.projectId());
+        jdbc.update("UPDATE project_countries SET quantity=2,participant_count=2 WHERE project_id=?", first.projectId());
+        var second = new Ticket(secondId, first.projectId(), bearer(secondFan));
+        var firstCheckout = start(first);
+        var secondCheckout = start(second);
+        Instant approval = Instant.now().minusSeconds(2);
+        jdbc.update("UPDATE payments SET last_failure_code='CARD_APPROVAL_REVIEW',payment_deadline=? WHERE participation_id IN (?,?)",
+                jdbcTime(approval.plusSeconds(1)), first.id(), secondId);
+        gateway.reply(approved(gatewayId(firstCheckout), 860, "channel-key-test", approval));
+        assertThat(checkoutService.recoverApprovedPayment(firstCheckout.path("paymentId").asLong())).isTrue();
+        assertThat(paymentStatus(secondId)).isEqualTo("WAITING");
+        assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id=?", String.class, secondId))
+                .isEqualTo("PAYMENT_PENDING");
+        for (int goal : new int[]{1, 9999999}) {
+            jdbc.update("UPDATE projects SET goal_amount=? WHERE id=?", goal, first.projectId());
+            lifecycle.advance(first.projectId(), LocalDateTime.now().plusDays(1));
+            assertThat(jdbc.queryForObject("SELECT status FROM projects WHERE id=?", String.class, first.projectId()))
+                    .isEqualTo("PAYMENT");
+            assertThat(jdbc.queryForObject("SELECT failure_decision_pending_at FROM projects WHERE id=?", LocalDateTime.class, first.projectId()))
+                    .isNull();
+        }
+        assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id=?", Integer.class, first.projectId())).isEqualTo(2);
+        gateway.reply(approved(gatewayId(secondCheckout), 860, "channel-key-test", approval));
+        assertThat(checkoutService.recoverApprovedPayment(secondCheckout.path("paymentId").asLong())).isTrue();
+        assertThat(paymentStatus(secondId)).isEqualTo("PAID");
+        assertThat(gateway.cancelled).isNull();
+    }
+
+    @Test
+    void allAdvanceEntrypointsPreserveApprovalReviewAndCancellationPendingSeats() throws Exception {
+        for (String entry : new String[]{"funding", "boarding", "ticket"}) {
+            for (String failure : new String[]{"CARD_APPROVAL_REVIEW", "CARD_CANCELLATION_PENDING"}) {
+                var held = payableTicket();
+                jdbc.update("UPDATE payments SET last_failure_code=?,payment_deadline=? WHERE participation_id=?",
+                        failure, jdbcTime(Instant.now().minusSeconds(60)), held.id());
+                if (entry.equals("funding")) {
+                    lifecycle.advance(held.projectId());
+                } else if (entry.equals("boarding")) {
+                    mvc.perform(post("/api/v1/projects/{id}/participations", held.projectId())
+                            .header("Authorization", bearer(saveMember(MemberType.FAN)))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":1,\"paymentMethodType\":\"CARD\"}"))
+                            .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("WAITING"));
+                } else {
+                    var otherFan = saveMember(MemberType.FAN);
+                    long other = ticketWithPayment(held.projectId(), otherFan, "JP", 2, "PAYMENT_PENDING", "WAITING");
+                    jdbc.update("UPDATE projects SET current_quantity=2 WHERE id=?", held.projectId());
+                    jdbc.update("UPDATE project_countries SET quantity=2,participant_count=2 WHERE project_id=?", held.projectId());
+                    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/participations/{id}", other)
+                            .header("Authorization", bearer(otherFan))).andExpect(status().isOk());
+                }
+                assertThat(paymentStatus(held.id())).isEqualTo("WAITING");
+                assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id=?", String.class, held.id()))
+                        .isEqualTo("PAYMENT_PENDING");
+                assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id=?", Integer.class, held.projectId())).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT quantity FROM project_countries WHERE project_id=?", Integer.class, held.projectId())).isEqualTo(1);
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/participations/{id}", held.id())
+                        .header("Authorization", held.token())).andExpect(status().isConflict());
+            }
+        }
+    }
+
+    @Test
+    void artistCannotCloseOrFailUnresolvedApprovalSeats() throws Exception {
+        for (String action : new String[]{"COMPLETE_PAYMENT", "CONFIRM_FAILURE"}) {
+            var held = payableTicket();
+            jdbc.update("UPDATE payments SET last_failure_code='CARD_APPROVAL_REVIEW',payment_deadline=? WHERE participation_id=?",
+                    jdbcTime(Instant.now().minusSeconds(60)), held.id());
+            jdbc.update("UPDATE projects SET payment_deadline=? WHERE id=?", jdbcTime(Instant.now().minusSeconds(60)), held.projectId());
+            if (action.equals("CONFIRM_FAILURE")) {
+                jdbc.update("UPDATE projects SET status='FAILED',failure_reason='PAYMENT_INCOMPLETE',failure_decision_pending_at=? WHERE id=?",
+                        jdbcTime(Instant.now().minusSeconds(30)), held.projectId());
+            }
+            mvc.perform(updateStatus(owner(held.projectId()), held.projectId(), action, version(held.projectId())))
+                    .andExpect(status().isConflict());
+            assertThat(paymentStatus(held.id())).isEqualTo("WAITING");
+            assertThat(jdbc.queryForObject("SELECT status FROM participations WHERE id=?", String.class, held.id()))
+                    .isEqualTo("PAYMENT_PENDING");
+            assertThat(jdbc.queryForObject("SELECT current_quantity FROM projects WHERE id=?", Integer.class, held.projectId())).isEqualTo(1);
+        }
+    }
+
+    @Test
     void recordsApprovalAfterDeadlineForReviewAndBlocksNewCheckout() throws Exception {
         var ticket = payableTicket();
         var checkout = start(ticket);
