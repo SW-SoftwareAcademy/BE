@@ -122,7 +122,7 @@ public class ProjectInquiryService {
                     return new ProjectInquiryResponses.ArtistItem(i.getId(), p.getTitle(),
                             ProjectInquiryResponses.CATEGORY, i.getStatus(),
                             i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), i.getWriter().getMemberType().name(), i.getWriter().getId(),
-                            p.getTitle(), p.getId(), i.isSecret());
+                            p.getTitle(), p.getId(), i.isSecret(), questionPreview(i.getContent()));
                 }).toList();
         return new ProjectInquiryResponses.ArtistPage(rows, pageInfo(page, size, total),
                 counts(null, artist.getId()));
@@ -222,6 +222,10 @@ public class ProjectInquiryService {
     }
 
     private static String preview(String text) { return text.substring(0, Math.min(500, text.length())); }
+    private static String questionPreview(String text) {
+        String normalized = text.replaceAll("\\s+", " ").strip();
+        return normalized.substring(0, normalized.offsetByCodePoints(0, Math.min(160, normalized.codePointCount(0, normalized.length()))));
+    }
     private static String label(String language, String ko, String en, String ja, String fil) {
         return switch (language) { case "en" -> en; case "ja" -> ja; case "fil" -> fil; default -> ko; };
     }
