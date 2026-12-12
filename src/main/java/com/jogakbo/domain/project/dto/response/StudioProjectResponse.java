@@ -39,7 +39,8 @@ public final class StudioProjectResponse {
                        @Schema(description = "수요조사 응답 인원", example = "31") Long respondentCount,
                        @Schema(description = "수요조사 희망 수량 합계", example = "54") Long requestedQuantity,
                        @Schema(description = "모집 마감 시각. 카드의 마감 D-n 표시에 씁니다. 수요조사는 surveyDeadline을 봅니다",
-                               example = "2026-12-20T23:59:00") LocalDateTime fundingEndAt) {}
+                               example = "2026-12-20T23:59:00") LocalDateTime fundingEndAt,
+                       @Schema(description = "모집·결제 미달로 작가의 연장/실패 결정이 필요한지") boolean decisionRequired) {}
 
     @Schema(name = "StudioProjectDetail")
     @JsonInclude(JsonInclude.Include.NON_NULL)
