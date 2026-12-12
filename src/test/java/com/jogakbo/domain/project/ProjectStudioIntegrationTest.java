@@ -157,7 +157,7 @@ class ProjectStudioIntegrationTest extends ProjectLifecycleTestSupport {
         mvc.perform(get(studio, survey).header("Authorization", other)).andExpect(status().isNotFound());
         mvc.perform(get(studio, survey).header("Authorization", respondent)).andExpect(status().isForbidden());
         mvc.perform(get(studio, survey).header("Authorization", owner)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.version").value(0)).andExpect(jsonPath("$.data.allowedActions").isEmpty());
+                .andExpect(jsonPath("$.data.version").value(0)).andExpect(jsonPath("$.data.allowedActions[0]").value("CLOSE_EARLY"));
         mvc.perform(get(studio + "/responses", survey).header("Authorization", other)).andExpect(status().isNotFound());
         mvc.perform(get(studio + "/responses", survey).header("Authorization", owner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pageInfo.totalElements").value(2))
