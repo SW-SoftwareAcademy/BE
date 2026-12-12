@@ -77,10 +77,10 @@ public class ParticipationPayment {
     private String txHash;
     private LocalDateTime refundedAt;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime createdAt;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime updatedAt;
 
     public static ParticipationPayment waiting(Participation ticket, Participation.Estimate amount, LocalDateTime deadline) {
