@@ -21,7 +21,8 @@ public class CardApprovalRecoveryScheduler {
     private final CardCheckoutService checkout;
     private long afterId;
 
-    @Scheduled(initialDelayString = "${app.portone.approval-recovery-delay-ms:30000}",
+    @Scheduled(scheduler = "cardApprovalRecoveryTaskScheduler",
+            initialDelayString = "${app.portone.approval-recovery-delay-ms:30000}",
             fixedDelayString = "${app.portone.approval-recovery-delay-ms:30000}")
     public void recover() {
         var ids = payments.findApprovalRecoveryCandidates(afterId, PageRequest.of(0, 50));
