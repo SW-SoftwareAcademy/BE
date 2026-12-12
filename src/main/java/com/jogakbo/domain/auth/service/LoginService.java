@@ -61,7 +61,7 @@ public class LoginService {
                     admin ? Map.of("remainingAttempts", remainingAttempts) : null);
         }
         suspensionExpiry.restoreIfExpired(member);
-        SessionService.requireActive(member);
+        sessionService.requireAvailableForLogin(member);
         member.resetLoginFailures();
         return sessionService.create(member);
     }

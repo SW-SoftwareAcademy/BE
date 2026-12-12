@@ -46,6 +46,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @org.springframework.context.annotation.Import(AuthIntegrationTest.ProtectedEndpoint.class)
 class AuthIntegrationTest {
+    @Autowired com.jogakbo.domain.member.repository.MemberSanctionRepository sanctions;
+
+    @Test
+    void verifiedGoogleLoginReturnsSuspensionDetailsWithoutIssuingAnotherSession() throws Exception {
+        publishTerms();
+        var begin=beginGoogle("suspended-google","suspended-google@example.test");
+        postJson("/google/signup",googleSignupBody(begin.path("signupToken").asText()),201);
+        var member=members.findByEmail("suspended-google@example.test").orElseThrow();
+        var until=LocalDateTime.now().plusDays(7);member.suspend(until);members.saveAndFlush(member);
+        var sanction=sanctions.saveAndFlush(com.jogakbo.domain.member.entity.MemberSanction.suspension(member.getId(),
+                com.jogakbo.domain.member.entity.MemberSanction.Duration.DAYS_7,"이용 정책 안내",until,null,null,null,LocalDateTime.now()));
+        try {
+            long tokens=refreshTokens.count();
+            var result=postJson("/google",Map.of("credential","google-credential"),403);
+            assertThat(result.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+            assertThat(result.path("reason").asText()).isEqualTo("이용 정책 안내");
+            assertThat(result.path("indefinite").asBoolean()).isFalse();
+            assertThat(result.path("suspendedUntil").asText()).isNotBlank();
+            assertThat(refreshTokens.count()).isEqualTo(tokens);
+        } finally {sanctions.delete(sanction);}
+    }
     @org.springframework.web.bind.annotation.RestController
     static class ProtectedEndpoint {
         @org.springframework.web.bind.annotation.GetMapping("/protected")
@@ -494,7 +515,10 @@ class AuthIntegrationTest {
         members.save(member);
         mvc.perform(get("/protected").header("Authorization", "Bearer " + session.path("accessToken").asText()))
                 .andExpect(status().isUnauthorized());
-        postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 403);
+        assertThat(postJson("/login",Map.of("email","user@example.com","password","wrong"),401).has("accountStatus")).isFalse();
+        var suspended = postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 403);
+        assertThat(suspended.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+        assertThat(suspended.path("indefinite").asBoolean()).isTrue();
         postJson("/tokens/refresh", Map.of("refreshToken", session.path("refreshToken").asText()), 403);
         ReflectionTestUtils.setField(member, "status", com.jogakbo.domain.member.entity.MemberStatus.ACTIVE);
         members.save(member);
