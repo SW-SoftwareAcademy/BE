@@ -71,10 +71,11 @@ public class ProfileFileService {
         boolean portfolio = ARTIST_PORTFOLIO.equals(purpose);
         switch (purpose) {
             case PROFILE_IMAGE -> memberAccess.findFan(memberId);
+            case "REVIEW_IMAGE" -> memberAccess.findUser(memberId);
             case ARTIST_PROFILE_IMAGE, ARTIST_COVER_IMAGE, "PROJECT_IMAGE", "POST_IMAGE" -> memberAccess.findArtist(memberId);
             case ARTIST_PORTFOLIO -> memberAccess.findUser(memberId);
             default -> throw new InvalidInputException(
-                    "purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, ARTIST_COVER_IMAGE, PROJECT_IMAGE, POST_IMAGE, ARTIST_PORTFOLIO 중 선택해 주세요.");
+                    "purpose: PROFILE_IMAGE, ARTIST_PROFILE_IMAGE, ARTIST_COVER_IMAGE, PROJECT_IMAGE, POST_IMAGE, REVIEW_IMAGE, ARTIST_PORTFOLIO 중 선택해 주세요.");
         }
         if (file.isEmpty()) {
             throw new InvalidInputException("file: 파일을 첨부해 주세요.");

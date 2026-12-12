@@ -18,6 +18,9 @@ import com.jogakbo.domain.settlement.dto.AdminSettlementResponses;
 public class AdminSettlementController {
     private final ObjectMapper json;
     private final SettlementQueryService queries;private final AdminSettlementService service;
+    @PostMapping("/{settlementId}/hold-release") @Operation(summary="정산 보류 해제",description="관리자만 ON_HOLD를 WAITING으로 되돌립니다. 금액/입금 기록은 변경하지 않습니다. 사유와 상세version, 필수Idempotency-Key를 보냅니다. 같은키재전송은 같은결과,다른본문재사용은409입니다.")
+    public BaseResponse<AdminSettlementResponses.Released> release(@Parameter(hidden=true) @AuthenticationPrincipal Long id,@PathVariable @Positive Long settlementId,
+            @RequestHeader("Idempotency-Key") String key,@Valid @RequestBody Hold input){return BaseResponse.success(json.convertValue(service.releaseHold(id,settlementId,key,input),AdminSettlementResponses.Released.class));}
     @GetMapping @Operation(summary="정산 대기·완료 목록",description="WAITING 탭에는 ON_HOLD를 포함합니다.")
     public BaseResponse<AdminSettlementResponses.Page> list(@Parameter(hidden=true) @AuthenticationPrincipal Long id,@RequestParam(defaultValue="WAITING") String status,
             @RequestParam(required=false) @Size(max=100) String keyword,@RequestParam(defaultValue="0") @Min(0) @Max(1000000) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size){return BaseResponse.success(json.convertValue(queries.adminList(id,status,keyword,page,size), AdminSettlementResponses.Page.class));}

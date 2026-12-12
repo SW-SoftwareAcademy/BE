@@ -45,6 +45,10 @@ class ProjectInquiryWriteIntegrationTest extends ProjectLifecycleTestSupport {
                 owner(saveProject("RECRUITING", 0)))).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/artists/me/inquiries/" + inquiry).header("Authorization", artist))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(0));
+        mvc.perform(get("/api/v1/artists/me/inquiries").header("Authorization",artist))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].preview").value("배송은 언제인가요?"));
+        mvc.perform(get("/api/v1/artists/me/inquiries").header("Authorization",owner(saveProject("RECRUITING",0))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
         String answer = json.writeValueAsString(Map.of("content", "다음 주에 발송합니다.", "expectedVersion", 0));
         mvc.perform(post("/api/v1/artists/me/inquiries/" + inquiry + "/answer").header("Authorization", artist)
                 .contentType(MediaType.APPLICATION_JSON).content(answer))

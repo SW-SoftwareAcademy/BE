@@ -30,6 +30,9 @@ public class Review {
     private String communicationRating;
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(columnDefinition="JSON")
+    private java.util.List<String> imageUrls;
     @Column(nullable = false)
     private int helpfulCount;
     @Column(nullable = false)
@@ -41,5 +44,10 @@ public class Review {
     private LocalDateTime createdAt;
 
     public void incrementHelpfulCount() { helpfulCount++; }
+    public java.util.List<String> getImageUrls(){return java.util.Objects.requireNonNullElse(imageUrls,java.util.List.of());}
+    public Review(Participation ticket,String goods,String schedule,String communication,String content,java.util.List<String> images){
+        participation=ticket;goodsRating=goods;scheduleRating=schedule;communicationRating=communication;
+        this.content=content;imageUrls=java.util.List.copyOf(images);createdAt=LocalDateTime.now();
+    }
     public void decrementHelpfulCount() { helpfulCount = Math.max(0, helpfulCount - 1); }
 }

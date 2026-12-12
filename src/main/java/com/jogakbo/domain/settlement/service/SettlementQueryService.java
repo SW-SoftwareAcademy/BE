@@ -33,7 +33,8 @@ public class SettlementQueryService {
         List<ArtistSettlementResponses.Row> rows=new ArrayList<>();
         for(var p:projects){var s=findByProject(p.getId());rows.add(new ArtistSettlementResponses.Row(p.getId(),s==null?null:s.getId(),p.getTitle(),
                 s==null?"NOT_SETTLED":s.getStatus().name(),s==null?null:s.getCardNet(),p.getDepartedAt(),
-                s==null?null:s.getCardPaidAt(),p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst(),s==null?null:s.getPaidQuantity()));}
+                s==null?null:s.getCardPaidAt(),p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst(),s==null?null:s.getPaidQuantity(),
+                p.getStatus(),projectDisplayState(p)));}
         var all=em.createQuery("select s from Settlement s where s.artistId=:id",Settlement.class).setParameter("id",artist.getId()).getResultList();
         long waiting=all.stream().filter(s->s.getStatus()!=Settlement.Status.COMPLETED).mapToLong(Settlement::getCardNet).sum();
         long completed=all.stream().filter(s->s.getCompletedAt()!=null && YearMonth.from(s.getCompletedAt()).equals(selected)).mapToLong(Settlement::getCardNet).sum();
@@ -86,11 +87,18 @@ public class SettlementQueryService {
         if(admin){
             result.put("thumbnailUrl",p.getImageUrls().isEmpty()?null:p.getImageUrls().getFirst());
             result.put("accountRequestedAt",s.getAccountRequestedAt());
+            LocalDateTime nextAccountRequest=s.getAccountRequestedAt()==null?null:s.getAccountRequestedAt().plusHours(24);
+            result.put("nextAccountRequestAvailableAt",nextAccountRequest);
             result.put("accountRegisteredAt",account==null?null:account.getCreatedAt());
             var heldBy=s.getHeldBy()==null?null:em.find(com.jogakbo.domain.member.entity.Member.class,s.getHeldBy());
             if(s.getHeldAt()!=null)result.put("hold",map("reason",s.getHoldReason(),"heldAt",s.getHeldAt(),"heldBy",s.getHeldBy(),"heldByName",heldBy==null?null:heldBy.getNickname()));
             var actions=new ArrayList<String>();
-            if(s.getStatus()!=Settlement.Status.COMPLETED && s.getCardNet()>0){if(s.getStatus()==Settlement.Status.WAITING)actions.add("HOLD");actions.add(account==null?"REQUEST_PAYOUT_ACCOUNT":"CONFIRM_BANK_PAYOUT");}
+            if(s.getStatus()==Settlement.Status.ON_HOLD)actions.add("RELEASE_HOLD");
+            if(s.getStatus()!=Settlement.Status.COMPLETED && s.getCardNet()>0){
+                if(s.getStatus()==Settlement.Status.WAITING)actions.add("HOLD");
+                if(account!=null)actions.add("CONFIRM_BANK_PAYOUT");
+                else if(nextAccountRequest==null || !LocalDateTime.now().isBefore(nextAccountRequest))actions.add("REQUEST_PAYOUT_ACCOUNT");
+            }
             Object payoutAccount=bank==null?null:map("bankName",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutBankName():account.getBankName(),
                     "accountNumberMasked",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutAccountMasked():account.masked(),
                     "holderName",s.getStatus()==Settlement.Status.COMPLETED?s.getPayoutHolderName():account.getHolderName(),
@@ -101,6 +109,13 @@ public class SettlementQueryService {
                     "successfulPayoutCount",em.createQuery("select count(x) from Settlement x where x.artistId=:id and x.status=:done",Long.class).setParameter("id",s.getArtistId()).setParameter("done",Settlement.Status.COMPLETED).getSingleResult()));
         }
         return result;
+    }
+    private static String projectDisplayState(Project p) {
+        return switch (p.getStatus()) {
+            case PAYMENT -> p.getPaymentCompletedAt()==null?"PAYMENT":"PAYMENT_COMPLETE";
+            case PRODUCTION -> p.getProductionCompletedAt()==null?"PRODUCTION":"PRODUCTION_COMPLETE";
+            default -> p.getStatus().name();
+        };
     }
     public Settlement find(Long id){var s=em.find(Settlement.class,id);if(s==null)throw new CustomException(SettlementErrorCode.NOT_FOUND);return s;}
     private Settlement findByProject(Long id){return em.createQuery("select s from Settlement s where s.projectId=:id",Settlement.class).setParameter("id",id).getResultStream().findFirst().orElse(null);}

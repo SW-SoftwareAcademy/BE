@@ -25,9 +25,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class ArtistSurveyController {
     private final SurveyStudioService studio;
 
+    @org.springframework.web.bind.annotation.PostMapping("/{surveyId}/early-closure")
+    @Operation(summary="내 수요조사 조기 마감",description="본인의 OPEN 조사만 처리하며 응답은 보존합니다. version을 expectedVersion으로 보내세요. 마감 후 기존 공동제작 전환/진행하지 않기 API를 이용할 수 있습니다. 같은 완료 요청 재전송은 중복 변경하지 않습니다.")
+    public BaseResponse<SurveyStudio.EarlyClosed> closeEarly(@Parameter(hidden=true) @AuthenticationPrincipal Long id,
+            @PathVariable Long surveyId,@jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody SurveyStudio.CloseRequest request) {
+        return BaseResponse.success(studio.closeEarly(id,surveyId,request));
+    }
+
     @Operation(summary = "내 수요조사 관리·결과 조회", description = """
             본인 수요조사의 나라별 응답 인원·수량, 배송 정책과 참고 금액을 조회합니다.
             마감 후 결과가 미확정이면 allowedActions에 OPEN_PROJECT와 CANCEL을 반환합니다.
+            진행 중에는 CLOSE_EARLY를 반환하며 early-closure API로 응답을 보존하고 조기 마감할 수 있습니다.
             진행하지 않기를 선택할 때 version을 expectedVersion으로 보냅니다.
             """)
     @ApiResponse(responseCode = "200", description = "조회 성공")

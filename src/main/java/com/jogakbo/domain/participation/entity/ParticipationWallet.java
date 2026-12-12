@@ -34,7 +34,7 @@ public class ParticipationWallet {
     @Column(columnDefinition = "TEXT")
     private String passkeyPublicKey;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime createdAt;
 
     protected ParticipationWallet() {}

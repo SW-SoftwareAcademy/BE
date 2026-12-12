@@ -33,6 +33,7 @@ public class SurveyStudioService {
     private final ProjectShippingPolicies shipping;
     private final SurveyResultNotifications notifications;
     private final ProfileFileService files;
+    private final jakarta.persistence.EntityManager em;
 
     @Transactional(readOnly = true)
     public SurveyStudio.Detail detail(Long memberId, Long surveyId) {
@@ -43,11 +44,11 @@ public class SurveyStudioService {
         var countries = totals.stream().map(total -> new SurveyStudio.Country(total.getCountryCode(),
                 total.getRespondentCount(), total.getQuantity(), shippingCountries.contains(total.getCountryCode()))).toList();
         boolean closed = survey.isClosed(LocalDateTime.now());
-        var actions = closed && survey.getStatus() == Survey.Status.OPEN
-                ? List.of(SurveyStudio.Action.OPEN_PROJECT, SurveyStudio.Action.CANCEL) : List.<SurveyStudio.Action>of();
+        var actions = survey.getStatus() != Survey.Status.OPEN ? List.<SurveyStudio.Action>of() : closed
+                ? List.of(SurveyStudio.Action.OPEN_PROJECT, SurveyStudio.Action.CANCEL) : List.of(SurveyStudio.Action.CLOSE_EARLY);
         var amount = BigInteger.valueOf(summary.requestedQuantity()).multiply(BigInteger.valueOf(summary.estimatedUnitPrice()));
         return new SurveyStudio.Detail(surveyId, survey.getStatus(), survey.getVersion(), survey.getDeadline().toLocalDate(),
-                closed, survey.getGoodsType(), SurveyImage.of(survey, files), summary.respondentCount(), summary.requestedQuantity(), survey.getGoalAmount(), countries, amount, actions);
+                closed, survey.getGoodsType(), SurveyImage.of(survey, files), summary.respondentCount(), summary.requestedQuantity(), survey.getGoalAmount(), countries, amount, actions, survey.getEarlyClosedAt());
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +76,22 @@ public class SurveyStudioService {
         }
         survey.cancel(message, notifications.surveyCancelled(survey));
         return cancelled(survey);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SurveyStudio.EarlyClosed closeEarly(Long memberId, Long surveyId, SurveyStudio.CloseRequest request) {
+        Long artistId=access.artist(memberId,true).getId();
+        Survey survey=surveys.findLockedByIdAndArtistId(surveyId,artistId).orElseThrow(()->new CustomException(Error.NOT_FOUND));
+        if(survey.getStatus()!=Survey.Status.OPEN)throw new CustomException(Error.CONFLICT);
+        boolean replay=survey.getEarlyClosedAt()!=null && survey.getVersion()==request.expectedVersion()+1;
+        if(!replay && survey.getVersion()!=request.expectedVersion())throw new CustomException(Error.CONFLICT);
+        if(!survey.isClosed(LocalDateTime.now())) {
+            survey.closeEarly(LocalDateTime.now());
+            em.flush();
+        }
+        var summary=SurveyService.summary(survey,responses.totalsByCountry(surveyId));
+        return new SurveyStudio.EarlyClosed(surveyId,survey.getStatus(),survey.getDeadline(),survey.getEarlyClosedAt(),
+                survey.getVersion(),summary.respondentCount(),summary.requestedQuantity());
     }
 
     private Survey owned(Long memberId, Long surveyId) {

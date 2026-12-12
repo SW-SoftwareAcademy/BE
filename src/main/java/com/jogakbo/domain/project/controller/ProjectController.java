@@ -38,7 +38,7 @@ public class ProjectController {
     private final com.jogakbo.domain.project.service.ProjectShareService shares;
 
     @Operation(summary = "공동제작 목록 조회", description = """
-            공개 수요조사·공동제작을 DEADLINE(모집 마감순, 기본) 또는 LATEST(createdAt 내림차순)로 조회합니다. keyword는 제목·작가명 부분 검색(100자 이하)입니다.
+            공개 수요조사·공동제작을 DEADLINE(현재 수요조사·모집·결제 마감 임박순, 기본) 또는 LATEST(createdAt 내림차순)로 조회합니다. 마감이 없거나 지난 대상은 뒤에 최신순으로 둡니다. keyword는 제목·작가명 부분 검색(100자 이하)입니다.
             size를 생략하면 페이지당 20개를 반환합니다. 무한 스크롤은 page=0부터 조회합니다.
             응답의 pageInfo.page + 1이 pageInfo.totalPages보다 작을 때 다음 page를 요청합니다.
             명시한 나라를 우선하고, 로그인한 팬이 나라를 생략하면 회원의 현재 위치를 사용합니다.
