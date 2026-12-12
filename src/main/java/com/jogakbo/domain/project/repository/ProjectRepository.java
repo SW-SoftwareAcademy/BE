@@ -36,7 +36,10 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
     List<Project> findAllByIdInAndStatusIn(Collection<Long> ids, Collection<ProjectStatus> statuses);
 
     String PUBLIC_FEED = """
-            select p.id as id, 'PROJECT' as kind, p.funding_end_at as ordering, p.created_at as published
+            select p.id as id, 'PROJECT' as kind,
+              case when p.status='RECRUITING' and p.funding_end_at>:now then p.funding_end_at
+                   when p.status='PAYMENT' and p.payment_completed_at is null and p.payment_deadline>:now then p.payment_deadline end as ordering,
+              p.created_at as published
             from projects p join artists a on a.id = p.artist_id
             where (:term = '' or locate(:term, lower(p.title)) > 0 or locate(:term, lower(a.artist_name)) > 0)
               and :includeProjects = true and p.status in ('RECRUITING', 'PAYMENT', 'PRODUCTION', 'SHIPPED', 'FAILED')
@@ -48,7 +51,7 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
                 and (:term = '' or locate(:term, lower(s.title)) > 0 or locate(:term, lower(a.artist_name)) > 0)
             """;
 
-    @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by case when :sort = 'LATEST' then published end desc, case when :sort = 'DEADLINE' then ordering end asc, id desc, kind",
+    @Query(value = "select id, kind from (" + PUBLIC_FEED + ") feed order by case when :sort='DEADLINE' and ordering is null then 1 else 0 end, case when :sort = 'LATEST' then published end desc, case when :sort = 'DEADLINE' then ordering end asc, published desc, id desc, kind",
             countQuery = "select count(*) from (" + PUBLIC_FEED + ") feed", nativeQuery = true)
     Page<FeedRow> findPublicFeed(boolean includeProjects, String countryCode, LocalDateTime now, String sort, String term, Pageable pageable);
 
@@ -130,10 +133,16 @@ public interface ProjectRepository extends Repository<Project, Long>, JpaSpecifi
                 and (:countryCode is null or exists (
                     select 1 from ProjectCountry c where c.projectId = p.id and c.countryCode = :countryCode))
                 and (:term = '' or locate(:term, lower(p.title)) > 0 or locate(:term, lower(p.artist.artistName)) > 0)
-            order by case when :sort = 'LATEST' then p.createdAt end desc,
-                     case when :sort = 'DEADLINE' then p.fundingEndAt end asc, p.id desc
+            order by case when :sort='DEADLINE' then case
+                       when p.status=RECRUITING and p.fundingEndAt>:now then 0
+                       when p.status=PAYMENT and p.paymentCompletedAt is null and p.paymentDeadline>:now then 0 else 1 end end,
+                     case when :sort = 'LATEST' then p.createdAt end desc,
+                     case when :sort='DEADLINE' then case
+                       when p.status=RECRUITING and p.fundingEndAt>:now then p.fundingEndAt
+                       when p.status=PAYMENT and p.paymentCompletedAt is null and p.paymentDeadline>:now then p.paymentDeadline end end asc,
+                     p.createdAt desc, p.id desc
             """)
-    Page<Project> findPublicProjects(String filter, String countryCode, String sort, String term, Pageable pageable);
+    Page<Project> findPublicProjects(String filter, String countryCode, String sort, String term, LocalDateTime now, Pageable pageable);
 
     @EntityGraph(attributePaths = "artist")
     Optional<Project> findByIdAndStatusIn(Long id, Collection<ProjectStatus> statuses);

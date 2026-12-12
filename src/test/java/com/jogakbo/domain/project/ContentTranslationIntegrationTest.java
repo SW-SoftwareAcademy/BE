@@ -322,9 +322,9 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
     }
     @Test void serverWrittenShippingMonthFollowsViewerLanguage() throws Exception {
         long id=saveProject("PRODUCTION",0);
-        jdbc.update("update projects set expected_shipping_date='2026-12-20' where id=?",id);
+        jdbc.update("update projects set expected_shipping_date='2026-12-20',title=? where id=?","shipping-month-"+id,id);
         for(var expected:Map.of("ko","12월 발송 예정","en","Ships in December","fil","Ships in December","ja","12月発送予定").entrySet())
-            mvc.perform(get(PROJECTS).param("lang",expected.getKey())).andExpect(status().isOk())
+            mvc.perform(get(PROJECTS).param("lang",expected.getKey()).param("keyword","shipping-month-"+id)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.content[?(@.projectId=="+id+")].expectedShippingText").value(expected.getValue()));
     }
 }
