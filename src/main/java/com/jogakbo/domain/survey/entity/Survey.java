@@ -93,6 +93,13 @@ public class Survey extends BaseTimeEntity {
         return status != Status.OPEN || !now.isBefore(deadline);
     }
 
+    private LocalDateTime earlyClosedAt;
+
+    public void closeEarly(LocalDateTime now) {
+        earlyClosedAt = now;
+        deadline = now;
+    }
+
     public void updateDescription(String description) {
         this.description = description == null || description.isBlank() ? null : description.strip();
     }

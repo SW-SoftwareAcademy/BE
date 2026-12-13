@@ -130,6 +130,14 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             """)
     Page<StudioParticipant> findStudioParticipants(Long projectId, String filter, Pageable pageable);
 
+    @Query("""
+            select p from Participation p join ParticipationPayment pay on pay.participationId = p.id
+            where p.project.id = :projectId and p.status = PAYMENT_PENDING
+              and pay.status in (WAITING, ACTION_REQUIRED, FAILED)
+            order by p.id
+            """)
+    List<Participation> findStudioPendingTickets(Long projectId);
+
     interface StudioParticipant {
         Long getParticipationId();
         String getNickname();

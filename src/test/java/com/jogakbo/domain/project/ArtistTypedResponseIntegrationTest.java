@@ -32,7 +32,7 @@ class ArtistTypedResponseIntegrationTest extends AppFeedbackTestSupport {
         JsonNode page = data(get("/api/v1/artists/me/settlements"), token);
         assertThat(keys(page)).containsExactly("content", "pageInfo", "summary", "payoutDestination");
         assertThat(keys(page.get("content").get(0))).containsExactly("projectId", "settlementId", "title", "status",
-                "netAmount", "departedAt", "bankPaidAt", "thumbnailUrl", "paidQuantity", "translation");
+                "netAmount", "departedAt", "bankPaidAt", "thumbnailUrl", "paidQuantity", "projectStatus", "projectDisplayState", "translation");
         assertThat(page.get("content").get(0).get("status").asText()).isEqualTo("WAITING");
         assertThat(keys(page.get("summary"))).containsExactly("waitingAmount", "completedAmountForMonth", "month",
                 "waitingNetAmount", "completedThisMonthNetAmount");

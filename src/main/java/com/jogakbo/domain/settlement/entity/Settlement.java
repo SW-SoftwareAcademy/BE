@@ -68,6 +68,7 @@ public class Settlement extends BaseTimeEntity {
         payoutBankName=account.getBankName();payoutAccountMasked=account.masked();payoutHolderName=account.getHolderName();payoutAccountVersion=account.getVersion();version++;
     }
     public void requested(LocalDateTime now){accountRequestedAt=now;version++;}
+    public void releaseHold(){status=Status.WAITING;holdReason=null;heldBy=null;heldAt=null;version++;}
     /** 체인 지급 사실을 USDC 구간에만 반영한다. 카드 정산 금액·수수료·입금 기록은 유지한다. */
     public void recordEscrowPayout(int count,long quantity,long gross,BigDecimal paid,String payoutStatus,
                                    LocalDateTime paidAt,String hash) {

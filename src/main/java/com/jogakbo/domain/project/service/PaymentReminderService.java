@@ -102,6 +102,8 @@ public class PaymentReminderService {
                 select t from Participation t, ParticipationPayment p, Member m
                 where t.project.id=:id and p.participationId=t.id and m.id=t.memberId
                   and t.status=:pending and p.status in :states and p.paymentDeadline>:now
+                  and p.paidAt is null and (p.lastFailureCode is null or p.lastFailureCode not in
+                    ('CARD_APPROVAL_REVIEW','CARD_CANCELLATION_PENDING','CARD_APPROVAL_CANCELLED'))
                   and m.role=:role and m.status=:active order by t.id
                 """, Participation.class).setParameter("id", projectId).setParameter("pending", ParticipationStatus.PAYMENT_PENDING)
                 .setParameter("states", List.of(ParticipationPayment.Status.WAITING, ParticipationPayment.Status.ACTION_REQUIRED, ParticipationPayment.Status.FAILED))

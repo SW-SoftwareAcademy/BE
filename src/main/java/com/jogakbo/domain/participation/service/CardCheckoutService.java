@@ -110,6 +110,34 @@ public class CardCheckoutService {
                 payment.getPaidAt(), receiptText(method.path("approvalNumber")));
     }
 
+    /** Recheck a held seat without initiating a charge or a cancellation. */
+    public boolean recoverApprovedPayment(long paymentId) {
+        var reference = payments.findCardCheckoutReference(paymentId)
+                .filter(value -> isCardCheckout(value.getPgPaymentId()) && value.getPaidAt() == null);
+        if (reference.isEmpty()) return false;
+        var ref = reference.get();
+        portOne.requireConfigured();
+        JsonNode gateway = portOne.lookup(ref.getPgPaymentId()).orElse(null);
+        if (gateway == null || !"PAID".equals(gateway.path("status").asText())) return false;
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            Project project = lockProject(ref.getProjectId());
+            Participation ticket = ownedTicket(ref.getParticipationId(), ref.getMemberId());
+            ParticipationPayment payment = payment(ticket.getId());
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime paidAt = paymentTime(gateway, "paidAt");
+            if (!ref.getPgPaymentId().equals(payment.getPgPaymentId()) || payment.hasBeenPaid()
+                    || !ParticipationPayment.CARD_APPROVAL_REVIEW.equals(payment.getLastFailureCode())
+                    || !payable(ticket, project) || !matchesCardOrder(gateway, payment)
+                    || !matchesAmount(gateway, payment)
+                    || ("USD".equals(payment.checkoutCurrency()) && !sameMinorAmount(gateway.path("amount").path("paid"), payment))
+                    || paidAt == null || paidAt.isAfter(now) || paidAt.isBefore(payment.getCreatedAt())
+                    || !paidAt.isBefore(deadline(project, payment))) return false;
+            payment.recordCardApproval(paidAt, now);
+            lifecycle.advance(project, now);
+            return true;
+        }));
+    }
+
     /** 관리자 조회도 영수증과 동일한 검증된 PG 원본의 마스킹 요약만 사용한다. */
     public PaymentReceipt.Method adminReceiptCard(Long adminId, ParticipationPayment payment) {
         members.findAdmin(adminId);

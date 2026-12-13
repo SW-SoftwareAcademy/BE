@@ -8,6 +8,7 @@ import java.util.Optional;
 
 public interface MemberSanctionRepository extends JpaRepository<MemberSanction, Long> {
     Optional<MemberSanction> findByActorIdAndKeyHash(Long actorId, String keyHash);
+    Optional<MemberSanction> findFirstByMemberIdAndTypeOrderByCreatedAtDescIdDesc(Long memberId, MemberSanction.Type type);
 
     List<MemberSanction> findByMemberIdOrderByCreatedAtDescIdDesc(Long memberId);
 }

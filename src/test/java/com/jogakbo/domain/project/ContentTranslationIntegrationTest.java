@@ -316,15 +316,43 @@ class ContentTranslationIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.translation.fields.title").value("ja 테스트 키링"))
                 .andExpect(jsonPath("$.data.translation.fields.content").doesNotExist());
         mvc.perform(get("/api/v1/artists/me/inquiries").param("status","ALL").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"));
+                .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"))
+                .andExpect(jsonPath("$.data.content[0].translation.fields.content").value("en 배송 질문"));
         mvc.perform(get("/api/v1/artists/me/studio-items").param("lang","en").header("Authorization",bearer(owner))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].translation.fields.title").value("en 테스트 키링"));
     }
+    @Test void inquiryPreviewUsesFullSourceHashAndOnlyTruncatesTheResponse() throws Exception {
+        long project=saveProject("RECRUITING",0);
+        Member fan=saveMember(MemberType.FAN),owner=artistMemberOf(artistFor(project));
+        String source="\u3000배송\u00a0\u3000질문\n"+"😀가".repeat(100);
+        jdbc.update("insert into project_inquiries(project_id,member_id,content,is_secret,status,created_at) values (?,?,?,true,'WAITING',?)",
+                project,fan.getId(),source,CREATED_AT);
+        long inquiry=jdbc.queryForObject("select max(id) from project_inquiries where project_id=?",Long.class,project);
+        queue.enqueue("INQUIRY",inquiry);worker.process("INQUIRY",inquiry,"en");
+        String hash=jdbc.queryForObject("select source_hash from content_translations where target_type='INQUIRY' and target_id=? and field_name='content' and language_code='en'",String.class,inquiry);
+        String raw="배송 질문 "+"😀가".repeat(100),translated="en "+raw;
+        String rawPreview=raw.substring(0,raw.offsetByCodePoints(0,160));
+        String translatedPreview=translated.substring(0,translated.offsetByCodePoints(0,160));
+        for(int n=0;n<2;n++)mvc.perform(get("/api/v1/artists/me/inquiries").param("lang","en").header("Authorization",bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].preview").value(rawPreview))
+                .andExpect(jsonPath("$.data.content[0].translation.fields.content").value(translatedPreview));
+        mvc.perform(get("/api/v1/artists/me/inquiries/{id}",inquiry).param("lang","en").header("Authorization",bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").value(source))
+                .andExpect(jsonPath("$.data.translation.fields.content").value("en "+source));
+        assertThat(hash).isEqualTo(TranslationSource.hash(source));
+        assertThat(jdbc.queryForObject("select source_hash from content_translations where target_type='INQUIRY' and target_id=? and field_name='content' and language_code='en'",String.class,inquiry)).isEqualTo(hash);
+        config.setEnabled(false);
+        mvc.perform(get("/api/v1/artists/me/inquiries").param("lang","en").header("Authorization",bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].preview").value(rawPreview))
+                .andExpect(jsonPath("$.data.content[0].translation.fields.content").doesNotExist());
+        mvc.perform(get("/api/v1/artists/me/inquiries").header("Authorization",bearer(saveMember(MemberType.FAN))))
+                .andExpect(status().isForbidden());
+    }
     @Test void serverWrittenShippingMonthFollowsViewerLanguage() throws Exception {
         long id=saveProject("PRODUCTION",0);
-        jdbc.update("update projects set expected_shipping_date='2026-12-20' where id=?",id);
+        jdbc.update("update projects set expected_shipping_date='2026-12-20',title=? where id=?","shipping-month-"+id,id);
         for(var expected:Map.of("ko","12월 발송 예정","en","Ships in December","fil","Ships in December","ja","12月発送予定").entrySet())
-            mvc.perform(get(PROJECTS).param("lang",expected.getKey())).andExpect(status().isOk())
+            mvc.perform(get(PROJECTS).param("lang",expected.getKey()).param("keyword","shipping-month-"+id)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.content[?(@.projectId=="+id+")].expectedShippingText").value(expected.getValue()));
     }
 }

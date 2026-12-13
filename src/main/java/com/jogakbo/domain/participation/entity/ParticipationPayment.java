@@ -77,10 +77,10 @@ public class ParticipationPayment {
     private String txHash;
     private LocalDateTime refundedAt;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime createdAt;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime updatedAt;
 
     public static ParticipationPayment waiting(Participation ticket, Participation.Estimate amount, LocalDateTime deadline) {
@@ -144,6 +144,11 @@ public class ParticipationPayment {
 
     public boolean hasBeenPaid() {
         return paidAt != null || status == Status.PAID || status == Status.REFUNDED;
+    }
+
+    public boolean isCardApprovalPending() {
+        return paymentMethodType == PaymentMethodType.CARD && !hasBeenPaid()
+                && (CARD_APPROVAL_REVIEW.equals(lastFailureCode) || CARD_CANCELLATION_PENDING.equals(lastFailureCode));
     }
 
     public void assignCheckout(String paymentId, String chargeCurrency, int chargeAmountMinor, LocalDateTime now) {

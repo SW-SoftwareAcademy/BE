@@ -75,7 +75,16 @@ class ParticipationIntegrationTest extends ProjectLifecycleTestSupport {
                 .andExpect(jsonPath("$.data.totalAmount").value(28600))
                 .andExpect(jsonPath("$.data.displayAmounts.totalAmount.currency").value("JPY"))
                 .andExpect(jsonPath("$.data.displayAmounts.totalAmount.amount").value(2860))
+                .andExpect(jsonPath("$.data.quantity").value(2))
                 .andExpect(jsonPath("$.data.shipping.displayFeePerUnit.amount").value(150));
+        var quoteResult=mvc.perform(get(QUOTE, project).param("quantity", "5").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.quantity").value(5))
+                .andExpect(jsonPath("$.data.displayAmounts.itemAmount.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.displayAmounts.bundleShippingFee.currency").value("JPY"))
+                .andExpect(jsonPath("$.data.displayAmounts.totalAmount.currency").value("JPY"))
+                .andReturn();
+        var quote=json.readTree(quoteResult.getResponse().getContentAsString()).path("data");
+        assertThat(quote.at("/shipping/bundleShippingFee").asLong()).isEqualTo(5*quote.at("/shipping/feePerUnit").asLong());
         long id = ticketId(mvc.perform(boardRequest(project, token, 2, card(member)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.displayEstimatedAmount.currency").value("JPY")));

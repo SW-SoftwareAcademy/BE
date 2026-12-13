@@ -3,7 +3,6 @@ package com.jogakbo.domain.auth.service;
 import com.jogakbo.domain.auth.dto.request.PasswordResetRequest;
 import com.jogakbo.domain.auth.entity.PasswordResetToken;
 import com.jogakbo.domain.auth.exception.AuthErrorCode;
-import com.jogakbo.domain.auth.exception.RetryAfterException;
 import com.jogakbo.domain.auth.mail.PasswordResetSender;
 import com.jogakbo.domain.auth.repository.PasswordResetTokenRepository;
 import com.jogakbo.domain.member.entity.Member;
@@ -33,23 +32,20 @@ public class PasswordResetService {
 
     @Transactional
     public SendResponse request(String email) {
-        Member member = memberRepository.findLockedByEmail(email)
-                .orElseThrow(() -> new CustomException(AuthErrorCode.EMAIL_NOT_FOUND));
-        if (!allowsPasswordReset(member)) {
+        Member member = memberRepository.findLockedByEmail(email).orElse(null);
+        if (member == null || !allowsPasswordReset(member) || member.getPassword() == null) {
             return REQUEST_ACCEPTED;
         }
-        if (member.getPassword() == null) throw new CustomException(AuthErrorCode.GOOGLE_ONLY_ACCOUNT);
         LocalDateTime now = LocalDateTime.now();
         if (member.getPasswordResetSentAt() != null && member.getPasswordResetSentAt().plusSeconds(60).isAfter(now)) {
-            throw new RetryAfterException(AuthErrorCode.PASSWORD_RESET_RATE_LIMITED,
-                    (Duration.between(now, member.getPasswordResetSentAt().plusSeconds(60)).toMillis() + 999) / 1000);
+            return REQUEST_ACCEPTED;
         }
         String raw = SecretTokens.generate();
         try {
             sender.send(email, raw);
         } catch (MailException exception) {
             log.error("비밀번호 재설정 메일 전송 실패: {}", exception.getClass().getSimpleName());
-            throw new CustomException(AuthErrorCode.PASSWORD_RESET_SEND_FAILED);
+            return REQUEST_ACCEPTED;
         }
         tokenRepository.findAllByMemberIdAndConsumedAtIsNullAndInvalidatedAtIsNull(member.getId())
                 .forEach(token -> token.invalidate(now));

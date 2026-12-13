@@ -30,7 +30,7 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
     public boolean supports(MethodParameter method,Class<? extends HttpMessageConverter<?>> converter) {
         return BaseResponse.class.isAssignableFrom(method.getParameterType());
     }
-    record View(ObjectNode node,TranslationSource source) {}
+    record View(ObjectNode node,TranslationSource source,int previewLength) {}
     record Template(ObjectNode node,LocalizedView value) {}
     public Object beforeBodyWrite(Object body,MethodParameter method,MediaType media,
             Class<? extends HttpMessageConverter<?>> converter,ServerHttpRequest request,ServerHttpResponse response) {
@@ -48,7 +48,16 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
         if(views.isEmpty()) return tree;
         var blocks=translations.read(views.stream().map(View::source).toList(),language);
         Map<ObjectNode,TranslationBlock> perNode=new IdentityHashMap<>();
-        for(int i=0;i<views.size();i++) { if(blocks.get(i)!=null) perNode.merge(views.get(i).node(),blocks.get(i),TranslationBlock::merge); }
+        for(int i=0;i<views.size();i++) {
+            var block=blocks.get(i); var view=views.get(i);
+            if(block==null) continue;
+            if(view.previewLength()>0) {
+                Map<String,String> fields=new TreeMap<>();
+                block.fields().forEach((key,text)->fields.put(key,preview(text,view.previewLength())));
+                block=new TranslationBlock(block.language(),block.status(),block.machineTranslated(),block.sourceLanguage(),fields);
+            }
+            perNode.merge(view.node(),block,TranslationBlock::merge);
+        }
         perNode.forEach((node,block)->node.set("translation",json.valueToTree(block)));
         return tree;
     }
@@ -82,7 +91,15 @@ public class TranslationResponseAdvice implements ResponseBodyAdvice<Object> {
             String list=path.substring(0,each), item=path.substring(each+3); JsonNode array=at(node,list);
             for(int i=0;i<array.size();i++) put(fields,list+"."+i+"."+item,at(array.path(i),item));
         }
-        if(id>0 && !fields.isEmpty()) views.add(new View(node,new TranslationSource(type,id,fields)));
+        if(id>0 && !fields.isEmpty()) views.add(new View(node,new TranslationSource(type,id,fields),annotation.previewLength()));
+        if(annotation.previewLength()>0) for(String mapping:annotation.fields()) {
+            String[] parts=mapping.split("=",2); String path=parts[parts.length-1];
+            if(!path.contains(".") && node.path(path).isTextual()) node.put(path,preview(node.path(path).asText(),annotation.previewLength()));
+        }
+    }
+    private static String preview(String text,int length) {
+        String normalized=text.replaceAll("(?U)\\s+"," ").strip();
+        return normalized.substring(0,normalized.offsetByCodePoints(0,Math.min(length,normalized.codePointCount(0,normalized.length()))));
     }
     private static JsonNode at(JsonNode node,String path) {
         for(String segment:path.split("\\.")) node=node.path(segment);

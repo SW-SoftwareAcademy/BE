@@ -19,11 +19,13 @@ public final class ProjectInquiryResponses {
     public record ArtistPage(List<ArtistItem> content, PageInfo pageInfo, Map<String, Long> counts) {}
     public record Item(Long inquiryId, String title, String category, ProjectInquiry.Status status, LocalDateTime createdAt,
                        LocalDateTime answeredAt, Project project) {}
+    @TranslationView(type="INQUIRY",id="inquiryId",fields={"content=preview"},previewLength=160)
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record ArtistItem(Long inquiryId, String title, String category, ProjectInquiry.Status status,
                              LocalDateTime createdAt, LocalDateTime answeredAt, String memberNickname,
                              String memberType, Long memberId,
-                             String projectTitle, Long projectId, boolean secret) {}
+                             String projectTitle, Long projectId, boolean secret,
+                             @io.swagger.v3.oas.annotations.media.Schema(description = "질문 본문 미리보기. Unicode 공백을 합친 최대160자. 번역은 translation.fields.content에 같은 길이로 제공") String preview) {}
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     public record Project(Long projectId, String title) {}
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})

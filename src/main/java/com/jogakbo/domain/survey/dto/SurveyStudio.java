@@ -14,7 +14,7 @@ import java.util.List;
 public final class SurveyStudio {
     private SurveyStudio() {}
 
-    public enum Action { OPEN_PROJECT, CANCEL }
+    public enum Action { OPEN_PROJECT, CANCEL, CLOSE_EARLY }
 
     @Schema(name = "SurveyStudioDetail")
     public record Detail(@Schema(example = "11") Long surveyId, @Schema(example = "OPEN") Survey.Status status,
@@ -25,8 +25,8 @@ public final class SurveyStudio {
                          @Schema(example = "31") long respondentCount, @Schema(example = "54") long requestedQuantity,
                          @Schema(example = "475000") long goalAmount, List<Country> countryResponses,
                          @Schema(description = "전체 수량과 예상 단가를 곱한 참고 금액(원)", example = "567000") BigInteger suggestedProjectAmount,
-                         @Schema(description = "마감 후 결과 확정 전 가능한 동작", example = "[\"OPEN_PROJECT\",\"CANCEL\"]")
-                         List<Action> allowedActions) {}
+                         @Schema(description = "진행 중 CLOSE_EARLY, 마감 후 결과 확정 전 OPEN_PROJECT/CANCEL", example = "[\"OPEN_PROJECT\",\"CANCEL\"]")
+                         List<Action> allowedActions, LocalDateTime earlyClosedAt) {}
 
     @Schema(name = "SurveyStudioCountry")
     public record Country(@Schema(example = "JP") String countryCode, @Schema(example = "17") long respondentCount,
@@ -44,4 +44,10 @@ public final class SurveyStudio {
 
     public record Cancelled(@Schema(example = "11") Long surveyId, @Schema(example = "CANCELLED") Survey.Status status,
                             @Schema(description = "알림함에 결과를 저장한 활성 응답자 수", example = "31") long notifiedCount) {}
+
+    @Schema(name="SurveyEarlyClosureRequest")
+    public record CloseRequest(@NotNull @PositiveOrZero Long expectedVersion) {}
+    @Schema(name="SurveyEarlyClosureResponse")
+    public record EarlyClosed(Long surveyId, Survey.Status status, LocalDateTime deadline, LocalDateTime earlyClosedAt,
+                              long version, long respondentCount, long requestedQuantity) {}
 }

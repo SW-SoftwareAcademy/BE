@@ -95,6 +95,8 @@ class ArtistFollowIntegrationTest {
                     .andExpect(jsonPath("$.data.followNotification").doesNotHaveJsonPath());
         }
         assertThat(followCount(artist)).isZero();
+        mvc.perform(get("/api/v1/artists/{id}", artist).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.following").value(false));
         assertThat(jdbc.queryForObject("SELECT version FROM artists WHERE id = ?", Long.class, artist))
                 .isEqualTo(version);
 

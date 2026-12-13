@@ -49,7 +49,7 @@ class PaymentLifecycleService {
             }
             if (payment.getStatus() == ParticipationPayment.Status.PAID) {
                 ticket.acknowledgePayment();
-            } else if (!payment.hasBeenPaid()) {
+            } else if (!payment.hasBeenPaid() && !payment.isCardApprovalPending()) {
                 LocalDateTime personalLimit = ticket.maximumPersonalPaymentDeadline();
                 LocalDateTime expiry = canExtend && personalLimit != null ? personalLimit : payment.getPaymentDeadline();
                 if ((overallExpired && !canExtend) || !now.isBefore(expiry)) {
@@ -58,12 +58,16 @@ class PaymentLifecycleService {
             }
         }
 
+        // An approval may already exist at the PG. Keep its seat and PAYMENT state
+        // until reconciliation, regardless of which service called advance().
+        boolean approvalPending = records.values().stream().anyMatch(ParticipationPayment::isCardApprovalPending);
+        if (overallExpired && approvalPending) return;
         if (canExtend) {
             project.awaitFailureDecision("PAYMENT_INCOMPLETE", now);
             return;
         }
-        if (overallExpired || (paid.getPaidQuantity() >= project.getPaymentCapacityQuantity()
-                && paid.getPaidAmount() >= project.getGoalAmount())) {
+        if (!approvalPending && (overallExpired || (paid.getPaidQuantity() >= project.getPaymentCapacityQuantity()
+                && paid.getPaidAmount() >= project.getGoalAmount()))) {
             project.completePayment(now);
             endWaiting(project, now);
             return;
@@ -72,6 +76,7 @@ class PaymentLifecycleService {
     }
 
     void completeByArtist(Project project, LocalDateTime now) {
+        requireResolvedApprovals(project);
         var destinations = captureCapacities(project).stream()
                 .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
         for (var ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
@@ -97,6 +102,7 @@ class PaymentLifecycleService {
     }
 
     void closeAfterFailure(Project project, LocalDateTime now) {
+        requireResolvedApprovals(project);
         var destinations = captureCapacities(project).stream()
                 .collect(Collectors.toMap(ProjectCountry::getCountryCode, Function.identity()));
         for (Participation ticket : tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)) {
@@ -110,6 +116,14 @@ class PaymentLifecycleService {
         tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.DEPARTURE_PENDING).forEach(ticket ->
                 ticket.close(ParticipationStatus.RECRUIT_FAILED, Participation.ClosureReason.RECRUIT_FAILED, now));
         endWaiting(project, now);
+    }
+
+    private void requireResolvedApprovals(Project project) {
+        if (payments.findByParticipationIdIn(tickets.findByProjectIdAndStatus(project.getId(), ParticipationStatus.PAYMENT_PENDING)
+                .stream().map(Participation::getId).toList()).stream().anyMatch(ParticipationPayment::isCardApprovalPending)) {
+            throw new com.jogakbo.global.exception.CustomException(
+                    com.jogakbo.domain.project.exception.ProjectErrorCode.STUDIO_CONFLICT);
+        }
     }
 
     private static void expire(Participation ticket, ParticipationPayment payment, ProjectCountry country, LocalDateTime now) {

@@ -23,8 +23,8 @@ public sealed interface ArtistTodo {
     @Schema(name = "ArtistTodoPaymentReminder", description = "결제 진행 중인 공동제작의 결제 다시 알리기")
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
     record PaymentReminder(@Schema(allowableValues = "PAYMENT_REMINDER") String type, Long projectId, String title, long version,
-                           @Schema(description = "결제 대기 인원") long pendingCount,
-                           @Schema(description = "결제 대기 수량") int pendingQuantity,
+                           @Schema(description = "배 관리의 결제 대기 목록과 같은 뱃표 건수. 알림 발송 가능 인원과 다를 수 있습니다") long pendingCount,
+                           @Schema(description = "배 관리의 결제 대기 목록 수량 합계. 발송 가능 여부는 canRemind를 사용합니다") int pendingQuantity,
                            long paidCount, long totalCount, LocalDateTime paymentDeadline, long remainingSeconds,
                            boolean canRemind,
                            @Schema(description = "다시 보낼 수 있는 시각. 보낸 적이 없으면 null", nullable = true)

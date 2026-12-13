@@ -36,6 +36,6 @@ public class ParticipationCard {
     @ColumnDefault("false")
     private boolean defaultCard;
     @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP(6)")
     private LocalDateTime createdAt;
 }

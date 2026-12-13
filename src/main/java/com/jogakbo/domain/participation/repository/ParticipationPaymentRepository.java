@@ -14,6 +14,17 @@ import java.util.Set;
 
 public interface ParticipationPaymentRepository extends Repository<ParticipationPayment, Long> {
     @Query("""
+            select pay.id from ParticipationPayment pay, Participation t
+            where t.id=pay.participationId and pay.id>:afterId and pay.paymentMethodType=CARD
+              and pay.lastFailureCode='CARD_APPROVAL_REVIEW' and pay.paidAt is null
+              and pay.status in (WAITING,ACTION_REQUIRED,FAILED)
+              and pay.pgPaymentId like 'jogakbocard%'
+              and t.status=PAYMENT_PENDING and t.project.status=PAYMENT
+              and t.project.paymentCompletedAt is null
+            order by pay.id
+            """)
+    List<Long> findApprovalRecoveryCandidates(long afterId, Pageable page);
+    @Query("""
             select count(pay) from ParticipationPayment pay, Participation t
             where pay.participationId=t.id and t.id=:id and pay.paymentMethodType=USDC
               and pay.status in (WAITING,ACTION_REQUIRED,FAILED) and t.status=PAYMENT_PENDING

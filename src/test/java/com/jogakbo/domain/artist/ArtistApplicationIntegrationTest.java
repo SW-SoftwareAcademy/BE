@@ -237,6 +237,9 @@ class ArtistApplicationIntegrationTest {
         mvc.perform(get("/api/v1/notifications").header("Authorization", fan)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unreadCount").value(1))
                 .andExpect(jsonPath("$.data.content[0].target.id").value(id));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operation_audit_logs WHERE category='APPLICATION' AND target_id=?", Long.class, id)).isEqualTo(1);
+        mvc.perform(get("/api/v1/admin/audit-logs").header("Authorization", admin).param("category", "APPLICATION").param("keyword", publicName))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].targetId").value(id));
         assertThat(jdbc.queryForObject("SELECT reviewed_by FROM artist_requests WHERE id = ?", Long.class, id)).isPositive();
     }
 
@@ -251,6 +254,7 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(decide(admin, id, "REJECTED", 0, Map.of("reasonCode", "OTHER", "description", "사이트 링크를 제출해 주세요.")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("REJECTED"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operation_audit_logs WHERE category='APPLICATION' AND target_id=? AND action_type='REJECTED'", Long.class, id)).isEqualTo(1);
         mvc.perform(get(MINE).header("Authorization", artist)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.rejection.description").value("사이트 링크를 제출해 주세요."));
         mvc.perform(get("/api/v1/notifications").header("Authorization", artist)).andExpect(status().isOk())
@@ -380,6 +384,7 @@ class ArtistApplicationIntegrationTest {
                 .andExpect(jsonPath("$.data.after.romanizedName").value(expected));
         mvc.perform(changeDecision(admin, requestId, Map.of("decision", "APPROVED", "expectedVersion", 1)))
                 .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operation_audit_logs WHERE category='CHANGE_REQUEST' AND target_id=?", Long.class, requestId)).isEqualTo(1);
         mvc.perform(get("/api/v1/artists/{id}", artistId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value(updated))
                 .andExpect(jsonPath("$.data.romanizedName").value(expected));

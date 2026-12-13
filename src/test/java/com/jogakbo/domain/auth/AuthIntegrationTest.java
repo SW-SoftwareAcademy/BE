@@ -46,6 +46,58 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @org.springframework.context.annotation.Import(AuthIntegrationTest.ProtectedEndpoint.class)
 class AuthIntegrationTest {
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired com.jogakbo.domain.member.repository.MemberSanctionRepository sanctions;
+
+    @Test void googleLoginReadsSuspensionCommittedAfterItsFirstSnapshot() throws Exception {
+        publishTerms();
+        var begin=beginGoogle("snapshot-google","snapshot-google@example.test");
+        postJson("/google/signup",googleSignupBody(begin.path("signupToken").asText()),201);
+        long memberId=members.findByEmail("snapshot-google@example.test").orElseThrow().getId();
+        long tokens=refreshTokens.count();
+        var newTransaction=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var sanctionId=new java.util.concurrent.atomic.AtomicReference<Long>();
+        org.mockito.Mockito.when(google.verify("google-credential")).thenAnswer(invocation->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())
+                    .isEqualTo(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            assertThat(jdbc.queryForObject("select status from members where id=?",String.class,memberId)).isEqualTo("ACTIVE");
+            newTransaction.executeWithoutResult(tx->{
+                var member=members.findLockedById(memberId).orElseThrow();
+                var until=LocalDateTime.now().plusDays(7);member.suspend(until);
+                sanctionId.set(sanctions.saveAndFlush(com.jogakbo.domain.member.entity.MemberSanction.suspension(memberId,
+                        com.jogakbo.domain.member.entity.MemberSanction.Duration.DAYS_7,"새로 확정된 정지",until,null,null,null,LocalDateTime.now())).getId());
+            });
+            return new com.jogakbo.domain.auth.google.GoogleTokenPayload("snapshot-google","snapshot-google@example.test",true,"Google",null,"ko");
+        });
+        try {
+            var result=postJson("/google",Map.of("credential","google-credential"),403);
+            assertThat(result.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+            assertThat(result.path("reason").asText()).isEqualTo("새로 확정된 정지");
+            assertThat(result.path("suspendedUntil").asText()).isNotBlank();
+            assertThat(refreshTokens.count()).isEqualTo(tokens);
+        } finally {if(sanctionId.get()!=null)sanctions.deleteById(sanctionId.get());}
+    }
+
+    @Test
+    void verifiedGoogleLoginReturnsSuspensionDetailsWithoutIssuingAnotherSession() throws Exception {
+        publishTerms();
+        var begin=beginGoogle("suspended-google","suspended-google@example.test");
+        postJson("/google/signup",googleSignupBody(begin.path("signupToken").asText()),201);
+        var member=members.findByEmail("suspended-google@example.test").orElseThrow();
+        var until=LocalDateTime.now().plusDays(7);member.suspend(until);members.saveAndFlush(member);
+        var sanction=sanctions.saveAndFlush(com.jogakbo.domain.member.entity.MemberSanction.suspension(member.getId(),
+                com.jogakbo.domain.member.entity.MemberSanction.Duration.DAYS_7,"이용 정책 안내",until,null,null,null,LocalDateTime.now()));
+        try {
+            long tokens=refreshTokens.count();
+            var result=postJson("/google",Map.of("credential","google-credential"),403);
+            assertThat(result.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+            assertThat(result.path("reason").asText()).isEqualTo("이용 정책 안내");
+            assertThat(result.path("indefinite").asBoolean()).isFalse();
+            assertThat(result.path("suspendedUntil").asText()).isNotBlank();
+            assertThat(refreshTokens.count()).isEqualTo(tokens);
+        } finally {sanctions.delete(sanction);}
+    }
     @org.springframework.web.bind.annotation.RestController
     static class ProtectedEndpoint {
         @org.springframework.web.bind.annotation.GetMapping("/protected")
@@ -406,8 +458,7 @@ class AuthIntegrationTest {
         String old = requestReset();
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"user@example.com\"}"))
-                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
-                .andExpect(jsonPath("$.code").value("AUTH429_03"));
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Retry-After"));
         allowResetResend();
         String current = requestReset();
         assertThat(current).isNotEqualTo(old);
@@ -451,7 +502,7 @@ class AuthIntegrationTest {
                 .when(resetMail).send(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"user@example.com\"}"))
-                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("AUTH500_03"));
+                .andExpect(status().isOk());
         postJson("/password-reset-tokens/verify", Map.of("token", old), 200);
         assertThat(resetTokens.count()).isEqualTo(1);
         assertThat(members.findByEmail("user@example.com").orElseThrow().getPasswordResetSentAt())
@@ -459,12 +510,16 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void resetDistinguishesMissingAndGoogleOnlyAccountAndRejectsOtherTokenTypes() throws Exception {
-        postJson("/password-reset-requests", Map.of("email", "absent@example.com"), 404);
+    void resetConcealsMissingAndGoogleOnlyAccountsAndRejectsOtherTokenTypes() throws Exception {
+        JsonNode absent = postJson("/password-reset-requests", Map.of("email", "absent@example.com"), 200);
         members.save(Member.createGoogle("google@example.com", "subject", "GoogleFan", null));
         mvc.perform(post("/api/v1/auth/password-reset-requests").contentType("application/json")
                         .content("{\"email\":\"google@example.com\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH409_06"));
+                .andExpect(status().isOk());
+        assertThat(postJson("/password-reset-requests", Map.of("email", "google@example.com"), 200)).isEqualTo(absent);
+        assertThat(postJson("/password-reset-requests", Map.of("email", "user@example.com"), 200)).isEqualTo(absent);
+        assertThat(postJson("/password-reset-requests", Map.of("email", "user@example.com"), 200)).isEqualTo(absent);
+        allowResetResend();
         JsonNode session = login();
         postJson("/password-reset-tokens/verify", Map.of("token", session.path("refreshToken").asText()), 400);
         String reset = requestReset();
@@ -476,7 +531,7 @@ class AuthIntegrationTest {
     void parallelResetConsumesTokenOnceAndParallelMailRequestSendsOnce() throws Exception {
         Map<String, Object> mailRequest = Map.of("email", "user@example.com");
         assertThat(parallelPosts("/password-reset-requests", mailRequest, mailRequest))
-                .containsExactlyInAnyOrder(200, 429);
+                .containsExactlyInAnyOrder(200, 200);
         org.mockito.ArgumentCaptor<String> token = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(resetMail).send(org.mockito.ArgumentMatchers.eq("user@example.com"), token.capture());
         Map<String, Object> body = Map.of("token", token.getValue(), "password", "newPassword1", "passwordConfirm", "newPassword1");
@@ -491,7 +546,10 @@ class AuthIntegrationTest {
         members.save(member);
         mvc.perform(get("/protected").header("Authorization", "Bearer " + session.path("accessToken").asText()))
                 .andExpect(status().isUnauthorized());
-        postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 403);
+        assertThat(postJson("/login",Map.of("email","user@example.com","password","wrong"),401).has("accountStatus")).isFalse();
+        var suspended = postJson("/login", Map.of("email", "user@example.com", "password", "password1"), 403);
+        assertThat(suspended.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+        assertThat(suspended.path("indefinite").asBoolean()).isTrue();
         postJson("/tokens/refresh", Map.of("refreshToken", session.path("refreshToken").asText()), 403);
         ReflectionTestUtils.setField(member, "status", com.jogakbo.domain.member.entity.MemberStatus.ACTIVE);
         members.save(member);

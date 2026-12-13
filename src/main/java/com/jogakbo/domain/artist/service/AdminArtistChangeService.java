@@ -42,6 +42,7 @@ public class AdminArtistChangeService {
     private static final Set<ProjectStatus> ACTIVE_PROJECTS =
             Set.of(ProjectStatus.RECRUITING, ProjectStatus.PAYMENT, ProjectStatus.PRODUCTION);
 
+    private final com.jogakbo.domain.common.repository.OperationAuditLogRepository auditLogs;
     private final MemberAccess access;
     private final MemberRepository members;
     private final ArtistRepository artists;
@@ -88,7 +89,7 @@ public class AdminArtistChangeService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminArtistChangeResponse.Reviewed decide(Long adminId, Long requestId, ArtistChangeDecision input) {
-        access.findAdmin(adminId);
+        var admin = access.findAdmin(adminId);
         var target = requests.findChangeTarget(requestId, CHANGE_TYPES).orElseThrow(AdminArtistChangeService::notFound);
         Long memberId = target.getMemberId();
         Member member = members.findLockedById(memberId).orElseThrow(AdminArtistChangeService::notFound);
@@ -124,6 +125,11 @@ public class AdminArtistChangeService {
         notifications.publish(memberId, new NotificationPublisher.Notice(Notification.Type.ARTIST_CHANGE_RESULT,
                 Notification.TargetType.ARTIST, artist.getId(), NotificationPublisher.PushPreference.GENERAL, null),
                 language -> resultText(language, approved, reason));
+        auditLogs.save(com.jogakbo.domain.common.entity.OperationAuditLog.operation(
+                "CHANGE_REQUEST", approved ? "APPROVED" : "REJECTED", "ARTIST_CHANGE_REQUEST", requestId,
+                artist.getArtistName(), adminId, admin.getNickname(),
+                approved ? "승인" : "반려", reason,
+                java.util.Map.of("status", "PENDING"), java.util.Map.of("status", state.name()), null, null));
         return new AdminArtistChangeResponse.Reviewed(requestId, state, artist.getId(), now, affectedProjects);
     }
 

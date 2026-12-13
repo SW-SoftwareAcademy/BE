@@ -90,7 +90,7 @@ public class AuthController {
     private final AvailabilityService availabilityService;
     private final PasswordResetService passwordResetService;
 
-    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다.",
+    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다. 비밀번호가 올바른 정지 계정은 AUTH403_01과 data.accountStatus=SUSPENDED, reason(없으면null), suspendedUntil(무기한이면null), indefinite를 반환합니다. 토큰은 발급하지 않으며 잘못된 비밀번호에는 정지 정보를 제공하지 않습니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = """
                             {"email": "example@gmail.com", "password": "Test1234"}
@@ -236,7 +236,7 @@ public class AuthController {
     }
 
     @Operation(summary = "비밀번호 재설정 메일 요청",
-            description = "등록한 이메일로 비밀번호 재설정 링크를 보냅니다.",
+            description = "비밀번호 재설정 요청을 접수합니다. 가입 여부·가입 방식·계정 상태·재발송 제한·메일 발송 결과와 관계없이 같은 성공 응답을 반환합니다. 재발송은 서버에서 60초 간격으로 제한하며, 재설정 가능한 계정에만 링크를 보냅니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = TEST_EMAIL_EXAMPLE))))
     @PostMapping("/password-reset-requests")

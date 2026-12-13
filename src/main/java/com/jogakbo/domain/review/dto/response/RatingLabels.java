@@ -9,6 +9,9 @@ final class RatingLabels {
     private record Label(String en, String ja) {}
     private static final Map<String, Label> LABELS = Map.of(
             "만족해요", new Label("Satisfied", "満足しています"),
+            "보통이에요", new Label("Average", "普通です"),
+            "아쉬워요", new Label("Disappointed", "残念でした"),
+            "많이 늦었어요", new Label("Very late", "かなり遅れました"),
             "기대와 달라요", new Label("Not what I expected", "期待と違いました"),
             "잘 지켰어요", new Label("On schedule", "予定どおりでした"),
             "조금 늦었어요", new Label("A little late", "少し遅れました"),
