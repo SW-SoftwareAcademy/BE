@@ -21,6 +21,22 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
         jdbc.update("update project_countries set shipped_at=? where project_id=?",LocalDateTime.now().minusDays(3),p);creator.repair(p);
         return jdbc.queryForObject("select id from settlements where project_id=?",Long.class,p);
     }
+    @Test void releaseHoldPreservesMoneyAndAuditAndIsIdempotent()throws Exception{
+        String admin=admin();long s=settlement();
+        long amount=jdbc.queryForObject("select card_net from settlements where id=?",Long.class,s);
+        call(admin,s,"hold","hold-for-release",Map.of("reason","검토","expectedVersion",0),200);
+        mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin)).andExpect(jsonPath("$.data.allowedActions",org.hamcrest.Matchers.hasItem("RELEASE_HOLD")));
+        var request=Map.of("reason","확인 완료","expectedVersion",1);
+        var result=call(admin,s,"hold-release","release",request,200);
+        assertThat(result.path("status").asText()).isEqualTo("WAITING");
+        assertThat(call(admin,s,"hold-release","release",request,200)).isEqualTo(result);
+        call(admin,s,"hold-release","release",Map.of("reason","다른사유","expectedVersion",1),409);
+        call(admin,s,"hold-release","release-new",Map.of("reason","다시","expectedVersion",2),409);
+        call(bearer(saveMember(MemberType.FAN)),s,"hold-release","unauthorized",request,403);
+        assertThat(jdbc.queryForObject("select card_net from settlements where id=?",Long.class,s)).isEqualTo(amount);
+        assertThat(jdbc.queryForObject("select card_paid_at from settlements where id=?",LocalDateTime.class,s)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from operation_audit_logs where target_id=? and action_type='SETTLEMENT_HOLD_RELEASED'",Long.class,s)).isEqualTo(1);
+    }
     void account(long s)throws Exception{
         long p=jdbc.queryForObject("select project_id from settlements where id=?",Long.class,s);
         mvc.perform(put(PayoutAccountIntegrationTest.URL).header("Authorization",owner(p)).contentType(MediaType.APPLICATION_JSON)
@@ -69,9 +85,17 @@ class AdminSettlementIntegrationTest extends ReportTestSupport {
         call(admin,s,"bank-payout-confirmation","missing",Map.of("bankTransferConfirmed",true,"expectedVersion",0),409);
         call(admin,s,"payout-account-request","request",Map.of("expectedVersion",0),201);
         call(admin,s,"payout-account-request","request",Map.of("expectedVersion",0),201);
-        call(admin,s,"payout-account-request","request2",Map.of("expectedVersion",1),409);
+        var cooldown=call(admin,s,"payout-account-request","request2",Map.of("expectedVersion",1),429);
+        assertThat(cooldown.path("reason").asText()).isEqualTo("COOLDOWN");
+        assertThat(cooldown.path("nextAvailableAt").asText()).isNotBlank();
+        call(admin,s,"payout-account-request","stale",Map.of("expectedVersion",0),409);
+        mvc.perform(get("/api/v1/admin/settlements/"+s).header("Authorization",admin))
+                .andExpect(jsonPath("$.data.nextAccountRequestAvailableAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.allowedActions",org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("REQUEST_PAYOUT_ACCOUNT"))));
+        jdbc.update("update settlements set account_requested_at=? where id=?",LocalDateTime.now().minusHours(24).minusSeconds(1),s);
+        call(admin,s,"payout-account-request","after-window",Map.of("expectedVersion",1),201);
         account(s);
-        call(admin,s,"bank-payout-confirmation","future",Map.of("bankTransferConfirmed",true,"paidAt",LocalDateTime.now().plusDays(1),"expectedVersion",1),400);
+        call(admin,s,"bank-payout-confirmation","future",Map.of("bankTransferConfirmed",true,"paidAt",LocalDateTime.now().plusDays(1),"expectedVersion",2),400);
         call(bearer(saveMember(MemberType.FAN)),s,"hold","forbidden",Map.of("reason","x","expectedVersion",1),403);
     }
     @Test void concurrentConfirmRecordsOnlyOnce()throws Exception{

@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ProjectStudioQuery {
-    public enum State { ALL, SURVEY, SURVEY_CLOSED, RECRUITING, PAYMENT, PAYMENT_COMPLETE, PRODUCTION, PRODUCTION_COMPLETE, SHIPPED, FAILED, ENDED }
+    public enum State { ALL, SURVEY, SURVEY_CLOSED, RECRUITING, PAYMENT, PAYMENT_COMPLETE, PRODUCTION, PRODUCTION_COMPLETE, SHIPPED, FAILED, ENDED, DECISION_REQUIRED }
     public enum PaymentFilter { ALL, PENDING, PAID }
     private static final Set<ProjectStatus> ENDED = EnumSet.of(ProjectStatus.SHIPPED, ProjectStatus.FAILED, ProjectStatus.TAKEN_DOWN);
     private final ProjectStudioAccess access;
@@ -122,7 +122,8 @@ public class ProjectStudioQuery {
         var content = slice.stream().map(entry -> entry.survey()
                 ? surveyItem(surveyById.get(entry.id()), surveyTotals.get(entry.id()), false, now)
                 : projectItems.get(entry.id())).toList();
-        return new StudioProjectResponse.Search(content, PageInfo.from(new PageImpl<>(content, page, entries.size())), null, null);
+        return new StudioProjectResponse.Search(content, PageInfo.from(new PageImpl<>(content, page, entries.size())),
+                Map.of("DECISION_REQUIRED", projects.count(owned.and(stateFilter(State.DECISION_REQUIRED)))), null);
     }
 
     private record StudioEntry(Long id, boolean survey, LocalDateTime createdAt, LocalDateTime deadline) {}
@@ -234,6 +235,7 @@ public class ProjectStudioQuery {
             chips.put("PAYMENT",tabs.get("PAYMENT"));chips.put("PAYMENT_COMPLETE",tabs.get("PAYMENT_COMPLETE"));
             chips.put("PRODUCTION",tabs.get("PRODUCTION")+tabs.get("PRODUCTION_COMPLETE"));chips.put("ENDED",tabs.get("ENDED")+endedSurveys);
             chips.put("ALL",chips.values().stream().mapToLong(Long::longValue).sum());chips.put("ATTENTION",tabs.get("ATTENTION"));
+            chips.put("DECISION_REQUIRED",tabs.get("DECISION_REQUIRED"));
         }
         return new StudioProjectResponse.Search(content, PageInfo.from(pageRows), tabs, chips);
     }
@@ -262,7 +264,8 @@ public class ProjectStudioQuery {
                     pendingShipments.contains(project.getId()), thumbnail(project),
                     admin ? project.getArtist().getId() : null, admin ? project.getArtist().getArtistName() : null,
                     admin ? project.getAchievementRate() : null, admin ? project.getExpectedShippingDate() : null,
-                    admin ? reasons(project, paidAmount(payment), today) : null, null, null, null, project.getFundingEndAt()));
+                    admin ? reasons(project, paidAmount(payment), today) : null, null, null, null, project.getFundingEndAt(),
+                    project.getStatus()==ProjectStatus.FAILED && project.getFailureDecisionPendingAt()!=null));
         }
         return items;
     }
@@ -273,7 +276,7 @@ public class ProjectStudioQuery {
                 survey.getImageUrls().isEmpty() ? null : survey.getImageUrls().getFirst(),
                 admin ? survey.getArtist().getId() : null, admin ? survey.getArtist().getArtistName() : null,
                 null, null, admin ? List.of() : null, survey.getDeadline(),
-                total == null ? 0L : total.getRespondentCount(), total == null ? 0L : total.getRequestedQuantity(), null);
+                total == null ? 0L : total.getRespondentCount(), total == null ? 0L : total.getRequestedQuantity(), null, false);
     }
 
     private Set<Long> legacyPaymentRisks(Specification<Project> base) {
@@ -396,6 +399,8 @@ public class ProjectStudioQuery {
             case SHIPPED -> cb.equal(root.get("status"), ProjectStatus.SHIPPED);
             case FAILED -> cb.equal(root.get("status"), ProjectStatus.FAILED);
             case ENDED -> root.get("status").in(ENDED);
+            case DECISION_REQUIRED -> cb.and(cb.equal(root.get("status"),ProjectStatus.FAILED),
+                    cb.isNotNull(root.get("failureDecisionPendingAt")),root.get("failureReason").in("GOAL_NOT_REACHED","PAYMENT_INCOMPLETE"));
         };
     }
 

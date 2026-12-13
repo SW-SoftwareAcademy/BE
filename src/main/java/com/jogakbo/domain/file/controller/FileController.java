@@ -41,7 +41,7 @@ public class FileController {
     public BaseResponse<FileUploadResponse> upload(@AuthenticationPrincipal Long memberId,
                                                    @Parameter(description = "업로드할 파일 1개")
                                                    @RequestPart("file") MultipartFile file,
-                                                   @Parameter(description = "파일을 사용할 곳에 맞는 업로드 용도", schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE", "POST_IMAGE", "ARTIST_PORTFOLIO"},
+                                                   @Parameter(description = "파일을 사용할 곳에 맞는 업로드 용도", schema = @Schema(allowableValues = {"PROFILE_IMAGE", "ARTIST_PROFILE_IMAGE", "ARTIST_COVER_IMAGE", "PROJECT_IMAGE", "POST_IMAGE", "REVIEW_IMAGE", "ARTIST_PORTFOLIO"},
                                                            defaultValue = "PROFILE_IMAGE"))
                                                    @RequestParam String purpose,
                                                    MultipartHttpServletRequest request) {

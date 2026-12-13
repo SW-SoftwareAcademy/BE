@@ -90,7 +90,7 @@ public class AuthController {
     private final AvailabilityService availabilityService;
     private final PasswordResetService passwordResetService;
 
-    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다.",
+    @Operation(summary = "이메일 로그인", description = "이메일과 비밀번호로 로그인합니다. 비밀번호가 올바른 정지 계정은 AUTH403_01과 data.accountStatus=SUSPENDED, reason(없으면null), suspendedUntil(무기한이면null), indefinite를 반환합니다. 토큰은 발급하지 않으며 잘못된 비밀번호에는 정지 정보를 제공하지 않습니다.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     content = @Content(examples = @ExampleObject(value = """
                             {"email": "example@gmail.com", "password": "Test1234"}

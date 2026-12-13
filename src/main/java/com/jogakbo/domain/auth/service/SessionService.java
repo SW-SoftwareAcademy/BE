@@ -26,12 +26,13 @@ public class SessionService {
     private final JwtTokenProvider jwtTokenProvider;
     private final ApplicationEventPublisher events;
     private final com.jogakbo.domain.member.service.MemberSuspensionExpiry suspensionExpiry;
+    private final com.jogakbo.domain.member.repository.MemberSanctionRepository sanctions;
 
     @Transactional
     public SessionResponse create(Member member) {
         Member locked = memberRepository.findLockedById(member.getId()).orElseThrow();
         suspensionExpiry.restoreIfExpired(locked);
-        requireActive(locked);
+        requireAvailableForLogin(locked);
         revoke(locked);
         locked.updateActiveSession(UUID.randomUUID().toString());
         return issue(locked);
@@ -107,5 +108,18 @@ public class SessionService {
         if (member.getStatus() != MemberStatus.ACTIVE) {
             throw new CustomException(AuthErrorCode.ACCOUNT_UNAVAILABLE);
         }
+    }
+
+    /** 비밀번호 또는 Google 신원 확인을 마친 로그인 경로에서만 호출한다. */
+    public void requireAvailableForLogin(Member member) {
+        if(member.getStatus()==MemberStatus.SUSPENDED){
+            var data=new java.util.LinkedHashMap<String,Object>();
+            data.put("accountStatus","SUSPENDED");
+            data.put("reason",sanctions.findFirstByMemberIdAndTypeOrderByCreatedAtDescIdDesc(member.getId(),
+                    com.jogakbo.domain.member.entity.MemberSanction.Type.SUSPENSION).map(s->s.getReason()).orElse(null));
+            data.put("suspendedUntil",member.getSuspendedUntil());data.put("indefinite",member.getSuspendedUntil()==null);
+            throw new CustomException(AuthErrorCode.ACCOUNT_UNAVAILABLE,data);
+        }
+        requireActive(member);
     }
 }

@@ -25,7 +25,9 @@ public final class ArtistSettlementResponses {
                       @Schema(description = "카드 순액(원)", example = "216000", nullable = true) Long netAmount,
                       @Schema(description = "출항(제작 완료) 시각", nullable = true) LocalDateTime departedAt,
                       @Schema(description = "계좌 입금 완료 시각", nullable = true) LocalDateTime bankPaidAt,
-                      String thumbnailUrl, @Schema(example = "30", nullable = true) Long paidQuantity) {}
+                      String thumbnailUrl, @Schema(example = "30", nullable = true) Long paidQuantity,
+                      @Schema(description = "공동제작 원본 상태. 정산 status와 별개") com.jogakbo.domain.project.entity.ProjectStatus projectStatus,
+                      @Schema(description = "공동제작 진행 표시 상태. 정산 status와 별개") String projectDisplayState) {}
 
     @Schema(name = "ArtistSettlementSummary")
     public record Summary(@Schema(description = "정산 대기 카드 순액(원)", example = "216000") long waitingAmount,

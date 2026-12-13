@@ -122,7 +122,7 @@ public class ProjectInquiryService {
                     return new ProjectInquiryResponses.ArtistItem(i.getId(), p.getTitle(),
                             ProjectInquiryResponses.CATEGORY, i.getStatus(),
                             i.getCreatedAt(), i.getAnsweredAt(), i.getWriter().getNickname(), i.getWriter().getMemberType().name(), i.getWriter().getId(),
-                            p.getTitle(), p.getId(), i.isSecret());
+                            p.getTitle(), p.getId(), i.isSecret(), i.getContent());
                 }).toList();
         return new ProjectInquiryResponses.ArtistPage(rows, pageInfo(page, size, total),
                 counts(null, artist.getId()));

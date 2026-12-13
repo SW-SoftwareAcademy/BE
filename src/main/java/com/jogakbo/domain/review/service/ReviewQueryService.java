@@ -66,7 +66,7 @@ public class ReviewQueryService {
             return new ReviewPage.Item(r.getId(), reviewers.get(r.getParticipation().getMemberId()),
                     new ReviewPage.Ratings(r.getGoodsRating(), r.getScheduleRating(), r.getCommunicationRating()), r.getContent(),
                     new ReviewPage.Project(project.getId(), project.getTitle(), images == null || images.isEmpty() ? null : images.getFirst(),
-                            project.getArtist().getArtistName()), r.getCreatedAt(), r.getHelpfulCount(), helpful.contains(r.getId()));
+                            project.getArtist().getArtistName()), r.getCreatedAt(), r.getHelpfulCount(), helpful.contains(r.getId()),r.getImageUrls());
         }).toList();
         return new ReviewPage(summary, items, PageInfo.from(page));
     }

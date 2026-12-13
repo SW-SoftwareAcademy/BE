@@ -85,7 +85,7 @@ class FileIntegrationTest {
         assertThat(upload.at("/requestBody/content/multipart~1form-data/schema/properties/file/description").asText()).isNotBlank();
         JsonNode purposeSchema = purpose.path("schema");
         assertThat(purposeSchema.path("enum").toString())
-                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"POST_IMAGE\",\"ARTIST_PORTFOLIO\"]");
+                .isEqualTo("[\"PROFILE_IMAGE\",\"ARTIST_PROFILE_IMAGE\",\"ARTIST_COVER_IMAGE\",\"PROJECT_IMAGE\",\"POST_IMAGE\",\"REVIEW_IMAGE\",\"ARTIST_PORTFOLIO\"]");
         assertThat(purposeSchema.path("default").asText()).isEqualTo("PROFILE_IMAGE");
     }
 
