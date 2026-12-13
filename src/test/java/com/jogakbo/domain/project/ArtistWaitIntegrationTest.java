@@ -10,6 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ArtistWaitIntegrationTest extends ProjectFeatureTestSupport {
     private static final String URL="/api/v1/artist-waits";
+    @Test void namesThatComposeOnlyAfterLowercasingShareTheSameWait() throws Exception {
+        String suffix=UUID.randomUUID().toString(),token=bearer(saveMember(MemberType.FAN));
+        mvc.perform(put(URL).param("name","J\u030c"+suffix).header("Authorization",token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(1));
+        mvc.perform(put(URL).param("name","\u01f0"+suffix).header("Authorization",token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(1));
+        mvc.perform(delete(URL).param("name","\u01f0"+suffix).header("Authorization",token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(0));
+    }
     @Test void persistsRealCountsWithUnicodeNormalizationAndOwnerOnlyCancellation() throws Exception {
         String name="Ｍｉｎｔ　Ｆｏｘ "+UUID.randomUUID(), normalized=java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
         String first=bearer(saveMember(MemberType.FAN)), second=bearer(saveMember(MemberType.FAN));

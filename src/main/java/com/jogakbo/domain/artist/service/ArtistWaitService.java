@@ -45,7 +45,7 @@ public class ArtistWaitService {
         return value;
     }
     private static String key(String name) {
-        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(name.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8)));}
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Normalizer.normalize(name.toLowerCase(Locale.ROOT),Normalizer.Form.NFKC).getBytes(StandardCharsets.UTF_8)));}
         catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
 }
