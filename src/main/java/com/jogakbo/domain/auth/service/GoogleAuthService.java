@@ -28,7 +28,7 @@ public class GoogleAuthService {
     private final SignupService signupService;
     private final SessionService sessionService;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public GoogleLoginResponse login(GoogleLoginRequest request) {
         GoogleTokenPayload payload = googleTokenVerifier.verify(request.credential());
         validatePayload(payload);

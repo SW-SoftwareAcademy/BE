@@ -46,7 +46,38 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @org.springframework.context.annotation.Import(AuthIntegrationTest.ProtectedEndpoint.class)
 class AuthIntegrationTest {
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired com.jogakbo.domain.member.repository.MemberSanctionRepository sanctions;
+
+    @Test void googleLoginReadsSuspensionCommittedAfterItsFirstSnapshot() throws Exception {
+        publishTerms();
+        var begin=beginGoogle("snapshot-google","snapshot-google@example.test");
+        postJson("/google/signup",googleSignupBody(begin.path("signupToken").asText()),201);
+        long memberId=members.findByEmail("snapshot-google@example.test").orElseThrow().getId();
+        long tokens=refreshTokens.count();
+        var newTransaction=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        newTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var sanctionId=new java.util.concurrent.atomic.AtomicReference<Long>();
+        org.mockito.Mockito.when(google.verify("google-credential")).thenAnswer(invocation->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())
+                    .isEqualTo(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            assertThat(jdbc.queryForObject("select status from members where id=?",String.class,memberId)).isEqualTo("ACTIVE");
+            newTransaction.executeWithoutResult(tx->{
+                var member=members.findLockedById(memberId).orElseThrow();
+                var until=LocalDateTime.now().plusDays(7);member.suspend(until);
+                sanctionId.set(sanctions.saveAndFlush(com.jogakbo.domain.member.entity.MemberSanction.suspension(memberId,
+                        com.jogakbo.domain.member.entity.MemberSanction.Duration.DAYS_7,"새로 확정된 정지",until,null,null,null,LocalDateTime.now())).getId());
+            });
+            return new com.jogakbo.domain.auth.google.GoogleTokenPayload("snapshot-google","snapshot-google@example.test",true,"Google",null,"ko");
+        });
+        try {
+            var result=postJson("/google",Map.of("credential","google-credential"),403);
+            assertThat(result.path("accountStatus").asText()).isEqualTo("SUSPENDED");
+            assertThat(result.path("reason").asText()).isEqualTo("새로 확정된 정지");
+            assertThat(result.path("suspendedUntil").asText()).isNotBlank();
+            assertThat(refreshTokens.count()).isEqualTo(tokens);
+        } finally {if(sanctionId.get()!=null)sanctions.deleteById(sanctionId.get());}
+    }
 
     @Test
     void verifiedGoogleLoginReturnsSuspensionDetailsWithoutIssuingAnotherSession() throws Exception {
