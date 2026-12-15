@@ -40,8 +40,10 @@ import static com.jogakbo.domain.participation.service.CardCheckoutPolicy.payabl
 
 @Service
 public class CardCheckoutService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CardCheckoutService.class);
     private static final String PAYMENT_PREFIX = "jogakbocard";
     private static final Pattern CARD_LAST_FOUR = Pattern.compile("[0-9]{4}$");
+    private final com.jogakbo.domain.common.repository.OperationAuditLogRepository auditLogs;
     private final MemberAccess members;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
@@ -53,7 +55,8 @@ public class CardCheckoutService {
 
     CardCheckoutService(MemberAccess members, ParticipationRepository tickets, ParticipationPaymentRepository payments,
                         ProjectRepository projects, PaymentLifecycleService lifecycle, PortOneCheckoutClient portOne,
-                        ExchangeRates exchangeRates, PlatformTransactionManager transactionManager) {
+                        ExchangeRates exchangeRates, PlatformTransactionManager transactionManager, com.jogakbo.domain.common.repository.OperationAuditLogRepository auditLogs) {
+        this.auditLogs = auditLogs;
         this.members = members;
         this.tickets = tickets;
         this.payments = payments;
@@ -267,7 +270,7 @@ public class CardCheckoutService {
             return outcome(payment, CardCheckout.State.CANCELLED);
         }
         if ("CANCELLED".equals(remoteStatus)) {
-            payment.recordCardApprovalForReview(now);
+            review(payment, gateway, now);
             return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
         }
         if (ParticipationPayment.CARD_APPROVAL_CANCELLED.equals(payment.getLastFailureCode())) {
@@ -280,7 +283,7 @@ public class CardCheckoutService {
         if ("PAID".equals(remoteStatus)) {
             LocalDateTime paidAt = paymentTime(gateway, "paidAt");
             if (!matchesCardOrder(gateway, payment) || paidAt == null || paidAt.isAfter(now) || paidAt.isBefore(payment.getCreatedAt())) {
-                payment.recordCardApprovalForReview(now);
+                review(payment, gateway, now);
                 return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
             }
             boolean approvalAmountMatches = matchesAmount(gateway, payment)
@@ -288,7 +291,7 @@ public class CardCheckoutService {
             boolean validApproval = approvalAmountMatches && paidAt.isBefore(deadline(project, payment));
             if (validApproval && ticket.getStatus() == ParticipationStatus.EXPIRED) {
                 // Expiry can release the seat for a different fan.
-                payment.recordCardApprovalForReview(now);
+                review(payment, gateway, now);
                 return outcome(payment, CardCheckout.State.REVIEW_REQUIRED);
             }
             if (!validApproval || !payable(ticket, project)) {
@@ -310,6 +313,102 @@ public class CardCheckoutService {
             return outcome(payment, CardCheckout.State.FAILED);
         }
         return outcome(payment, CardCheckout.State.WAITING);
+    }
+
+    private void review(ParticipationPayment payment, JsonNode gateway, LocalDateTime now) {
+        String reason;
+        var paidAt = gateway == null ? null : paymentTime(gateway, "paidAt");
+        if (gateway == null) reason = "PG_PAYMENT_NOT_FOUND";
+        else if (!matchesOrder(gateway, payment)) reason = "ORDER_STORE_OR_CHANNEL_MISMATCH";
+        else if (!"PaymentMethodCard".equals(gateway.path("method").path("type").asText())) reason = "METHOD_MISMATCH";
+        else if (!matchesAmount(gateway, payment)) reason = "CURRENCY_OR_AMOUNT_MISMATCH";
+        else if (paidAt == null) reason = "PAID_AT_MISSING";
+        else if (paidAt.isAfter(now)) reason = "PAID_AT_IN_FUTURE";
+        else if (paidAt.isBefore(payment.getCreatedAt())) reason = "PAID_AT_BEFORE_ORDER";
+        else reason = "CANCELLED_OR_SEAT_REVIEW";
+        log.warn("Card approval review paymentId={} reason={} paidAtAheadSeconds={}", payment.getId(), reason,
+                paidAt == null ? null : java.time.Duration.between(now, paidAt).getSeconds());
+        payment.recordCardApprovalForReview(now);
+    }
+
+    /**
+     * Administrator confirmation uses the same PG checks as the fan completion endpoint, including its
+     * automatic cancellation of an approval that is invalid for this order.
+     */
+    public CardCheckout.Result adminRecheck(Long adminId, long paymentId) {
+        members.findAdmin(adminId);
+        var reference = payments.findCardCheckoutReference(paymentId)
+                .filter(value -> isCardCheckout(value.getPgPaymentId())).orElseThrow(CardCheckoutService::missingPayment);
+        var result = synchronize(reference, true);
+        auditAdmin(adminId, paymentId, "CARD_APPROVAL_RECHECKED", "카드 승인 재확인", null, result.paymentStatus().name());
+        return result;
+    }
+
+    /**
+     * Only unconfirmed approvals may be cancelled here. Paid refunds use the refund workflow. An approval that
+     * would be confirmed by a re-check is refused so a valid payment is not cancelled by mistake.
+     */
+    public CardCheckout.Result adminCancelApproval(Long adminId, long paymentId, String reason) {
+        members.findAdmin(adminId);
+        var reference = payments.findCardCheckoutReference(paymentId)
+                .filter(value -> isCardCheckout(value.getPgPaymentId())).orElseThrow(CardCheckoutService::missingPayment);
+        portOne.requireConfigured();
+        JsonNode gateway = portOne.lookup(reference.getPgPaymentId()).orElse(null);
+        Boolean cancel = transactions.execute(status -> {
+            Project project = lockProject(reference.getProjectId());
+            Participation ticket = ownedTicket(reference.getParticipationId(), reference.getMemberId());
+            var payment = payment(reference.getParticipationId());
+            if (!reference.getPgPaymentId().equals(payment.getPgPaymentId()) || payment.hasBeenPaid()) throw adminConflict();
+            if (ParticipationPayment.CARD_APPROVAL_CANCELLED.equals(payment.getLastFailureCode())) return false;
+            if (!payment.isCardApprovalPending() || gateway == null || !matchesCardOrder(gateway, payment)
+                    || !matchesAmount(gateway, payment)) throw adminConflict();
+            if ("CANCELLED".equals(gateway.path("status").asText())) return false;
+            if (!"PAID".equals(gateway.path("status").asText())
+                    || !sameMinorAmount(gateway.path("amount").path("paid"), payment)) throw adminConflict();
+            LocalDateTime now = LocalDateTime.now();
+            if (ParticipationPayment.CARD_APPROVAL_REVIEW.equals(payment.getLastFailureCode())
+                    && approvalWouldBeConfirmed(gateway, payment, ticket, project, now)) {
+                throw new CustomException(ParticipationErrorCode.CARD_APPROVAL_CONFIRMABLE);
+            }
+            String before = String.valueOf(payment.getLastFailureCode());
+            payment.requestInvalidApprovalCancellation(now);
+            // The intent is stored with the state change: the provider call below can fail after this commits.
+            var admin = members.findAdmin(adminId);
+            auditLogs.save(com.jogakbo.domain.common.entity.OperationAuditLog.operation("PAYMENT",
+                    "CARD_APPROVAL_CANCELLATION_REQUESTED", "PAYMENT", paymentId, "카드 결제 " + paymentId, adminId,
+                    admin.getNickname(), "카드 승인 취소 요청", reason, java.util.Map.<String, Object>of("lastFailureCode", before),
+                    java.util.Map.<String, Object>of("lastFailureCode", ParticipationPayment.CARD_CANCELLATION_PENDING), null, null));
+            return true;
+        });
+        // Same provider idempotency key as automatic invalid-approval cancellation.
+        if (Boolean.TRUE.equals(cancel)) portOne.cancelInvalidApproval(reference.getPgPaymentId());
+        var result = synchronize(reference, true);
+        auditAdmin(adminId, paymentId, "CARD_APPROVAL_CANCELLATION_CHECKED", "카드 승인 취소 확인", reason, result.paymentStatus().name());
+        return result;
+    }
+
+    /** Mirrors the conditions under which reconcile() would confirm this PG approval as PAID. */
+    private boolean approvalWouldBeConfirmed(JsonNode gateway, ParticipationPayment payment, Participation ticket,
+                                             Project project, LocalDateTime now) {
+        LocalDateTime paidAt = paymentTime(gateway, "paidAt");
+        boolean amountMatches = matchesAmount(gateway, payment)
+                && (!"USD".equals(payment.checkoutCurrency()) || sameMinorAmount(gateway.path("amount").path("paid"), payment));
+        return paidAt != null && !paidAt.isAfter(now) && !paidAt.isBefore(payment.getCreatedAt()) && amountMatches
+                && paidAt.isBefore(deadline(project, payment)) && ticket.getStatus() != ParticipationStatus.EXPIRED
+                && payable(ticket, project);
+    }
+
+    private void auditAdmin(Long adminId, long paymentId, String action, String summary, String reason, String result) {
+        transactions.executeWithoutResult(status -> {
+            var admin = members.findAdmin(adminId);
+            auditLogs.save(com.jogakbo.domain.common.entity.OperationAuditLog.operation("PAYMENT", action, "PAYMENT", paymentId,
+                    "카드 결제 " + paymentId, adminId, admin.getNickname(), summary, reason, java.util.Map.of(),
+                    java.util.Map.of("checkoutState", result), null, null));
+        });
+    }
+
+    private static CustomException adminConflict() {
+        return new CustomException(ParticipationErrorCode.CARD_CHECKOUT_UNAVAILABLE);
     }
 
     private boolean matchesOrder(JsonNode gateway, ParticipationPayment payment) {

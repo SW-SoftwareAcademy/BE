@@ -14,6 +14,8 @@ public record TicketRefund(
         PaymentRefund.Status status,
         @Schema(description = "TAKEDOWN 공동제작 내림, PAYMENT_INCOMPLETE 결제 미달 실패, ESCROW_REFUND 체인 환불") PaymentRefund.Reason reason,
         @Schema(description = "환불 금액(원). 결제 합계 전액") int amount,
+        @Schema(description="회원 표시 통화로 환산한 환불 참고 금액. 실제 카드 취소/체인 통화는 바꾸지 않습니다")
+        com.jogakbo.global.common.PriceDisplay displayAmount,
         @Schema(description = "CARD_CANCEL 카드 취소, BANK_TRANSFER 계좌이체, USDC_ESCROW 체인 환불. 완료 전 null", nullable = true) PaymentRefund.CompletionMethod completionMethod,
         @Schema(description = "팬이 지금 환불 계좌를 입력·수정할 수 있는지") boolean accountInputAvailable,
         LocalDateTime accountRequestedAt,
@@ -25,9 +27,14 @@ public record TicketRefund(
                           LocalDateTime submittedAt) {}
 
     public static TicketRefund from(PaymentRefund refund) {
+        return from(refund, null);
+    }
+
+    public static TicketRefund from(PaymentRefund refund, com.jogakbo.global.common.ExchangeRates.DisplayQuote quote) {
         if (refund == null) return null;
         var status = refund.status();
         return new TicketRefund(refund.getId(), status, PaymentRefund.Reason.valueOf(refund.getReason()), refund.getAmountKrw(),
+                quote == null ? null : quote.price(refund.getAmountKrw()),
                 refund.getCompletionMethod() == null ? null : PaymentRefund.CompletionMethod.valueOf(refund.getCompletionMethod()),
                 status == PaymentRefund.Status.ACCOUNT_REQUESTED || status == PaymentRefund.Status.ACCOUNT_SUBMITTED,
                 refund.getAccountRequestedAt(),

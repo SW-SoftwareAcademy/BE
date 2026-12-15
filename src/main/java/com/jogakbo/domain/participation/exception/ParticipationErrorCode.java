@@ -19,6 +19,7 @@ public enum ParticipationErrorCode implements BaseErrorCode {
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT404_01", "결제 수단을 찾을 수 없습니다."),
     PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PAYMENT404_02", "결제 정보를 찾을 수 없습니다."),
     CARD_CHECKOUT_UNAVAILABLE(HttpStatus.CONFLICT, "PAYMENT409_06", "지금은 이 뱃표를 카드로 결제할 수 없습니다."),
+    CARD_APPROVAL_CONFIRMABLE(HttpStatus.CONFLICT, "PAYMENT409_07", "이 승인은 지금 확인하면 결제가 확정됩니다. 승인 재확인을 먼저 사용해 주세요."),
     USDC_UNAVAILABLE(HttpStatus.CONFLICT, "PAYMENT409_05", "현재 위치에서는 USDC로 결제할 수 없습니다."),
     CARD_PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT503_01", "결제 대행사 응답을 확인하지 못했습니다."),
     CARD_CHARGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT503_02", "카드 청구 금액을 확정하지 못했습니다."),

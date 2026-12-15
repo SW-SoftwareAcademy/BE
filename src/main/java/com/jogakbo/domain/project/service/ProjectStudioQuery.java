@@ -328,10 +328,13 @@ public class ProjectStudioQuery {
             if (project.getProductionCompletedAt() == null) action.add("COMPLETE_PRODUCTION");
             if (stage.canShip()) action.add("SHIP_COUNTRY");
         }
+        boolean canRemind = project.getFailureDecisionPendingAt() == null
+                && project.isAcceptingWaitlist(LocalDateTime.now()) && nextReminderAvailableAt(project) == null
+                && !reminders.pending(id, LocalDateTime.now()).isEmpty();
         if(admin && project.getFailureDecisionPendingAt()==null){
             if(Set.of(ProjectStatus.RECRUITING,ProjectStatus.PAYMENT,ProjectStatus.PRODUCTION).contains(project.getStatus())) action.add("TAKE_DOWN");
             if(project.getStatus()==ProjectStatus.PRODUCTION)action.add("NOTIFY_ARTIST");
-            if(project.isAcceptingWaitlist(LocalDateTime.now()) && nextReminderAvailableAt(project)==null && !reminders.pending(id,LocalDateTime.now()).isEmpty())action.add("REMIND_PAYMENT");
+            if(canRemind)action.add("REMIND_PAYMENT");
         }
         String followUp=null;
         if(admin){
@@ -364,7 +367,7 @@ public class ProjectStudioQuery {
                 admin ? reasons(project, paid.getPaidAmount(), LocalDate.now()) : null,
                 admin ? new StudioProjectResponse.PaymentSummary(totals.getOrDefault(PaymentMethodType.CARD, 0L),
                         totals.getOrDefault(PaymentMethodType.USDC, 0L)) : null, admin ? pending : null, admin ? List.of() : null,
-                display(project).name(), project.getFailureReason(), nextReminderAvailableAt(project), followUp);
+                display(project).name(), project.getFailureReason(), nextReminderAvailableAt(project), followUp, canRemind);
     }
 
     private static StudioProjectResponse.Destination destination(ShippingHub hub) {

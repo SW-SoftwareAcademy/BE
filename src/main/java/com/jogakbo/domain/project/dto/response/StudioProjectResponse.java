@@ -61,7 +61,8 @@ public final class StudioProjectResponse {
                          @Schema(description = "결제 다시 알리기를 다시 보낼 수 있는 시각. 지금 보낼 수 있거나 결제 진행 중이 아니면 null",
                                  example = "2026-12-12T15:00:00", nullable = true)
                          LocalDateTime nextReminderAvailableAt,
-                         @Schema(description="최근 작가 운영 알림의 재확인 상태 PENDING/DUE/RESOLVED", allowableValues={"PENDING","DUE","RESOLVED"}) String followUpStatus) {}
+                         @Schema(description="최근 작가 운영 알림의 재확인 상태 PENDING/DUE/RESOLVED", allowableValues={"PENDING","DUE","RESOLVED"}) String followUpStatus,
+                         @Schema(description="현재 결제 다시 알리기 가능 여부. 미결제 대상·기한·12시간 간격을 모두 확인합니다") boolean canRemind) {}
 
     @Schema(name = "StudioProjectCountry")
     public record Country(@Schema(example = "JP") String countryCode, @Schema(example = "30") int quantity,

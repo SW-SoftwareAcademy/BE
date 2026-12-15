@@ -27,7 +27,7 @@ public record ProjectSummary(Long projectId, String title, String thumbnailUrl, 
                                  com.jogakbo.domain.project.entity.ProjectStatus status,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 목표 금액 대비 모인 금액 비율(%)", example = "104") long achievementRate,
                                  @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 전체 모인 금액(원)", example = "374400") long fundedAmount,
-                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 목표 금액(원)", example = "360000") long goalAmount) {}
+                                 @io.swagger.v3.oas.annotations.media.Schema(description = "공동제작 목표 금액(원)", example = "360000") long goalAmount, PriceDisplay displayFundedAmount, PriceDisplay displayGoalAmount) {}
     public record TimelineStep(Step step, LocalDate date, boolean current) {}
     public enum Step { BOARDED, GOAL_REACHED, PAYMENT, PRODUCTION, DEPARTED, SHIPPED, ARRIVED_AT_HUB, LOCAL_DELIVERY }
     public record PaymentProgress(long participantCount, long paidCount, LocalDateTime paymentDeadline) {}
