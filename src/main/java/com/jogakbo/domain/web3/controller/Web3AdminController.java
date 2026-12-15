@@ -34,6 +34,14 @@ import java.util.List;
 public class Web3AdminController {
     private final EscrowOperatorService service;
     private final DisputeEvidenceQueryService evidences;
+    private final com.jogakbo.domain.web3.service.AdminEscrowQueryService queries;
+
+    @GetMapping
+    @Operation(summary = "관리자 안전결제 주문 조회", description = "폼 진입 전에 사용합니다. 뱃표·등록 주문·체인 주문이 없으면 404입니다. 현재 체인 조건이 저장 조건과 다르면 409, 조회 불가는 503입니다. allowedActions는 현재 상태와 기한 기준이며 실행 시 다시 검증합니다.")
+    public BaseResponse<OrderResponses.AdminOrder> get(@Parameter(hidden = true) @AuthenticationPrincipal Long adminId,
+            @PathVariable String participationId) {
+        return BaseResponse.success(queries.get(adminId, Web3Paths.participationId(participationId)));
+    }
 
     @PostMapping("/shipment")
     @Operation(summary = "집화 확인 기록", description = "FUNDED 이고 발송 기한 안일 때 운영 지갑으로 confirmShipment 를 보내고 확정 뒤 응답합니다.")

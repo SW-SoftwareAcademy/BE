@@ -42,6 +42,7 @@ public class PaymentRefundOperationService {
     private static final Set<PaymentRefund.Status> REQUESTABLE =
             Set.of(PaymentRefund.Status.ACTION_REQUIRED, PaymentRefund.Status.INTEGRATION_PENDING);
 
+    private final com.jogakbo.global.common.ExchangeRates exchangeRates;
     private final MemberAccess access;
     private final PaymentRefundRepository refunds;
     private final ParticipationPaymentRepository payments;
@@ -122,7 +123,7 @@ public class PaymentRefundOperationService {
                 number.substring(number.length() - 4), input.holderName().strip(), LocalDateTime.now());
         refundService.refreshProject(refund.getProjectId());
         em.flush();
-        return TicketRefund.from(refund);
+        return TicketRefund.from(refund, exchangeRates.displayQuote(access.findUser(memberId).getDisplayCurrency()));
     }
 
     private PaymentRefund lockForPayment(Long paymentId) {

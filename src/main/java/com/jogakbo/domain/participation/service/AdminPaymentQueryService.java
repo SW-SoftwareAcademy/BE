@@ -44,7 +44,7 @@ public class AdminPaymentQueryService {
         long total=count.getSingleResult();var content=query.setFirstResult(Math.toIntExact((long)page*size)).setMaxResults(size).getResultStream().map(r->{
             var pay=(ParticipationPayment)r[0];var ticket=(Participation)r[1];var member=(Member)r[2];
             return map("paymentId",pay.getId(),"memberNickname",member.getNickname(),"projectTitle",ticket.getProject().getTitle(),"method",pay.getPaymentMethodType(),
-                    "paymentStatus",pay.getStatus(),"refundStatus",refundStatus(pay,ticket.getProject().getId()),"totalAmount",pay.getTotalAmount(),"occurredAt",pay.getUpdatedAt(),"paymentNumber",number(pay));}).toList();
+                    "paymentStatus",pay.getStatus(),"refundStatus",refundStatus(pay,ticket.getProject().getId()),"totalAmount",pay.getTotalAmount(),"occurredAt",pay.getUpdatedAt(),"paymentNumber",number(pay),"checkoutState",CardCheckoutPolicy.state(ticket,pay,LocalDateTime.now()),"lastFailureCode",pay.getLastFailureCode());}).toList();
         var counts=new LinkedHashMap<String,Long>();
         for(var tab:Bucket.values()){
             String predicate=switch(tab){case ALL->"1=1";case ACTION_REQUIRED->"("+ISSUE+" or "+PENDING_REFUND+" or "+REFUND_ACTION+")";
@@ -76,7 +76,7 @@ public class AdminPaymentQueryService {
                 "wallet",map("available",false,"addressMasked",null),"ledger",map("txHash",pay.getTxHash(),"network",null,"confirmations",null,"blockNumber",null,"occurredAt",null,"transactionType",null,"amountUsdc",pay.getTotalAmountUsdc()==null?null:pay.getTotalAmountUsdc().toPlainString(),"status","INTEGRATION_PENDING","explorerUrl",null),
                 "card",pay.getPaymentMethodType()==PaymentMethodType.CARD?checkout.adminReceiptCard(adminId,pay):null,
                 "retry",map("remainingCount",0,"nextScheduledAt",null,"manualRetryAllowed",false),"lastFanNotificationAt",lastNotice,
-                "refundQuote",map("available",false,"unavailableReason","INTEGRATION_PENDING","quoteId",null,"amountKrw",null,"amountUsdc",null,"rateKrwPerUsdc",null,"walletAddressMasked",null),"projectTitle",ticket.getProject().getTitle(),"countryCode",ticket.getCountryCode(),"quantity",ticket.getQuantity());
+                "refundQuote",map("available",false,"unavailableReason","INTEGRATION_PENDING","quoteId",null,"amountKrw",null,"amountUsdc",null,"rateKrwPerUsdc",null,"walletAddressMasked",null),"projectTitle",ticket.getProject().getTitle(),"countryCode",ticket.getCountryCode(),"quantity",ticket.getQuantity(),"checkoutState",CardCheckoutPolicy.state(ticket,pay,LocalDateTime.now()),"lastFailureCode",pay.getLastFailureCode(),"projectVersion",ticket.getProject().getVersion());
     }
     /** 환불 진행 블록. 계좌는 끝 4자리만 보여 준다. version은 계좌 요청·이체 완료의 expectedVersion. */
     private static Map<String,Object> refundBlock(PaymentRefund row,String status,int refunded,int total){

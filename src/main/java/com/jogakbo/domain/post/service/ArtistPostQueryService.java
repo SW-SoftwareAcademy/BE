@@ -111,7 +111,7 @@ public class ArtistPostQueryService {
                 .collect(Collectors.toMap(Project::getId, project -> {
                     Participation ticket = mine.get(project.getId());
                     return new PostFeed.ProjectItem(PostView.LinkType.PROJECT, project.getId(), project.getTitle(),
-                            project.getArtist().getArtistName(), thumbnail(project.getImageUrls()), project.getFundingEndAt().toLocalDate(),
+                            project.getArtist().getArtistName(), project.getArtist().getId(), thumbnail(project.getImageUrls()), project.getFundingEndAt().toLocalDate(),
                             project.getCurrentQuantity(), project.getGoalQuantity(),
                             ticket == null ? null : new PostFeed.MyParticipation(ticket.getId(), ticket.visibleBoardingNumber()));
                 }));
@@ -124,7 +124,7 @@ public class ArtistPostQueryService {
         return surveys.findAllByIdIn(ids).stream().collect(Collectors.toMap(Survey::getId, survey -> {
             SurveyTotal total = totals.get(survey.getId());
             return new PostFeed.SurveyItem(PostView.LinkType.SURVEY, survey.getId(), survey.getTitle(),
-                    survey.getArtist().getArtistName(), thumbnail(survey.getImageUrls()), survey.getDeadline().toLocalDate(),
+                    survey.getArtist().getArtistName(), survey.getArtist().getId(), thumbnail(survey.getImageUrls()), survey.getDeadline().toLocalDate(),
                     total == null ? 0 : total.getRespondentCount(), total == null ? 0 : total.getRequestedQuantity(),
                     mine.get(survey.getId()));
         }));

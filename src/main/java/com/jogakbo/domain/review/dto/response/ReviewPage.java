@@ -25,7 +25,8 @@ public record ReviewPage(Summary summary, List<Item> content, PageInfo pageInfo)
     }
     @TranslationView(type="REVIEW",id="reviewId",fields={"content"})
 public record Item(Long reviewId, Reviewer reviewer, Ratings ratings, String content, Project project,
-                       LocalDateTime createdAt, int helpfulCount, boolean helpful, List<String> imageUrls) {}
+                       LocalDateTime createdAt, int helpfulCount, boolean helpful, List<String> imageUrls,
+                       @Schema(description = "로그인한 활성 회원 본인이 작성한 후기인지. 비로그인은 false") boolean mine) {}
     public record Reviewer(String nickname, String profileImageUrl,
                            @Schema(description = "취소·만료·모집실패를 제외한 실제 탑승 공동제작 수(중복 제외)") long participationCount,
                            @Schema(description = "공개 가능한 작성 후기 수") long reviewCount) {}

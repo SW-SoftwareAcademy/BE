@@ -16,13 +16,13 @@ public final class AdminPaymentResponses {
     public record Page(List<Item> content, PageInfo pageInfo, Map<String,Long> counts) {}
     public record Item(Long paymentId, String memberNickname, String projectTitle, PaymentMethodType method,
                        ParticipationPayment.Status paymentStatus, String refundStatus, int totalAmount,
-                       LocalDateTime occurredAt, String paymentNumber) {}
+                       LocalDateTime occurredAt, String paymentNumber, CardCheckout.State checkoutState, String lastFailureCode) {}
     public record Detail(Long paymentId, Long participationId, Long projectId, Long version, Member member,
                          PaymentMethodType method, ParticipationPayment.Status paymentStatus, String paymentNumber,
                          Amounts amounts, Charge charge, LocalDateTime paymentDeadline, Failure lastFailure,
                          List<Attempt> attempts, int retryCount, RefundView refund, Wallet wallet, Ledger ledger,
                          PaymentReceipt.Method card, Retry retry, LocalDateTime lastFanNotificationAt, Quote refundQuote,
-                         String projectTitle, String countryCode, int quantity) {}
+                         String projectTitle, String countryCode, int quantity, CardCheckout.State checkoutState, String lastFailureCode, long projectVersion) {}
     public record Member(Long memberId, String nickname) {}
     public record Amounts(int itemAmount, int bundleShippingFee, int domesticShippingFee, int dutiesAndTaxes,
                           Integer paymentProcessingFee, int totalAmount) {}

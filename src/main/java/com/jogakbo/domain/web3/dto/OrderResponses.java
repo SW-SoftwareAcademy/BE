@@ -8,6 +8,11 @@ import java.util.List;
 public final class OrderResponses {
     private OrderResponses() {}
 
+    @Schema(name = "Web3AdminOrder", description = "관리자 운영 폼 진입 전 현재 체인 상태. 조회는 거래를 보내지 않습니다")
+    public record AdminOrder(long participationId, String orderId, String state, OffsetDateTime shipDeadline,
+                             OffsetDateTime deliveredAt, OffsetDateTime autoConfirmAt,
+                             List<String> allowedActions) {}
+
     @Schema(name = "Web3PaymentRequest")
     public record PaymentRequest(String orderId,
                                  @Schema(description = "USDC 최소 단위 정수 문자열", example = "11500000") String amount,

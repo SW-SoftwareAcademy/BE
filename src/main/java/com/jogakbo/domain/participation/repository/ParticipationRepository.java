@@ -32,6 +32,15 @@ public interface ParticipationRepository extends Repository<Participation, Long>
                 else p.status end)
             """;
 
+    String VISIBLE_TICKET_STATUS = """
+            (case when p.status = PAYMENT_PENDING and p.project.failureDecisionPendingAt is null
+                and exists (select pay.id from ParticipationPayment pay where pay.participationId=p.id
+                    and pay.paidAt is null and pay.status in (WAITING, ACTION_REQUIRED, FAILED, EXPIRED)
+                    and (pay.lastFailureCode is null or pay.lastFailureCode not in ('CARD_APPROVAL_REVIEW','CARD_CANCELLATION_PENDING'))
+                    and (pay.paymentDeadline <= :now or p.project.paymentDeadline <= :now))
+                then com.jogakbo.domain.participation.entity.ParticipationStatus.EXPIRED
+                else """ + TICKET_STATUS + " end)";
+
     String SHIPMENT_MILESTONE = """
             (p.status = SHIPPED or (p.project.productionCompletedAt is not null and exists (
                 select 1 from ParticipationPayment pay where pay.participationId = p.id and pay.status = PAID)))
@@ -52,16 +61,20 @@ public interface ParticipationRepository extends Repository<Participation, Long>
             Long memberId, Collection<Long> projectIds, Collection<ParticipationStatus> statuses);
 
     @EntityGraph(attributePaths = {"project", "project.artist"})
-    @Query("select p from Participation p where p.memberId = :memberId and " + TICKET_STATUS
+    @Query("select p from Participation p where p.memberId = :memberId and " + VISIBLE_TICKET_STATUS
             + " in :statuses and (:departed is null"
             + " or (:departed = true and " + SHIPMENT_MILESTONE + ")"
             + " or (:departed = false and not " + SHIPMENT_MILESTONE + ")) order by p.id desc")
-    Page<Participation> findTicketPage(Long memberId, Collection<ParticipationStatus> statuses, Boolean departed, Pageable pageable);
+    Page<Participation> findTicketPage(Long memberId, Collection<ParticipationStatus> statuses, Boolean departed, LocalDateTime now, Pageable pageable);
 
-    @Query("select " + TICKET_STATUS + " as status, count(p) as total, "
-            + "sum(case when " + SHIPMENT_MILESTONE + " then 1 else 0 end) as departed from Participation p"
-            + " where p.memberId = :memberId and " + TICKET_STATUS + " in :statuses group by " + TICKET_STATUS)
-    List<TicketStatusCount> findTicketStatusCounts(Long memberId, Collection<ParticipationStatus> statuses);
+    /**
+     * One row per ticket. The display status contains a correlated subquery and a bind parameter, which
+     * MySQL ONLY_FULL_GROUP_BY cannot match between SELECT and GROUP BY, so the caller aggregates in Java.
+     */
+    @Query("select " + VISIBLE_TICKET_STATUS + " as status, "
+            + "(case when " + SHIPMENT_MILESTONE + " then 1 else 0 end) as departed from Participation p"
+            + " where p.memberId = :memberId and " + VISIBLE_TICKET_STATUS + " in :statuses")
+    List<TicketStatusRow> findTicketStatusRows(Long memberId, Collection<ParticipationStatus> statuses, LocalDateTime now);
 
     @EntityGraph(attributePaths = "project")
     List<Participation> findByMemberIdAndStatus(Long memberId, ParticipationStatus status);
@@ -74,8 +87,8 @@ public interface ParticipationRepository extends Repository<Participation, Long>
 
     long countByMemberIdAndStatusIn(Long memberId, Collection<ParticipationStatus> statuses);
 
-    @Query("select count(p) from Participation p where p.memberId = :memberId and " + TICKET_STATUS + " in :statuses")
-    long countTickets(Long memberId, Collection<ParticipationStatus> statuses);
+    @Query("select count(p) from Participation p where p.memberId = :memberId and " + VISIBLE_TICKET_STATUS + " in :statuses")
+    long countTickets(Long memberId, Collection<ParticipationStatus> statuses, LocalDateTime now);
 
     long countByProjectIdAndStatus(Long projectId, ParticipationStatus status);
 
@@ -154,7 +167,8 @@ public interface ParticipationRepository extends Repository<Participation, Long>
         long getTotal();
     }
 
-    interface TicketStatusCount extends StatusCount {
-        long getDeparted();
+    interface TicketStatusRow {
+        ParticipationStatus getStatus();
+        int getDeparted();
     }
 }
