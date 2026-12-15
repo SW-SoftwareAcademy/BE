@@ -55,7 +55,6 @@ import static com.jogakbo.domain.participation.entity.ParticipationStatus.PAYMEN
 @Transactional(readOnly = true)
 public class TicketQueryService {
     private final MemberAccess members;
-    private final UsdcQuoteBackfill usdcQuotes;
     private final ParticipationRepository tickets;
     private final ParticipationPaymentRepository payments;
     private final ParticipationCardRepository cards;
@@ -137,12 +136,6 @@ public class TicketQueryService {
         var summary = new TicketPaymentDetails.ProjectSummary(
                 project.getId(), project.getTitle(), project.getArtist().getArtistName(), project.getStatus());
         BigDecimal usdc = payment.getTotalAmountUsdc();
-        if (usdc == null && payment.getPaymentMethodType() == PaymentMethodType.USDC
-                && (payment.getStatus() == ParticipationPayment.Status.WAITING
-                || payment.getStatus() == ParticipationPayment.Status.ACTION_REQUIRED
-                || payment.getStatus() == ParticipationPayment.Status.FAILED)) {
-            usdc = usdcQuotes.fill(payment).orElse(null);
-        }
         var amounts = new TicketPaymentDetails.Amounts(payment.getUnitPrice(), payment.getItemAmount(),
                 payment.getBundleShippingFee(), payment.getShippingTierQuantity(), payment.getDomesticShippingFee(),
                 payment.getDutiesAndTaxes(), payment.getTotalAmount(), usdc, decimal(usdc),
