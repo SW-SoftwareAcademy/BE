@@ -19,7 +19,7 @@ public record PostFeed(@Schema(example = "6") long followingCount, OpenItems ope
     @Schema(name = "PostFeedOpenSurvey")
     @TranslationView(type="SURVEY",id="surveyId",fields={"title"})
 public record SurveyItem(@Schema(example = "SURVEY") PostView.LinkType type,
-                             @Schema(example = "11") Long surveyId, String title, String artistName,
+                             @Schema(example = "11") Long surveyId, String title, String artistName, Long artistId,
                              String thumbnailUrl, LocalDate deadline, long respondentCount, long requestedQuantity,
                              @Schema(description = "응답했을 때 내 희망 수량", example = "2") Integer myResponseQuantity)
             implements OpenItem {}
@@ -27,7 +27,7 @@ public record SurveyItem(@Schema(example = "SURVEY") PostView.LinkType type,
     @Schema(name = "PostFeedOpenProject")
     @TranslationView(type="PROJECT",id="projectId",fields={"title"})
 public record ProjectItem(@Schema(example = "PROJECT") PostView.LinkType type,
-                              @Schema(example = "21") Long projectId, String title, String artistName,
+                              @Schema(example = "21") Long projectId, String title, String artistName, Long artistId,
                               String thumbnailUrl, LocalDate deadline, int currentQuantity, int goalQuantity,
                               MyParticipation myParticipation) implements OpenItem {}
 

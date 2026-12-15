@@ -122,5 +122,9 @@ public class PaymentReminderService {
                 r.getRecipientCount() == 0 ? null : r.getSentAt(), r.getNextAvailableAt(), r.getNextAvailableAt());
     }
     public record Result(Long projectId, int notifiedCount, int sentCount, int sentQuantity, LocalDateTime sentAt,
-                         LocalDateTime nextReminderAvailableAt, LocalDateTime nextAvailableAt) {}
+                         LocalDateTime nextReminderAvailableAt, LocalDateTime nextAvailableAt) {
+        @com.fasterxml.jackson.annotation.JsonProperty("recipientCount")
+        @io.swagger.v3.oas.annotations.media.Schema(description = "인앱 결제 알림 저장 대상의 중복 제거 회원 수. FCM 기기 수신 보장은 아닙니다")
+        public int recipientCount() { return notifiedCount; }
+    }
 }

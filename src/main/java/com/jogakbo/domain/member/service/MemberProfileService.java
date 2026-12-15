@@ -61,7 +61,7 @@ public class MemberProfileService {
         DefaultAddress defaultAddress = addresses.findFirstByMemberIdAndDefaultAddressTrueOrderByIdAsc(memberId)
                 .map(DefaultAddress::from).orElse(null);
         var summary = new Summary(follows.countPublicFollowings(memberId),
-                participations.countTickets(memberId, ParticipationStatus.PAST), surveyResponses.countByMemberId(memberId),
+                participations.countTickets(memberId, ParticipationStatus.PAST, LocalDateTime.now()), surveyResponses.countByMemberId(memberId),
                 proposals.countByMemberId(memberId));
         var pendingPayment = payments.findPendingForMember(memberId, LocalDateTime.now(), Pageable.ofSize(1)).stream()
                 .findFirst()
